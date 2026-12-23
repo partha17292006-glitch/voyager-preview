@@ -444,11 +444,16 @@ class Conversation(unittest.TestCase):
     # ------------------------------------------------------------ hardening regressions
 
     def test_every_fact_needs_its_own_quote(self):
-        self.turn("I want to go to Jaipur",
-                  calls(("update_brief", dict(quotes={"destination": "Jaipur"}, destination="Jaipur", adults=5,
-                                              budget=100000))), "Ok.")
-        self.assertEqual(self.reports[0]["status"], "needs_input")
-        self.assertIn("adults, budget", self.reports[0]["message"])
+        data = self.turn("I want to go to Jaipur",
+                         calls(("update_brief", dict(quotes={"destination": "Jaipur"}, destination="Jaipur", adults=5,
+                                                     budget=100000))), "Ok.")
+        # The supported fact is kept; the unsupported ones are skipped, never asked about as wording.
+        saved = data["trip_plan"]["brief"]
+        self.assertEqual(saved.get("destination"), "Jaipur")
+        self.assertNotIn("adults", saved)
+        self.assertNotIn("budget", saved)
+        self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"adults", "budget"})
+        self.assertIn("Never ask the traveler to repeat", self.reports[0]["message"])
         data = self.turn("me and my wife, around 60k",
                          calls(("update_brief", dict(quotes={"adults": "me and my wife", "budget": "around 60k"},
                                                      adults=2, budget=60000))), "Ok.")
@@ -547,3 +552,54 @@ class Conversation(unittest.TestCase):
         data = self.turn("no, one way only", calls(("update_brief", brief("one way only", round_trip=False))), "Ok.")
         self.assertNotIn("return_date", data["trip_plan"]["brief"])
         self.assertEqual(data["trip_plan"]["brief"]["journey"], "one way")
+
+    # ------------------------------------------------------------ replays of hosted chats that stalled
+
+    def test_bhubaneshwar_trip_reaches_a_search_quickly(self):
+        # The hosted chat went to Delhi. Simulated stays and sights exist only around Jaipur, so the replay goes there.
+        prompt = ("plan a complete trip from bhubaneshwar jaipur week. get the cheapest flights and best hotels and "
+                  "complete trip should be under 40000 rupees. and only me")
+        # The model also tries two facts the traveler never stated. They are skipped, not asked about.
+        data = self.turn(prompt, calls(("update_brief", dict(
+            quotes={"services": "plan a complete trip", "origin": "from bhubaneshwar", "destination": "jaipur",
+                    "days": "jaipur week", "budget": "under 40000 rupees", "currency": "40000 rupees",
+                    "adults": "only me"},
+            scope=["flight", "hotel", "activity"], origin="Bhubaneshwar", destination="Jaipur", days=7, budget=40000,
+            currency="INR", adults=1, budget_basis="group", budget_mode="flexible"))), "Which day do you want to fly?")
+        plan = data["trip_plan"]
+        self.assertEqual((plan["brief"]["origin"], plan["brief"]["budget"], plan["brief"]["adults"]),
+                         ("Bhubaneshwar", 40000, 1))
+        self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"budget_basis", "budget_mode"})
+        self.assertEqual(plan["missing"], ["Which date do you want to fly?"])  # no city, check-in or currency questions
+
+        # "You find the cheapest day": compare dates instead of demanding one.
+        data = self.turn("u find the date that has cheaper flight next week",
+                         calls(("search_travel", dict(services=["flight"],
+                                                      departure_dates=["2026-12-28", "2026-12-29", "2026-12-30"]))),
+                         "29 Dec is the cheapest. Shall I plan around it?")
+        self.assertEqual(sorted({p["outbound_date"] for _, p in self.provider.calls}),
+                         ["2026-12-28", "2026-12-29", "2026-12-30"])
+        self.assertNotIn("departure_date", data["trip_plan"]["brief"])  # compared dates are not confirmed
+
+        data = self.turn("ok 29 dec",
+                         calls(("update_brief", brief("29 dec", departure_date="2026-12-29")),
+                               ("search_travel", dict(services=["flight", "hotel", "activity"]))),
+                         "Here is your Jaipur plan.")
+        plan = data["trip_plan"]
+        self.assertEqual(plan["missing"], [])
+        self.assertEqual(plan["estimate"]["kind"], "full")  # the budget comparison runs even if the model forgets
+
+    def test_one_way_flight_without_a_quote_for_direction(self):
+        prompt = "Find the cheapest one-way flights from Bhubaneswar to Delhi on 5 Jan 2027 for 1 adult, prices in rupees."
+        data = self.turn(prompt,
+                         calls(("update_brief", dict(
+                             quotes={"services": "Find the cheapest one-way flights", "origin": "from Bhubaneswar",
+                                     "destination": "to Delhi", "departure_date": "on 5 Jan 2027", "adults": "1 adult",
+                                     "currency": "prices in rupees"},
+                             scope=["flight"], origin="Bhubaneswar", destination="Delhi",
+                             departure_date="2027-01-05", adults=1, currency="INR", round_trip=False)),
+                               ("search_travel", dict(services=["flight"]))),
+                         "Here are the cheapest flights.")
+        self.assertEqual(self.services_called(), ["flight"])  # the search still runs
+        self.assertEqual(data["trip_plan"]["brief"]["journey"], "one way")
+        self.assertIn("round_trip", self.reports[0]["data"]["not_saved"])

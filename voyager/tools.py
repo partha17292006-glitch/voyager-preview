@@ -109,59 +109,77 @@ def return_date_of(brief):
     return brief.return_date or stay(brief)[1]
 
 
+LEAVE_OUT = ("Not saved: {}. Leave these out. Never ask the traveler to repeat, quote or confirm their wording. "
+             "If one of these details is still needed, ask about the detail itself in plain words.")
+
+
 def update_brief(args: BriefUpdate, ctx):
+    """Save every supported fact. A field without support is skipped and reported, never blocking the rest."""
     e = ctx.travel
     quotes = args.quotes
     reserved = {"quotes", "scope", "add_services", "remove_services", "new_trip", "clear", "notes"}
     given = {f: getattr(args, f) for f in args.model_dump(exclude_none=True, exclude=reserved)}
     scoping = args.scope is not None or bool(args.add_services or args.remove_services) or args.new_trip
-    needs = set(given) | {k for k, used in (("services", scoping), ("clear", args.clear), ("notes", args.notes)) if used}
-    lacking = sorted(needs - set(quotes))
-    if lacking:
-        return question("Add quotes for " + ", ".join(lacking) + ": the traveler's own words for each. Nothing was saved.")
-    for key in sorted(needs):
-        if not grounded(quotes[key], e.traveler_text):
-            return question(f"The quote for {key} must be copied verbatim from the traveler's messages. "
-                            "Nothing was saved.")
     latest = e.traveler_text[-1:]
+    rejected = {}
+
+    def supported(key):
+        quote = quotes.get(key)
+        if not quote:
+            rejected[key] = "no quote from the traveler"
+        elif not grounded(quote, e.traveler_text):
+            rejected[key] = "quote must be copied verbatim from the traveler's messages"
+        return key not in rejected
 
     def recent(key):
         return grounded(quotes[key], latest)
 
-    plan = TripPlan() if args.new_trip else e.plan.model_copy(deep=True)
+    scope_ok = False
+    if scoping and supported("services"):
+        if e.plan.scope and not args.new_trip and not recent("services"):
+            rejected["services"] = "only the traveler's latest message can change the services"
+        else:
+            scope_ok = True
+    plan = TripPlan() if args.new_trip and scope_ok else e.plan.model_copy(deep=True)
     before = plan.brief.model_dump()
     brief = dict(before)
-    if [f for f in args.clear or [] if f not in brief]:
-        return question("clear accepts brief field names only. Nothing was saved.")
-    if args.clear and not recent("clear"):
-        return question("Only the traveler's latest message can withdraw facts. Nothing was saved.")
-    for field in args.clear or []:
-        brief[field] = [] if field in LIST_FIELDS else None
-    if scoping and plan.scope and not args.new_trip and not recent("services"):
-        return question("Only the traveler's latest message can change the services. Nothing was saved.")
+    if args.clear:
+        if [f for f in args.clear if f not in brief]:
+            rejected["clear"] = "clear accepts brief field names only"
+        elif supported("clear") and not recent("clear"):
+            rejected["clear"] = "only the traveler's latest message can withdraw facts"
+        if "clear" not in rejected:
+            for field in args.clear:
+                brief[field] = [] if field in LIST_FIELDS else None
 
-    readings = {}
+    readings, accepted = {}, set()
     # Calendar dates first, so a relative date may count from a date stated in the same message.
     for field, value in sorted(given.items(), key=lambda item: isinstance(item[1], RelativeDate)):
+        if not supported(field):
+            continue
         quote = quotes[field]
         if field in DATE_FIELDS and isinstance(value, RelativeDate):
             try:
                 start = anchor_date(value.anchor, brief, e.today)
                 if not start:
-                    return question(f"{value.anchor} is not known yet, so {field} cannot be worked out. Ask the traveler.")
+                    rejected[field] = f"{value.anchor} is not known yet, so it cannot be worked out"
+                    continue
                 value = shifted(start, value.unit, value.value)
             except (ValueError, OverflowError):
-                return question(f"{field}: use a valid anchor and a positive weekday count. Nothing was saved.")
+                rejected[field] = "use a valid anchor and a positive weekday count"
+                continue
             readings[field] = f'{LABEL[field]} {value:%a %d %b %Y}, from "{quote[:60]}".'
         elif field in DATE_FIELDS:
             try:
                 value = date.fromisoformat(value)
             except ValueError:
-                return question(f"{field} must be YYYY-MM-DD or a relative date. Nothing was saved.")
+                rejected[field] = "must be YYYY-MM-DD or a relative date"
+                continue
             value, note = stated_date(quote, value, e.today)
             if value is None:
-                return question(f"{field}: {note} Use the date in their words. If they gave only a month, leave the "
-                                "date out and ask. Save a trip length as nights or days. Nothing was saved.")
+                rejected[field] = (f"{note} Use the date in their words. Without a stated day, send a relative date "
+                                   "or ask which day. Save a trip length as nights or days")
+                continue
             if note:
                 readings[field] = note
         elif isinstance(value, str):
@@ -169,42 +187,46 @@ def update_brief(args: BriefUpdate, ctx):
             if field in ("currency", "origin_airport", "destination_airport"):
                 value = value.upper()
         elif field == "child_ages" and any(not 0 <= age <= 17 for age in value):
-            return question("Children's ages must be between 0 and 17.")
+            rejected[field] = "children's ages must be between 0 and 17"
+            continue
         if field in STATED_NUMBERS and not number_stated(quote, value):
-            return question(f"{field} {value} is not a number in its quote. Save exactly what they said (for example "
-                            "the dates) and let the code work out lengths. Nothing was saved.")
+            rejected[field] = (f"{value} is not a number in its quote. Save what they said, such as the dates, "
+                               "and code works out lengths")
+            continue
         if before[field] not in (None, [], "") and not same(value, before[field]) and not recent(field):
-            return question(f"{field} is already {before[field]}. Only the traveler's latest message can change it. "
-                            "Nothing was saved.")
+            rejected[field] = f"already {before[field]}; only the traveler's latest message can change it"
+            continue
         brief[field] = value
-    if args.notes:
+        accepted.add(field)
+    if args.notes and supported("notes"):
         kept = [n for n in brief["notes"] if words(n) not in map(words, args.notes)]
         brief["notes"] = (kept + [n.strip()[:120] for n in args.notes if n.strip()])[-NOTES:]
 
-    if "return_date" in given and "round_trip" not in given:
+    if "return_date" in accepted and "round_trip" not in accepted:
         brief["round_trip"] = True
-    moved = {f for f in given if not same(brief[f], before[f])}
+    moved = {f for f in accepted if not same(brief[f], before[f])}
     reset_edits = False
     for key, dependents in DEPENDS.items():
         if key in moved:
             for dependent in dependents:
                 if dependent == "itinerary_edits":
                     reset_edits = True
-                elif dependent not in given:
+                elif dependent not in accepted:
                     brief[dependent] = None
     for group in ALTERNATIVES:
-        if set(group) & set(given):
-            for field in set(group) - set(given):
+        if set(group) & accepted:
+            for field in set(group) - accepted:
                 brief[field] = None
     try:
         plan.brief = Brief.model_validate(brief)
     except ValidationError:
         return question("One of the facts has an invalid value. Nothing was saved.")
 
-    scope = set(plan.scope if args.scope is None else args.scope)
-    scope |= set(args.add_services or [])
-    scope -= set(args.remove_services or [])
-    plan.scope = ordered(scope)
+    if scope_ok:
+        scope = set(plan.scope if args.scope is None else args.scope)
+        scope |= set(args.add_services or [])
+        scope -= set(args.remove_services or [])
+        plan.scope = ordered(scope)
     for service in list(plan.results):
         if service not in plan.scope:
             plan.results.pop(service)
@@ -225,7 +247,13 @@ def update_brief(args: BriefUpdate, ctx):
     extra = {} if plan.brief.destination else {"hint": NO_DESTINATION}
     if readings:
         extra["check_with_traveler"] = list(readings.values())
-    return Report(message="Saved." if changed or scoping else "No new facts.", data=dict(
+    if rejected:
+        extra["not_saved"] = rejected
+    saved = bool(changed or scope_ok)
+    message = "Saved." if saved else "No new facts."
+    if rejected:
+        message += " " + LEAVE_OUT.format("; ".join(f"{k} ({v})" for k, v in rejected.items()))
+    return Report(status="needs_input" if rejected and not saved else "ok", message=message, data=dict(
         changed=changed, scope=plan.scope, derived=derived, **extra,
         missing=problems(plan, e.today) + [q for _, q in missing(plan)],
         ready_to_search=[s for s in plan.scope if (s not in plan.results or stale(plan, s))

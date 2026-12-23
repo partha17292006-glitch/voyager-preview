@@ -71,3 +71,7 @@ Each confirmed probe case becomes a regression test with paraphrases and boundar
 ## Usage meter fix (approved 23 Dec 2026)
 
 Count only uncached tokens, matching Groq. Raise the model limit defaults in code instead of Render settings. Trim the update_brief tool text. Keep search limits tied to the SerpApi quota.
+
+## Stalled chat fixes (24 Dec 2026)
+
+Save supported facts and skip unsupported ones. Never ask travelers for their wording. Airport codes count as origin or destination for flights. Ask only the flight date when a stay follows it. Detect rupees for misspelled Indian cities. Compare up to six dates for "cheapest day" requests. Replay the hosted chats as tests.
