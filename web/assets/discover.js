@@ -40,11 +40,19 @@ function glyph(name) {
 }
 
 const planModes={
-    trip:["Plan a 5-day trip to Bali with beaches and great food…","Plan trip","flight,hotel,activity"],
-    flight:["Where are you flying from and to? Add dates and cabin class…","Find flights","flight"],
-    hotel:["Which city, dates and type of stay do you have in mind?","Find stays","hotel"],
-    activity:["Where are you going, for how long and what interests you?","Plan days","activity"]
+    trip:["Five days in Bali for two, with beaches and local food…","Plan trip","flight,hotel,activity"],
+    flight:["Mumbai to Delhi next Friday, nonstop if possible…","Find flights","flight"],
+    hotel:["A quiet hotel in Jaipur for two nights in March…","Find stays","hotel"],
+    activity:["Three days in Kyoto for temples and street food…","Plan days","activity"]
 };
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function moveIndicator() {
+    const selected=document.querySelector('.planner-modes [aria-pressed="true"]');
+    if (!selected?.offsetWidth) return;
+    const line=document.querySelector(".mode-indicator");
+    line.style.width=selected.offsetWidth+"px";
+    line.style.transform="translateX("+selected.offsetLeft+"px)";
+}
 function updatePlanner(trip) {
     const home=!trip.messages.length, mode=trip.mode||"trip";
     const bar=document.getElementById("composer-area");
@@ -57,6 +65,7 @@ function updatePlanner(trip) {
     for (const button of document.querySelectorAll(".planner-modes button")) {
         button.setAttribute("aria-pressed",String(button.dataset.mode===mode));
     }
+    if (home) moveIndicator();
 }
 
 function planPrompt(trip, text) {
@@ -104,6 +113,11 @@ function favorite(place,changed) {
         try {
             if (await saveLibrary(library,status,"")) {
                 if (changed) changed();
+                if (!reducedMotion.matches && button.isConnected) {
+                    button.firstElementChild.animate([
+                        {transform:"scale(.8)"},{transform:"scale(1.32)"},{transform:"scale(1)"}
+                    ],{duration:320,easing:"ease-out"});
+                }
                 notice(place.name+(remove?" removed from Saved":" saved"));
             } else notice(status.textContent);
         } finally { savingPlace=false; refreshSaved(); }
@@ -120,15 +134,51 @@ function destinationCard(place,back) {
     photo.src=place.photo;
     photo.loading="lazy";
     const label=create("span","place-label"), meta=create("span","place-meta");
-    meta.append(glyph("pin"),place.country);
+    meta.append(place.country,create("span","meta-dot","·"),place.days+" days");
     label.append(create("strong","",place.name),meta);
     button.append(photo,label);
     card.append(button, favorite(place,back===showLibrary?showLibrary:null));
     return card;
 }
-function drawGallery() {
+function drawGallery(direction=0) {
     const holder=document.getElementById("destinations");
-    holder.replaceChildren(...Array.from({length:4},(_,i)=>destinationCard(places[(galleryStart+i)%places.length])));
+    galleryStart=(galleryStart+direction+places.length)%places.length;
+    if (!direction) {
+        holder.replaceChildren(...places.slice(0,4).map(place=>destinationCard(place)));
+    } else {
+        // Keep the three overlapping cards, including their loaded photographs.
+        holder.querySelector(".leaving")?.remove();
+        const next=direction>0;
+        const incoming=destinationCard(places[(galleryStart+(next?3:0))%places.length]);
+        const outgoing=next?holder.firstElementChild:holder.lastElementChild;
+        outgoing.remove();
+        if (next) holder.append(incoming);
+        else holder.prepend(incoming);
+        if (!reducedMotion.matches) {
+            const [first,second,third]=holder.children;
+            const row=first.offsetTop===third.offsetTop;
+            const distance=row?second.offsetLeft-first.offsetLeft:24;
+            const timing={duration:350,fill:"backwards",easing:"cubic-bezier(.2,.75,.24,1)"};
+            for (const [i,card] of Array.from(holder.children).entries()) {
+                card.getAnimations().forEach(animation=>animation.cancel());
+                card.animate([
+                    {transform:"translateX("+direction*distance+"px)",opacity:row && card!==incoming?1:0},
+                    {transform:"translateX(0)",opacity:1}
+                ],{...timing,delay:row?0:i*25});
+            }
+            if (row) {
+                // Slide the departing card beyond the crop without leaving it focusable.
+                outgoing.inert=true;
+                outgoing.classList.add("leaving");
+                outgoing.style.width=first.offsetWidth+"px";
+                outgoing.style.left=(next?0:holder.lastElementChild.offsetLeft)+"px";
+                holder.append(outgoing);
+                const exit=outgoing.animate([{transform:"none"},
+                    {transform:"translateX("+(-direction*distance)+"px)"}],timing);
+                exit.onfinish=exit.oncancel=()=>outgoing.remove();
+            }
+        }
+    }
     refreshSaved();
 }
 function showPlaces(filter="All") {
@@ -160,7 +210,8 @@ function showPlace(place, back) {
     const cover=create("div","place-cover"),photo=create("img");
     photo.src=place.photo; photo.alt="";
     cover.append(photo,favorite(place));
-    body.append(cover,create("p","guide-intro",place.intro),create("h3","subheading","Ideas for your trip"));
+    body.append(cover,create("p","guide-caption",place.theme+" · "+place.days+" days"),
+        create("p","guide-intro",place.intro),create("h3","subheading","Ideas for your trip"));
     const list=create("ul","guide-list");
     for (const idea of place.ideas) list.append(create("li","",idea));
     const controls=create("div","guide-actions");
@@ -192,14 +243,17 @@ function showPlace(place, back) {
 function setupDiscovery() {
     const byId=id=>document.getElementById(id);
     for(const el of document.querySelectorAll("[data-symbol]")) el.prepend(glyph(el.dataset.symbol));
+    const indicatorObserver=new ResizeObserver(moveIndicator);
+    indicatorObserver.observe(document.querySelector(".planner-modes"));
+    for (const button of document.querySelectorAll(".planner-modes button")) indicatorObserver.observe(button);
     for(const button of document.querySelectorAll(".planner-modes button")) button.onclick=()=>{
         activeTrip().mode=button.dataset.mode;
         updatePlanner(activeTrip());updateComposer(activeTrip());saveSession();elements.prompt.focus();
     };
     byId("browse").onclick=byId("all-places").onclick=()=>showPlaces();
     byId("hero-place").onclick=()=>showPlace(places.at(-1));
-    byId("previous-places").onclick=()=>{galleryStart=(galleryStart+places.length-1)%places.length;drawGallery();};
-    byId("next-places").onclick=()=>{galleryStart=(galleryStart+1)%places.length;drawGallery();};
+    byId("previous-places").onclick=()=>drawGallery(-1);
+    byId("next-places").onclick=()=>drawGallery(1);
     byId("preferences-open").onclick=()=>{setDrawer(false,false);editPreferences();};
     const search=byId("trip-search");
     search.oninput=renderTripList;

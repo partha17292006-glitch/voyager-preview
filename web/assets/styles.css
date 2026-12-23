@@ -355,8 +355,8 @@ a { color: var(--green); }
 .status-panel p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .status-panel.error { border-left: 3px solid #ad7744; padding-left: 12px; }
 .status-panel.error p { color: #75481e; }
-.loading-indicator { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: #4b8a6f; animation: pulse 1.25s ease-in-out infinite alternate; }
-@keyframes pulse { to { opacity: .25; transform: scale(.72); } }
+.loading-indicator { display: inline-flex; gap: 4px; margin-left: 9px; vertical-align: 2px; }
+.loading-indicator i { width: 5px; height: 5px; background: var(--green); border-radius: 50%; }
 
 @media (max-width: 1100px) {
     .app { grid-template-columns: 205px minmax(0, 1fr); }

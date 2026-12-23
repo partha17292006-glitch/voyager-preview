@@ -3,19 +3,20 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Voyager</title>
 <link rel="icon" href="/assets/compass.svg"><link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/accounts.css"><link rel="stylesheet" href="/assets/voyager.css"><script defer src="/assets/login.js"></script>
+<link rel="stylesheet" href="/assets/accounts.css"><link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin><script defer src="/assets/login.js"></script>
 </head><body>
 <main class="access">
   <section class="coast" aria-label="Amalfi Coast, Italy">
     <div class="brand"><span class="brand-mark"></span>Voyager.</div>
-    <div class="login-caption"><h2>Where to <em>next?</em></h2><p>Amalfi Coast <span>Italy</span></p></div>
+    <div class="login-caption"><h2>Where to <em>next?<svg class="pen-line" viewBox="0 0 200 16" aria-hidden="true" focusable="false"><path pathLength="1" d="M3 13 Q72 -2 195 6 Q164 6 139 11"/></svg></em></h2><p>Amalfi Coast <span>Italy</span></p></div>
   </section>
   <section class="access-panel">
     <div class="access-box">
       <div class="brand"><span class="brand-mark"></span>Voyager.</div>
       <form id="access">
         <h1 id="title">Welcome back</h1>
-        <p id="intro">Sign in to pick up where you left off.</p>
+        <p id="intro">Sign in to revisit your trips and saved places.</p>
         <label>Username<input name="username" autocomplete="username" minlength="3" maxlength="40" pattern="[a-zA-Z0-9_.\-]+" title="3–40 letters, numbers, dots, underscores or dashes" autocapitalize="none" required></label>
         <label><span id="password-label">Password</span><span class="password-field"><input name="password" type="password" autocomplete="current-password" required maxlength="256"><button type="button" id="reveal" aria-pressed="false">Show</button></span></label>
         <label id="code-row" hidden><span id="code-label">Invite code</span><input name="code" autocomplete="off" type="password" maxlength="256"></label>
@@ -23,14 +24,14 @@
         <button class="access-submit" id="submit">Sign in</button>
         <div class="switches">
           <button type="button" hidden data-mode="login">Back to sign in</button>
-          <button type="button" data-mode="signup">Have an invite?</button>
+          <button type="button" data-mode="signup">Use an invite code</button>
           <button type="button" data-mode="recover">Forgot password?</button>
         </div>
       </form>
       <section id="recovery" hidden>
         <h1>Save your recovery code</h1>
         <p>Keep it in your password manager. You’ll need it to reset your password. It works once and won’t be shown again.</p>
-        <code id="secret"></code><a href="/" class="access-submit">I saved it · Open Voyager</a>
+        <code id="secret"></code><a href="/" class="access-submit">I saved my code. Open Voyager</a>
       </section>
     </div>
   </section>

@@ -116,7 +116,7 @@ function renderTripList() {
     const entries = session.trips.filter(trip => (trip.remote || trip.messages.length || trip.draft) &&
         trip.title.toLowerCase().includes(query));
     if (!entries.length) {
-        const empty = create("p", "trip-empty", query ? "No matching trips." : "Your trips will appear here.");
+        const empty = create("p", "trip-empty", query ? "No matching trips." : "Start a trip to see it here.");
         elements["trip-list"].replaceChildren(empty);
         if (olderTrips) elements["trip-list"].append(action("Load earlier trips", listEarlierTrips));
         return;
@@ -530,9 +530,11 @@ function renderRequestStatus(trip) {
     status.replaceChildren();
     const panel = create("div", "status-panel");
     if (pendingTrips.has(trip.id)) {
-        const message = create("p", "", "Planning your trip…");
+        const message = create("p", "planning", "Planning your trip");
         message.setAttribute("role", "status");
-        message.prepend(icon("loading-indicator"));
+        const dots = icon("loading-indicator");
+        dots.append(create("i"),create("i"),create("i"));
+        message.append(dots);
         panel.append(message);
         workflowView.link(panel, trip.failedRequest?.traceId);
     } else if (trip.failedRequest) {
@@ -650,8 +652,10 @@ async function requestTurn(trip, payload) {
     const trace = workflowView.begin(trip, payload);
     trip.failedRequest = { payload, traceId:trace.id, error: "This request was interrupted. Retry to continue.", retryable: true };
     saveSession();
-    if (trip === activeTrip()) render("end");
-    else renderTripList();
+    if (trip === activeTrip()) {
+        render("end");
+        elements.messages.lastElementChild?.classList.add("arriving");
+    } else renderTripList();
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 90000);
@@ -684,8 +688,10 @@ async function requestTurn(trip, payload) {
         workflowView.finish(trace, trip.failedRequest);
         pendingTrips.delete(trip.id);
         saveSession();
-        if (trip === activeTrip()) render("reply");
-        else renderTripList();
+        if (trip === activeTrip()) {
+            render("reply");
+            if (!trip.failedRequest) elements.messages.lastElementChild?.classList.add("arriving");
+        } else renderTripList();
     }
 }
 

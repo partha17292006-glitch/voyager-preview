@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/assets/workflow.css">
     <link rel="stylesheet" href="/assets/accounts.css">
     <link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/discover.js" defer></script>
     <script src="/assets/accounts.js" defer></script>
@@ -74,8 +75,8 @@
                     <section class="hero" aria-labelledby="welcome-title">
                         <img class="hero-image" src="/assets/amalfi-coast.webp" width="1774" height="887" alt="" fetchpriority="high">
                         <div class="hero-content">
-                            <h1 id="welcome-title">Where to <em>next?</em></h1>
-                            <p>Tell us what you have in mind. We’ll bring the trip together.</p>
+                            <h1 id="welcome-title">Where to <em>next?<svg class="pen-line" viewBox="0 0 200 16" aria-hidden="true" focusable="false"><path pathLength="1" d="M3 13 Q72 -2 195 6 Q164 6 139 11"/></svg></em></h1>
+                            <p>Start with a destination, a budget, or just an idea.</p>
                         </div>
                         <button type="button" id="hero-place" data-symbol="pin">Amalfi Coast, Italy</button>
                     </section>
@@ -102,6 +103,7 @@
             <div class="composer-area" id="composer-area">
                 <form class="composer content-width" id="composer">
                     <div class="planner-modes" role="group" aria-label="What to plan">
+                        <span class="mode-indicator" aria-hidden="true"></span>
                         <button type="button" data-mode="trip" data-symbol="map" aria-pressed="true">Full trip</button>
                         <button type="button" data-mode="flight" data-symbol="plane" aria-pressed="false">Flights</button>
                         <button type="button" data-mode="hotel" data-symbol="bed" aria-pressed="false">Stays</button>

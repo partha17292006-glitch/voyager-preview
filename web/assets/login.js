@@ -9,14 +9,18 @@ function showPassword(on) {
 reveal.onclick=()=>showPassword(form.elements.password.type==="password");
 let mode = "login";
 const modes = {
-    login: ["Welcome back", "Sign in to pick up where you left off.", "Sign in"],
-    signup: ["Join Voyager", "Use your invitation and choose a password of at least 12 characters.", "Create account"],
+    login: ["Welcome back", "Sign in to revisit your trips and saved places.", "Sign in"],
+    signup: ["Join Voyager", "Enter your invite code and choose a password with at least 12 characters.", "Create account"],
     recover: ["Recover your account", "Enter your saved recovery code and a new password of at least 12 characters. This signs you out on other devices.", "Reset password"]
 };
 const error = document.querySelector("#access-error");
 for (const button of document.querySelectorAll("[data-mode]")) button.onclick = () => {
     mode = button.dataset.mode;
     showPassword(false);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        form.animate([{opacity:.45,transform:"translateY(5px)"},{opacity:1,transform:"none"}],
+            {duration:220,easing:"ease-out"});
+    }
     for (const el of document.querySelectorAll("[data-mode]")) el.hidden = el.dataset.mode === mode;
     ["title","intro","submit"].forEach((id,i) => document.getElementById(id).textContent = modes[mode][i]);
     document.querySelector("#password-label").textContent = mode === "login" ? "Password" : "New password";
