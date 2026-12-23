@@ -13,6 +13,10 @@ current = ContextVar("voyager_customer", default=None)
 DAY = 86400
 
 
+# Usage limits are off unless a VOYAGER_* variable sets one. Providers still enforce their own quotas.
+UNLIMITED = 2**60
+
+
 def setting(name, default):
     value = int(os.getenv("VOYAGER_" + name, default))
     if value < 1:
@@ -62,18 +66,17 @@ class Customer:
         model = name == "model"
         prefix = "MODEL" if model else "SEARCH"
         charge(self.db, name, self.account, [
-            # Model defaults stay under Groq's free tier (30 requests a minute, 1,000 a day per model).
-            (None, 60, setting(prefix+"_RPM", 30 if model else 12)),
-            (None, DAY, setting(prefix+"_DAILY", 300 if model else 8)),
-            (self.account, DAY, setting("USER_"+prefix+"_DAILY", 80 if model else 5)),
+            (None, 60, setting(prefix+"_RPM", UNLIMITED)),
+            (None, DAY, setting(prefix+"_DAILY", UNLIMITED)),
+            (self.account, DAY, setting("USER_"+prefix+"_DAILY", UNLIMITED)),
         ])
 
     def tokens(self, used=0):
         charge(self.db, "tokens", self.account, [
             # Counts uncached tokens, as Groq does. One v5 turn re-sends its prompt on every model call.
-            (None, 60, setting("MODEL_TPM", 30000) if not used else 2**60),
-            (None, DAY, setting("MODEL_TPD", 500000) if not used else 2**60),
-            (self.account, DAY, setting("USER_MODEL_TPD", 150000) if not used else 2**60),
+            (None, 60, setting("MODEL_TPM", UNLIMITED) if not used else UNLIMITED),
+            (None, DAY, setting("MODEL_TPD", UNLIMITED) if not used else UNLIMITED),
+            (self.account, DAY, setting("USER_MODEL_TPD", UNLIMITED) if not used else UNLIMITED),
         ], amount=used)
 
     @contextmanager
