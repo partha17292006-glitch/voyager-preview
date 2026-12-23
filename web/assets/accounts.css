@@ -1,0 +1,33 @@
+.access { min-height:100dvh; display:grid; grid-template-columns: 51% 1fr; background:#fff; }
+.coast { padding:44px; display:flex; flex-direction:column; justify-content:space-between; color:white;
+    background:linear-gradient(175deg,#102a3875,transparent 38%,transparent 60%,#051d2ca8),url("/assets/amalfi-coast.webp") center/cover; }
+.coast .brand { font-size:30px; }
+.coast p { font-size:18px; font-weight:600; margin:0; }
+.coast p span { font-weight:400; opacity:.85; margin-left:10px; }
+.access-panel { display:grid; place-items:center; padding:42px 6vw; }
+.access-box { width:min(380px,100%); }
+.access-panel .brand { display:none; }
+.access h1 { margin:0; font-size:clamp(30px,3vw,40px); letter-spacing:-.045em; line-height:1.14; }
+.access-box p { color:var(--muted); margin:12px 0 28px; line-height:1.55; }
+.access label { display:block; margin:17px 0 0; font-size:14px; font-weight:600; }
+.access input { display:block; width:100%; font:400 16px "Segoe UI",sans-serif; height:48px; padding:10px 12px;
+    border:1px solid #c5d1c9; border-radius:10px; margin-top:7px; color:var(--ink); }
+.access-submit { display:block; width:100%; padding:14px 6px; color:white; background:var(--green);
+    font-weight:600; text-decoration:none; text-align:center; border:0; border-radius:10px; margin-top:24px; }
+.access-submit:hover { background:var(--green-dark); }
+.switches,.member-line { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+.switches button,.account-link { border:0; padding:6px 0; background:none; font:600 14px "Segoe UI",sans-serif; color:var(--green); }
+.switches { margin-top:14px; }
+.switches button:hover,.account-link:hover { text-decoration:underline; }
+#access-error { margin:12px 0; color:#932b19; font-size:14px; }
+#access-error:empty { display:none; }
+.access code,.invite-code { background:var(--sage); display:block; padding:16px; font-size:15px; word-break:break-all; user-select:all; }
+.member-line { border-top:1px solid var(--border); padding:12px 0; overflow-wrap:anywhere; }
+.account-box { border-top:1px solid var(--border); padding-top:8px; margin-top:12px; }
+.account-link { overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+@media(max-width:750px) {
+    .access { grid-template-columns:1fr; grid-template-rows:22dvh 1fr; }
+    .coast { padding:22px; background-position:50% 47%; }
+    .coast p { display:none; }
+    .access-panel { padding:28px 24px; align-items:start; }
+}

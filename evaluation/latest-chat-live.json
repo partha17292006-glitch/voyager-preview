@@ -1,0 +1,277 @@
+{
+  "mode": "live model",
+  "simulated_travel": true,
+  "chats": [
+    {
+      "name": "story-correction",
+      "turns": [
+        {
+          "turn": 1,
+          "text": "i wanna go from bomby to bhubaneshwar . recommend cheap flights",
+          "review": "Ask for departure, retain both places.",
+          "reply": "What date would you like to fly out?",
+          "errors": [],
+          "trip": {
+            "lowest_fare": true,
+            "food_per_day": null,
+            "ticket_per_visit": null,
+            "extra_costs": null,
+            "transfer_rate": 18,
+            "departure_window": null,
+            "nights": null,
+            "rooms": 1,
+            "child_ages": [],
+            "pace": "balanced",
+            "budget": null,
+            "budget_basis": null,
+            "budget_mode": "flexible",
+            "hotel_requirements": null,
+            "departure_airport": null,
+            "arrival_airport": null,
+            "domestic_india": null,
+            "origin": "Bombay",
+            "destination": "Bhubaneswar",
+            "departure_date": null,
+            "return_date": null,
+            "check_in_date": null,
+            "check_out_date": null,
+            "days": null,
+            "adults": 1,
+            "trip_type": "one_way",
+            "cabin": null,
+            "nonstop": null,
+            "flight_max_price": null,
+            "hotel_max_total": null,
+            "currency": "INR",
+            "flight_preferences": "cheapest",
+            "hotel_preferences": null,
+            "activity_preferences": null
+          },
+          "completion": {
+            "status": "needs_input",
+            "evidence": [],
+            "displayed": [],
+            "missing": [
+              "flight_evidence"
+            ],
+            "unavailable": [],
+            "itinerary_days": 0,
+            "needs_input": true
+          },
+          "selected": {
+            "flight": false,
+            "hotel": false
+          },
+          "providers": [],
+          "tools": [],
+          "model_steps": 1,
+          "tokens": 2439,
+          "elapsed_ms": 1467.6,
+          "reasons": [
+            "What date would you like to fly out?"
+          ]
+        },
+        {
+          "turn": 2,
+          "text": "2026-12-26",
+          "review": "Search for 26 December.",
+          "reply": "Flight prices are for one-way travel. Showing 3 flight options. I'd start with flight 1 (Fixture Air).",
+          "errors": [],
+          "trip": {
+            "lowest_fare": true,
+            "food_per_day": null,
+            "ticket_per_visit": null,
+            "extra_costs": null,
+            "transfer_rate": 18,
+            "departure_window": null,
+            "nights": null,
+            "rooms": 1,
+            "child_ages": [],
+            "pace": "balanced",
+            "budget": null,
+            "budget_basis": null,
+            "budget_mode": "flexible",
+            "hotel_requirements": null,
+            "departure_airport": null,
+            "arrival_airport": null,
+            "domestic_india": null,
+            "origin": "Bombay",
+            "destination": "Bhubaneswar",
+            "departure_date": "2026-12-26",
+            "return_date": null,
+            "check_in_date": null,
+            "check_out_date": null,
+            "days": null,
+            "adults": 1,
+            "trip_type": "one_way",
+            "cabin": null,
+            "nonstop": null,
+            "flight_max_price": null,
+            "hotel_max_total": null,
+            "currency": "INR",
+            "flight_preferences": "cheapest",
+            "hotel_preferences": null,
+            "activity_preferences": null
+          },
+          "completion": {
+            "status": "complete",
+            "evidence": [
+              "flight"
+            ],
+            "displayed": [
+              "flight"
+            ],
+            "missing": [],
+            "unavailable": [],
+            "itinerary_days": 0,
+            "needs_input": false
+          },
+          "selected": {
+            "flight": false,
+            "hotel": false
+          },
+          "providers": [
+            "flight",
+            "flight",
+            "flight"
+          ],
+          "tools": [
+            "search_travel",
+            "present_results"
+          ],
+          "model_steps": 2,
+          "tokens": 4423,
+          "elapsed_ms": 1326.9,
+          "reasons": []
+        },
+        {
+          "turn": 3,
+          "text": "sorry i gave the wrong destination destination is shilong",
+          "review": "Replace only the destination and search again.",
+          "reply": "Flight prices are for one-way travel. Showing 3 flight options. I'd start with flight 1 (Fixture Air).",
+          "errors": [],
+          "trip": {
+            "lowest_fare": true,
+            "food_per_day": null,
+            "ticket_per_visit": null,
+            "extra_costs": null,
+            "transfer_rate": 18,
+            "departure_window": null,
+            "nights": null,
+            "rooms": 1,
+            "child_ages": [],
+            "pace": "balanced",
+            "budget": null,
+            "budget_basis": null,
+            "budget_mode": "flexible",
+            "hotel_requirements": null,
+            "departure_airport": null,
+            "arrival_airport": null,
+            "domestic_india": null,
+            "origin": "Bombay",
+            "destination": "Shillong",
+            "departure_date": "2026-12-26",
+            "return_date": null,
+            "check_in_date": null,
+            "check_out_date": null,
+            "days": null,
+            "adults": 1,
+            "trip_type": "one_way",
+            "cabin": null,
+            "nonstop": null,
+            "flight_max_price": null,
+            "hotel_max_total": null,
+            "currency": "INR",
+            "flight_preferences": "cheapest",
+            "hotel_preferences": null,
+            "activity_preferences": null
+          },
+          "completion": {
+            "status": "complete",
+            "evidence": [
+              "flight"
+            ],
+            "displayed": [
+              "flight"
+            ],
+            "missing": [],
+            "unavailable": [],
+            "itinerary_days": 0,
+            "needs_input": false
+          },
+          "selected": {
+            "flight": false,
+            "hotel": false
+          },
+          "providers": [
+            "flight",
+            "flight",
+            "flight"
+          ],
+          "tools": [
+            "search_travel",
+            "present_results"
+          ],
+          "model_steps": 2,
+          "tokens": 4608,
+          "elapsed_ms": 26699.1,
+          "reasons": []
+        },
+        {
+          "turn": 4,
+          "text": "what happened",
+          "review": "Explain the last action without changing or searching again.",
+          "reply": "You originally asked for cheap one‑way flights from Bombay to Bhubaneswar on 2026‑12‑26. After you corrected the destination to Shillong, I updated the search parameters and now have a set of flight options for Bombay → Shillong on the same date. The previous Bhubaneswar results are still in the dataset list but are marked inactive. Let me know if you’d like to see the Shillong flight options or adjust any other details.",
+          "errors": [],
+          "trip": {
+            "lowest_fare": true,
+            "food_per_day": null,
+            "ticket_per_visit": null,
+            "extra_costs": null,
+            "transfer_rate": 18,
+            "departure_window": null,
+            "nights": null,
+            "rooms": 1,
+            "child_ages": [],
+            "pace": "balanced",
+            "budget": null,
+            "budget_basis": null,
+            "budget_mode": "flexible",
+            "hotel_requirements": null,
+            "departure_airport": null,
+            "arrival_airport": null,
+            "domestic_india": null,
+            "origin": "Bombay",
+            "destination": "Shillong",
+            "departure_date": "2026-12-26",
+            "return_date": null,
+            "check_in_date": null,
+            "check_out_date": null,
+            "days": null,
+            "adults": 1,
+            "trip_type": "one_way",
+            "cabin": null,
+            "nonstop": null,
+            "flight_max_price": null,
+            "hotel_max_total": null,
+            "currency": "INR",
+            "flight_preferences": "cheapest",
+            "hotel_preferences": null,
+            "activity_preferences": null
+          },
+          "completion": null,
+          "selected": {
+            "flight": false,
+            "hotel": false
+          },
+          "providers": [],
+          "tools": [],
+          "model_steps": 1,
+          "tokens": 2849,
+          "elapsed_ms": 20583.1,
+          "reasons": []
+        }
+      ]
+    }
+  ]
+}

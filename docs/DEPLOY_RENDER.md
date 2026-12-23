@@ -1,0 +1,58 @@
+# Voyager private beta on Render
+
+Voyager serves the web app and API together. Render runs the service, PostgreSQL stores accounts and trip data, and Groq runs the model. Your laptop can be off. This release is invite-only. The public setup screen is intentional until you connect storage and provision the owner.
+
+## First sign-in
+
+1. In [Neon](https://neon.com/pricing), create a dedicated **Free** PostgreSQL project named `voyager-preview`. Choose a region near your Render service. Use an empty database reserved for Voyager. Leave billing details unset. Stop if you are asked to purchase a plan.
+2. In **Connect**, turn **Connection pooling** off. Copy the direct PostgreSQL connection string with its password and `sslmode=require` or stronger. Keep it out of chat, screenshots, logs and Git. Voyager already manages its own small connection pool. Use this project's private database role, with permission to create tables and indexes. Do not expose this schema through a public data API.
+3. In the [Render dashboard](https://dashboard.render.com/), open **voyager-preview → Environment → Edit**. Add `DATABASE_URL` with that connection string. Add `VOYAGER_OWNER_CODE` and use **Generate** to create a random value of at least 32 characters. Save the value privately in a password manager. Do not reuse your database password or a provider key. Keep the instance on **Free**.
+4. Save and deploy. Once live, open [the health check](https://voyager-preview.onrender.com/health). Expect `accounts` to say `ready`. If you see `setup_required`, check the variable names and code length. If startup fails, check the direct connection, TLS and schema permissions. Never post an unredacted database URL.
+5. Open [Voyager](https://voyager-preview.onrender.com), select **Have an invite?**, choose your own username and password, and paste the owner code into **Invite code**. Usernames allow 3–40 letters, numbers, dashes, dots and underscores. Passwords need at least 12 characters. Store the single-use recovery code in your password manager. There is no password reset email. Each successful reset rotates the code and revokes existing sessions.
+6. Remove `VOYAGER_OWNER_CODE` from Render after the first account exists. Only that first account can manage invitations. Sign back in and verify **Manage access**. Never send the owner code to testers.
+7. Add `GROQ_API_KEY` and `SERP_API_KEY` in Render Environment, then save and deploy. These are separate provider accounts. Use free quotas and leave paid upgrades disabled. Optional keys are `ORS_API_KEY` and `TAVILY_API_KEY`. A true `chat_enabled` verifies configuration only. Test a short chat and a single live search. Check **Manage access** for usage.
+8. Choose **Manage access → Create invite** for each tester. Send the code privately. Each code works once within 24 hours. Disable a tester in that panel to revoke access. An already running turn can finish. The owner can see usernames and aggregate counts. The UI does not give the owner access to other travelers’ chats.
+
+## Render service settings
+
+| Field | Value |
+| --- | --- |
+| Repository and branch | `partha17292006-glitch/voyager-preview` on `main` |
+| Runtime and instance | Python 3, Free |
+| Root directory | Blank |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `uvicorn main:app --host 0.0.0.0 --port $PORT` |
+| Health check | `/health` |
+| VOYAGER_ENGINE | `specialists` |
+| VOYAGER_PROVIDER | `groq` |
+| GROQ_MODEL | `openai/gpt-oss-120b` |
+| PLANNER_TIMEZONE | `Asia/Kolkata` |
+
+Use a supported Python 3.13 patch release. Keep the existing working version during this rollout. [Render configuration](https://render.com/docs/deploy-fastapi) and [free service limits](https://render.com/docs/free) cover cold starts and disposable files. The service deliberately blocks account creation on ephemeral SQLite when running on Render. The health check reports process status and configuration. It does not continuously probe the providers or database.
+
+## Usage controls
+
+Defaults are conservative application limits. Set lower values to fit your actual provider accounts. Requests can use several model calls. On a shared free plan, two complex turns can exhaust the available quota. See your [Groq limits](https://console.groq.com/settings/limits) and provider dashboards. These settings do not enforce a spending cap at the provider.
+
+| Environment variable | Default | Meaning |
+| --- | ---: | --- |
+| VOYAGER_ACTIVE_TURNS | 1 | Active customer turns across instances. Specialist tools can still run together. |
+| VOYAGER_WAITING_TURNS | 5 | Additional waiting travelers |
+| VOYAGER_QUEUE_SECONDS | 15 | Maximum wait before the user can retry |
+| VOYAGER_USER_TURNS_RPM / VOYAGER_USER_TURNS_DAILY | 4 / 20 | New turns per person per minute and 24 hours |
+| VOYAGER_MODEL_RPM / VOYAGER_MODEL_DAILY | 10 / 100 | Shared model call attempts |
+| VOYAGER_USER_MODEL_DAILY | 30 | Model call attempts per person |
+| VOYAGER_MODEL_TPM / VOYAGER_MODEL_TPD | 8000 / 200000 | Reported tokens across users |
+| VOYAGER_USER_MODEL_TPD | 60000 | Reported tokens per person |
+| VOYAGER_SEARCH_RPM / VOYAGER_SEARCH_DAILY | 12 / 8 | Attempts per travel provider |
+| VOYAGER_USER_SEARCH_DAILY | 5 | Attempts per person per travel provider |
+
+Windows roll continuously. Requests and retries count before the external call. Token usage is checked against completed calls and recorded only when the provider reports it. Parallel or unusually large responses can exceed the token threshold before the next check. A provider can still return 429. The queue is for live requests, with a 180-second active lease to recover from crashes. It does not run offline jobs. Do not raise concurrency until you measure memory and check quotas.
+
+## Operations and privacy
+
+- Use a dedicated database and a separate staging database. Schema migrations run at startup. Back up before upgrading, restrict database access and test restores. Database storage, backup retention and free-tier uptime have limits. Monitor growth of checkpoints, saved versions and transcripts. No automatic backup or restore service is configured here.
+- Chats use account-scoped identifiers. Completed turns, preferences, versions and planner checkpoints survive restarts. The sidebar shows 100 trips at a time. Use **Earlier trips** to go further back. Use **My account** or **Manage access** to delete the current trip. Remove saved versions separately in **Saved plans & preferences**. Old anonymous browser sessions are deliberately not imported into new accounts.
+- Workflow traces stay in page memory. An exact flight or hotel query can reuse a public inventory response for up to 15 minutes. Recheck prices before booking. Cached rows are pruned on subsequent writes. Usage records retain rolling counters, account IDs and hashed login identifiers for up to a day of activity. Cleanup runs on new requests.
+- Use test data for the beta. The server and database operators can access stored trip information. Providers receive the search or model inputs needed for a request. Decide on a privacy notice, deletion and backup retention policy, account support and incident response before inviting paying customers. Test live capacity and monitoring before a public launch.
+- If you must stop provider traffic, remove provider keys and redeploy. If you suspect a credential was exposed, rotate it at its source. Do not roll back to an anonymous build with live keys enabled.

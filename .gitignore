@@ -1,4 +1,15 @@
 .env
 venv/
+.venv/
 __pycache__/
+node_modules/
 /a.py
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/output/render-upload/
+/.tmp-pg-test/
+/.tmp-voyager/

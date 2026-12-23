@@ -1,0 +1,184 @@
+import hashlib
+import json
+from contextvars import ContextVar
+from datetime import UTC, datetime
+from threading import Lock
+import os
+import time
+from urllib.parse import urlsplit
+
+import requests
+from fastapi import HTTPException
+from core import tracing as workflow, turn_limits
+from core.capacity import current
+from memory.storage import transaction
+
+refresh_fares = ContextVar("refresh_fares", default=False)
+oldest_fare = ContextVar("oldest_fare", default=None)
+searches_left = ContextVar("searches_left", default=None)
+_cache_lock = Lock()
+_flight_cache = {}
+
+TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+class ProviderError(Exception):
+    def __init__(self, provider: str, *, retryable: bool):
+        super().__init__(provider)
+        self.retryable = retryable
+
+
+def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
+    engine = kwargs.get("params", {}).get("engine")
+    read_timeout = 20 if engine in {"google_maps", "google_hotels"} else 8
+    for attempt in range(2):
+        limits = turn_limits.current.get()
+        timeout = (3, read_timeout)
+        if limits:
+            left = limits.remaining()
+            timeout = (min(3, left / 2), min(read_timeout, left / 2))
+        remaining = searches_left.get()
+        if provider == "SerpApi" and remaining is not None:
+            if remaining <= 0:
+                raise ProviderError("SerpApi search limit", retryable=True)
+            searches_left.set(remaining - 1)
+        retryable = False
+        retry_after = None
+        customer = current.get()
+        if customer:
+            try:
+                customer.provider(provider)
+            except HTTPException as exc:
+                raise ProviderError(provider + " usage limit", retryable=True) from exc
+        try:
+            with workflow.provider(provider, attempt+1, kwargs.get("params", {})) as output:
+                response = requests.request(method, url, timeout=timeout, **kwargs)
+                retryable = response.status_code in TRANSIENT_STATUS
+                retry_after = response.headers.get("Retry-After")
+                output.update(http_status=response.status_code, status="failed")
+                if response.ok:
+                    payload = response.json()
+                    if isinstance(payload, dict):
+                        if not payload.get("error"):
+                            output["status"] = "done"
+                        return payload
+        except (requests.Timeout, requests.ConnectionError):
+            retryable = True
+        except (requests.RequestException, ValueError):
+            pass
+        if not retryable or attempt == 1:
+            raise ProviderError(provider, retryable=retryable)
+        # Let the user retry later if the provider asks for a longer delay.
+        if retry_after and retry_after not in {"0", "1"}:
+            raise ProviderError(provider, retryable=True)
+        delay = 1 if retry_after == "1" else 0.25
+        if limits and limits.remaining() <= delay:
+            raise TimeoutError("Provider retry deadline")
+        time.sleep(delay)
+    raise AssertionError("provider retry loop exhausted")
+
+
+def serp_search(params: dict) -> dict:
+    key = os.environ.get("SERP_API_KEY")
+    if not key:
+        raise ProviderError("SerpApi configuration", retryable=False)
+    cache_key = None
+    customer = current.get()
+    shared = customer and params.get("engine") in ("google_flights","google_hotels")
+    if shared:
+        cache_key = hashlib.sha256((key + json.dumps(params,sort_keys=True)).encode()).hexdigest()
+        if not refresh_fares.get():
+            with transaction(customer.db,write=False) as q:
+                row = q.execute("SELECT fetched,payload FROM voyager_cache WHERE digest=? AND fetched>?",
+                                (cache_key,int(time.time())-900)).fetchone()
+            if row:
+                if params["engine"] == "google_flights":
+                    quoted = datetime.fromtimestamp(row[0],UTC)
+                    oldest_fare.set(min(oldest_fare.get() or quoted, quoted))
+                workflow.event(None, "Cached search", "reused", kind="cache")
+                return json.loads(row[1])
+    elif params.get("engine") == "google_flights":
+        cache_key = hashlib.sha256((key + json.dumps(params, sort_keys=True)).encode()).digest()
+        with _cache_lock:
+            cached = _flight_cache.get(cache_key)
+            if cached and not refresh_fares.get() and time.monotonic() - cached[0] < 900:
+                oldest_fare.set(min(oldest_fare.get() or cached[2], cached[2]))
+                workflow.event(None, "Cached fares", "reused", kind="cache",
+                               origin=params.get("departure_id"), destination=params.get("arrival_id"))
+                return cached[1]
+    payload = request_json(
+        "SerpApi", "GET", "https://serpapi.com/search.json", params={**params, "api_key": key}
+    )
+    if payload.get("error"):
+        error = str(payload["error"]).lower()
+        if "hasn't returned any results" in error or "no results" in error:
+            return {"search_metadata": mapping(payload.get("search_metadata"))}
+        raise ProviderError("SerpApi", retryable=False)
+    if shared:
+        # Cache only public inventory, never request metadata, model prompts or user selections.
+        snapshot = {k:payload[k] for k in ("best_flights","other_flights","properties") if payload.get(k)}
+        if snapshot:
+            url = mapping(payload.get("search_metadata")).get("google_flights_url")
+            if url:
+                snapshot["search_metadata"] = {"google_flights_url":url}
+            raw = json.dumps(snapshot)
+            if len(raw) <= 256000 and key not in raw:
+                now = int(time.time())
+                with transaction(customer.db) as q:
+                    q.execute("DELETE FROM voyager_cache WHERE fetched<=?", (now-900,))
+                    q.execute("""INSERT INTO voyager_cache VALUES (?,?,?) ON CONFLICT(digest)
+                               DO UPDATE SET fetched=excluded.fetched,payload=excluded.payload""", (cache_key,now,raw))
+                    q.execute("""DELETE FROM voyager_cache WHERE digest NOT IN
+                                 (SELECT digest FROM voyager_cache ORDER BY fetched DESC LIMIT 64)""")
+    elif cache_key and (payload.get("best_flights") or payload.get("other_flights")):
+        with _cache_lock:
+            if len(_flight_cache) >= 64:
+                _flight_cache.pop(next(iter(_flight_cache)))
+            _flight_cache[cache_key] = (time.monotonic(), payload, datetime.now(UTC))
+    return payload
+
+
+def objects(value) -> list[dict]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def mapping(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def text(value) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def strings(value) -> list[str]:
+    return [item for item in value if isinstance(item, str) and item.strip()] if isinstance(value, list) else []
+
+
+def number(value) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float("inf"):
+        return value
+    return None
+
+
+def option_id(section: str, *fields: str) -> str:
+    digest = hashlib.sha256("\0".join(fields).encode()).hexdigest()[:10]
+    return f"{section}-{digest}"
+
+
+def web_url(value) -> str:
+    value = text(value)
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username:
+            return value
+    except ValueError:
+        pass
+    return ""
+
+
+def coordinates(item: dict) -> tuple[float, float] | None:
+    gps = mapping(item.get("gps_coordinates"))
+    lat, lon = gps.get("latitude"), gps.get("longitude")
+    if type(lat) in (int, float) and type(lon) in (int, float) and -90 <= lat <= 90 and -180 <= lon <= 180:
+        return float(lat), float(lon)
+    return None

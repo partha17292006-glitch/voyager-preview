@@ -1,0 +1,643 @@
+{
+  "summary": {
+    "date_context": "2026-12-19",
+    "cases": 59,
+    "passed": 59,
+    "modes": {
+      "flight": 15,
+      "hotel": 14,
+      "activity": 14,
+      "full": 16
+    },
+    "turns": 71,
+    "median_ms": 7.3,
+    "p95_ms": 15.7,
+    "simulated_calls": {
+      "flight": 69,
+      "hotel": 29,
+      "activity": 33
+    },
+    "live_calls": 0,
+    "intent_accuracy": null
+  },
+  "results": [
+    {
+      "case": "business",
+      "mode": "flight",
+      "ms": [
+        13.4
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "pool",
+      "mode": "hotel",
+      "ms": [
+        5.8
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "relaxed",
+      "mode": "activity",
+      "ms": [
+        8.3
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "strict",
+      "mode": "full",
+      "ms": [
+        13.6
+      ],
+      "simulated_calls": {
+        "activity": 1,
+        "flight": 3,
+        "hotel": 1
+      }
+    },
+    {
+      "case": "economy",
+      "mode": "flight",
+      "ms": [
+        6.4
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "nonstop",
+      "mode": "flight",
+      "ms": [
+        5.5
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "cheap",
+      "mode": "flight",
+      "ms": [
+        7.3
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "fare-cap",
+      "mode": "flight",
+      "ms": [
+        5.9
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "no-fare",
+      "mode": "flight",
+      "ms": [
+        5.9
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "family",
+      "mode": "flight",
+      "ms": [
+        6.8
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "infant",
+      "mode": "flight",
+      "ms": [
+        4.3
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "return",
+      "mode": "flight",
+      "ms": [
+        7.5
+      ],
+      "simulated_calls": {
+        "flight": 3
+      }
+    },
+    {
+      "case": "wrong-route",
+      "mode": "flight",
+      "ms": [
+        6.1
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "wrong-date",
+      "mode": "flight",
+      "ms": [
+        5.4
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "duplicate",
+      "mode": "flight",
+      "ms": [
+        6.7,
+        1.6
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "road",
+      "mode": "flight",
+      "ms": [
+        5.4
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "gateways",
+      "mode": "flight",
+      "ms": [
+        6.7
+      ],
+      "simulated_calls": {
+        "flight": 3
+      }
+    },
+    {
+      "case": "typo",
+      "mode": "flight",
+      "ms": [
+        5.2,
+        5.4
+      ],
+      "simulated_calls": {
+        "flight": 1
+      }
+    },
+    {
+      "case": "indoor",
+      "mode": "hotel",
+      "ms": [
+        5.9
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "wifi",
+      "mode": "hotel",
+      "ms": [
+        6.1
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "amenities",
+      "mode": "hotel",
+      "ms": [
+        5.1
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "stay-cap",
+      "mode": "hotel",
+      "ms": [
+        5.7
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "no-stay",
+      "mode": "hotel",
+      "ms": [
+        5.3
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "rooms",
+      "mode": "hotel",
+      "ms": [
+        5.3
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "room-limit",
+      "mode": "hotel",
+      "ms": [
+        4.7
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "child-stay",
+      "mode": "hotel",
+      "ms": [
+        6.3
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "taxes",
+      "mode": "hotel",
+      "ms": [
+        7.7
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "no-quote",
+      "mode": "hotel",
+      "ms": [
+        8.1
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "conflict",
+      "mode": "hotel",
+      "ms": [
+        4.0
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "missing-date",
+      "mode": "hotel",
+      "ms": [
+        5.1
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "hotel-typo",
+      "mode": "hotel",
+      "ms": [
+        7.5,
+        11.1
+      ],
+      "simulated_calls": {
+        "hotel": 1
+      }
+    },
+    {
+      "case": "packed",
+      "mode": "activity",
+      "ms": [
+        11.2
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "art",
+      "mode": "activity",
+      "ms": [
+        11.1
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "adventure",
+      "mode": "activity",
+      "ms": [
+        7.7
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "closed",
+      "mode": "activity",
+      "ms": [
+        7.3
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "limited-hours",
+      "mode": "activity",
+      "ms": [
+        6.8
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "no-hours",
+      "mode": "activity",
+      "ms": [
+        7.3
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "no-gps",
+      "mode": "activity",
+      "ms": [
+        6.5
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "fallback",
+      "mode": "activity",
+      "ms": [
+        6.4
+      ],
+      "simulated_calls": {
+        "activity": 2
+      }
+    },
+    {
+      "case": "no-sights",
+      "mode": "activity",
+      "ms": [
+        6.4
+      ],
+      "simulated_calls": {
+        "activity": 2
+      }
+    },
+    {
+      "case": "activity-retry",
+      "mode": "activity",
+      "ms": [
+        6.3,
+        9.6
+      ],
+      "simulated_calls": {
+        "activity": 2
+      }
+    },
+    {
+      "case": "one-day",
+      "mode": "activity",
+      "ms": [
+        6.0
+      ],
+      "simulated_calls": {
+        "activity": 1
+      }
+    },
+    {
+      "case": "no-days",
+      "mode": "activity",
+      "ms": [
+        4.9
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "too-long",
+      "mode": "activity",
+      "ms": [
+        5.4
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "flexible",
+      "mode": "full",
+      "ms": [
+        11.7
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "activity": 1,
+        "hotel": 1
+      }
+    },
+    {
+      "case": "over-limit",
+      "mode": "full",
+      "ms": [
+        20.4
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 1,
+        "activity": 1
+      }
+    },
+    {
+      "case": "over-flex",
+      "mode": "full",
+      "ms": [
+        17.9
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 1,
+        "activity": 1
+      }
+    },
+    {
+      "case": "per-person",
+      "mode": "full",
+      "ms": [
+        15.7
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "activity": 1,
+        "hotel": 1
+      }
+    },
+    {
+      "case": "basis",
+      "mode": "full",
+      "ms": [
+        4.3
+      ],
+      "simulated_calls": {}
+    },
+    {
+      "case": "late",
+      "mode": "full",
+      "ms": [
+        12.9
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 1,
+        "activity": 1
+      }
+    },
+    {
+      "case": "partial",
+      "mode": "full",
+      "ms": [
+        12.3
+      ],
+      "simulated_calls": {
+        "hotel": 1,
+        "activity": 1,
+        "flight": 3
+      }
+    },
+    {
+      "case": "hotel-retry",
+      "mode": "full",
+      "ms": [
+        9.0,
+        12.9
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 2,
+        "activity": 1
+      }
+    },
+    {
+      "case": "flight-retry",
+      "mode": "full",
+      "ms": [
+        7.9,
+        13.7
+      ],
+      "simulated_calls": {
+        "hotel": 1,
+        "activity": 1,
+        "flight": 4
+      }
+    },
+    {
+      "case": "places-retry",
+      "mode": "full",
+      "ms": [
+        11.2,
+        17.7
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 1,
+        "activity": 2
+      }
+    },
+    {
+      "case": "locked",
+      "mode": "full",
+      "ms": [
+        15.4,
+        6.3,
+        9.7,
+        8.0,
+        12.4
+      ],
+      "simulated_calls": {
+        "flight": 6,
+        "activity": 2,
+        "hotel": 2
+      }
+    },
+    {
+      "case": "prepaid",
+      "mode": "full",
+      "ms": [
+        13.5
+      ],
+      "simulated_calls": {
+        "flight": 3,
+        "hotel": 1,
+        "activity": 1
+      }
+    },
+    {
+      "case": "hard-filters",
+      "mode": "full",
+      "ms": [
+        10.7
+      ],
+      "simulated_calls": {
+        "flight": 2,
+        "hotel": 1,
+        "activity": 1
+      }
+    },
+    {
+      "case": "missing-price",
+      "mode": "full",
+      "ms": [
+        11.8
+      ],
+      "simulated_calls": {
+        "activity": 1,
+        "hotel": 1,
+        "flight": 3
+      }
+    },
+    {
+      "case": "new-budget",
+      "mode": "full",
+      "ms": [
+        11.7,
+        14.8
+      ],
+      "simulated_calls": {
+        "flight": 6,
+        "hotel": 2,
+        "activity": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,239 @@
+// Browser-only test harness. Serve real HTML assets and deterministic stream responses.
+const { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+
+const trip = {
+    reply:"Here are the results.", retryable_sections:["hotel"],
+    sections:[
+        {section:"activity",status:"ok",options:[{id:"a",kind:"activity",title:"Example Park",
+            currency:"USD",source_url:"https://example.com/park",details:[]}],
+            days:[{day:1,activity_ids:["a"]}]},
+        {section:"flight",status:"ok",historical:true,options:[{
+            id:"archived",kind:"flight",title:"Fixture Air",currency:"INR",price:4200,
+            cabin:"business",quoted_at:"2026-12-19T10:00:00Z",numbers:["FX2"],stops:0,
+            departure:"2027-01-09T07:00:00",arrival:"2027-01-09T09:00:00",details:[]}]},
+        {section:"hotel",display_format:"table",status:"ok",options:[{id:"h",kind:"hotel",
+            title:"Garden hotel",currency:"INR",price:3500,tax_inclusive:true,details:[]}]},
+        {section:"activity",display_format:"comparison",status:"ok",options:["Gallery","Town hall"].map(title =>
+            ({id:title,kind:"activity",title,currency:"INR",details:[],rating:4.5}))},
+        {section:"hotel",status:"error",message:"Hotel lookup unavailable.",options:[]}
+    ]
+};
+
+async function run() {
+    const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || "chrome"});
+    try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(4000);
+        const requests = [], errors = [];
+        page.on("pageerror", e => errors.push(e.message));
+        await page.route("**/*", async route => {
+            const req = route.request();
+            const url = new URL(req.url());
+            if (url.host !== "localhost") return route.abort();
+            if (url.pathname === "/chat/stream") {
+                const payload = req.postDataJSON();
+                requests.push({payload, auth:req.headers().authorization});
+                if (requests.length === 1) return route.abort("timedout");
+                const response = requests.length === 2 ? trip :
+                    requests.length === 5 ? {reply:"A saved stay.", retryable_sections:[],
+                        completion:{engine:"chat", status:"complete"},
+                        sections:[{...trip.sections[2],display_format:"cards",dataset_id:"view_demo"}]} :
+                    {reply:"Stay recovered.", sections:[], retryable_sections:[]};
+                const frames = [{type:"start"},
+                    {type:"step",node:"model-1",title:"Supervisor",kind:"model",status:"done",data:{round:1,tokens:132}},
+                    {type:"step",node:"plan",title:"Execution plan",kind:"plan",status:"done",data:{count:2,
+                        tasks:[{step:"1",operation:"search_travel",after:[]},{step:"2",operation:"present_results",after:["1"]}]}},
+                    {type:"step",node:"tool-1",title:"search_travel",kind:"tool",status:"running",
+                        data:{arguments:{services:["flight","hotel"],refresh:false}}},
+                    {type:"step",node:"tool-1-flight",parent:"tool-1",title:"Flights",kind:"agent",status:"running",data:{}},
+                    {type:"step",node:"tool-1-hotel",parent:"tool-1",title:"Hotels",kind:"agent",status:"running",data:{}},
+                    {type:"step",node:"tool-1-flight",parent:"tool-1",title:"Flights",kind:"agent",status:"done",data:{options:2}},
+                    {type:"step",node:"tool-1-hotel",parent:"tool-1",title:"Hotels",kind:"agent",status:"failed",data:{retryable:true}},
+                    {type:"step",node:"tool-1",title:"search_travel",kind:"tool",status:"done",data:{result:{status:"partial"}}},
+                    {type:"step",node:"validate",title:"Check trip objective",kind:"validation",status:"done",
+                        data:{outcome:"partial",unavailable:["hotel"],retry:false}},
+                    {type:"result",response}];
+                if (requests.length === 6) frames.splice(1,frames.length-2,
+                    {type:"step",node:"travel",title:"travel_tool",kind:"tool",status:"done",data:{}},
+                    {type:"step",node:"specialist",parent:"travel",title:"Hotel agent",kind:"specialist",
+                        status:"running",data:{brief:"Find a stay in Jaipur"}},
+                    {type:"step",node:"round",parent:"specialist",title:"Hotel agent round",kind:"model",status:"done",data:{}},
+                    {type:"step",node:"attempt-1",parent:"round",title:"Model request",kind:"model_attempt",status:"failed",data:{}},
+                    {type:"step",node:"attempt-2",parent:"round",title:"Model request",kind:"model_attempt",status:"done",data:{}},
+                    {type:"step",node:"specialist",parent:"travel",title:"Hotel agent",kind:"specialist",status:"done",data:{options:2}});
+                return route.fulfill({contentType:"application/x-ndjson",body:frames.map((frame,i) =>
+                    JSON.stringify({...frame,seq:i+1,elapsed_ms:i,turn_id:payload.turn_id})+"\n").join("")});
+            }
+            const root = path.resolve(__dirname,"../web");
+            const file = path.resolve(root,url.pathname === "/" ? "index.html" : url.pathname.slice(1));
+            if (!file.startsWith(root+path.sep) || !fs.existsSync(file)) return route.abort();
+            return route.fulfill({path:file});
+        });
+        await page.emulateMedia({reducedMotion:"no-preference"});
+        await page.goto("http://localhost/");
+        await page.evaluate(()=>document.fonts.ready);
+        assert.equal(await page.locator(".pen-line path").evaluate(el=>getComputedStyle(el).animationName),"write-line");
+        await page.click("#next-places");
+        assert.equal(await page.locator("#destinations strong").first().innerText(),"Dolomites");
+        await page.click("#previous-places");
+        await page.waitForSelector("#destinations .leaving",{state:"detached"});
+        assert.equal(await page.locator("#destinations .destination").count(),4);
+        await page.click("#browse");
+        await page.getByRole("button",{name:"Culture",exact:true}).click();
+        assert.deepEqual(await page.locator(".compact strong").allTextContents(),["Kyoto","Jaipur","Agra"]);
+        await page.locator(".compact .open-place").first().click();
+        await page.getByRole("button",{name:"Plan 4 days in Kyoto"}).click();
+        assert.match(await page.inputValue("#prompt"),/Kyoto, Japan/);
+        await page.click("#new-trip");
+        await page.click("#toggle-search");
+        await page.fill("#trip-search","kYOto");
+        await page.click(".trip-link");
+        assert.match(await page.inputValue("#prompt"),/Gion|Arashiyama/);
+        await page.click("#toggle-search");
+        assert.equal(requests.length,0);
+        for (const mode of ["flight","activity","hotel"]) {
+            await page.click('.planner-modes [data-mode="'+mode+'"]');
+            await page.waitForFunction(()=>{
+                const tab=document.querySelector('.planner-modes [aria-pressed="true"]').getBoundingClientRect();
+                const line=document.querySelector(".mode-indicator").getBoundingClientRect();
+                return Math.abs(tab.left-line.left)<1 && Math.abs(tab.width-line.width)<1;
+            });
+            assert.match(await page.inputValue("#prompt"),/Kyoto/);
+            await page.click("#edit-trip");
+            assert.equal(await page.inputValue('#trip-form [name="scope"]'),mode);
+            await page.click("#close-trip");
+        }
+        await page.click('.planner-modes [data-mode="trip"]');
+        await page.fill("#prompt","Find flights and hotels");
+        await page.click("#send");
+        const retry = page.getByRole("button",{name:"Retry request"});
+        await retry.waitFor();
+        await page.reload();
+        await retry.click();
+        await page.locator(".assistant-copy").waitFor();
+        assert(requests[0].auth);
+        assert.equal(requests[0].payload.prompt,"Find flights and hotels");
+        assert.deepEqual(requests[0], requests[1]);
+        assert.equal(await page.locator(".message.user").count(),1);
+        assert.equal(await page.locator(".message.assistant").count(),1);
+        assert.equal(await page.locator(".day-plan a").getAttribute("href"),"https://example.com/park");
+        assert.match(await page.locator(".day-plan").innerText(),/Example Park/);
+        const archived = page.locator(".option-card").filter({hasText:"Fixture Air"});
+        assert.match(await archived.innerText(), /business/);
+        assert.match(await archived.innerText(), /Saved quote/);
+        assert.match(await archived.innerText(), /FX2/);
+        assert.equal(await archived.locator("button").count(), 0);
+        assert.equal(await page.locator(".result-table").count(), 2);
+        assert.match(await page.locator(".result-table").first().innerText(), /Garden hotel/);
+        assert.equal(await page.locator(".result-table").last().locator("tr").first().locator("th").count(), 3);
+        await page.click("#flow-toggle");
+        assert.deepEqual(await page.locator(".flow-agents button strong").allTextContents(), ["Flights", "Hotels"]);
+        assert.match(await page.locator("#flow-time").innerText(),/132 tokens/);
+        assert.equal(await page.locator("#flow-status").innerText(), "Partial results");
+        assert.match(await page.locator("#flow-body").innerText(), /Check trip objective/);
+        assert.match(await page.locator('[data-key="validate"]').innerText(), /Partial results/);
+        await page.click('[data-key="plan"]');
+        assert.match(await page.locator("#flow-body").innerText(), /After step 1/);
+        await page.click('[data-view="graph"]');
+        await page.click('[data-key="tool-1"]');
+        assert.match(await page.locator("#flow-body").innerText(),/flight, hotel/);
+        await page.click("#flow-close");
+        await page.getByRole("button",{name:"Retry hotel search"}).click();
+        await page.getByText("Stay recovered.").waitFor();
+        assert.deepEqual(requests[2].payload.retry_sections,["hotel"]);
+        assert.equal(requests[2].payload.thread_id,requests[1].payload.thread_id);
+        assert.notEqual(requests[2].payload.turn_id,requests[1].payload.turn_id);
+        await page.click("#edit-trip");
+        const form = page.locator("#trip-form");
+        await form.locator('[name="scope"]').selectOption("flight,hotel,activity");
+        const notes = {flight_preferences:"Early, unless it costs more", hotel_preferences:"Quiet, near the centre",
+            activity_preferences:"I like historic palaces, but skip museums."};
+        for (const [name, value] of Object.entries({...notes, hotel_requirements:"Pool, parking", origin:"Delhi",
+                destination:"Jaipur", departure_date:"2030-04-12", return_date:"2030-04-15"})) {
+            await form.locator('[name="'+name+'"]').fill(value);
+        }
+        await form.locator("#save-profile").click();
+        await form.locator('[type="submit"]').click();
+        await page.waitForFunction(() => !document.querySelector("#trip-form").closest("dialog").open);
+        assert.deepEqual(requests[3].payload.search.changes.hotel_requirements, ["Pool", "parking"]);
+        for (const [name, value] of Object.entries(notes)) assert.equal(requests[3].payload.search.changes[name], value);
+        await page.fill("#prompt","Show my saved stay");
+        await page.click("#send");
+        await page.getByRole("button",{name:"Use this stay"}).click();
+        await page.waitForFunction(() => document.querySelectorAll(".assistant-copy").length >= 5);
+        assert.match(requests[5].payload.prompt, /option 1 in view_demo/);
+        assert.equal(requests[5].payload.select_hotel_id, undefined);
+        await page.click("#flow-toggle");
+        assert.deepEqual(await page.locator(".flow-agents button strong").allTextContents(), ["Hotel agent"]);
+        assert.deepEqual(await page.locator("#flow-stats strong").allTextContents(), ["1","2","0","0","1"]);
+        await page.click('[data-key="specialist"]');
+        assert.match(await page.locator("#flow-body").innerText(), /Find a stay in Jaipur/);
+        assert.match(await page.locator("#flow-body").innerText(), /Hotel agent round/);
+        await page.click("#flow-close");
+        await page.evaluate(() => {
+            const sections = [25, 26, 27].map((day,i) => ({
+                section:"flight", status:"ok", chat:true, dataset_id:"view_" + i, display_format:"table",
+                options:[18000, [13123,14310,17087][i]].map(price => ({title:"Fixture Air",kind:"flight",
+                    numbers:["FX"],price,currency:"INR",details:[],stops:0,
+                    departure:"2026-12-"+day+"T07:00:00",arrival:"2026-12-"+day+"T09:00:00"}))
+            }));
+            const message = {role:"assistant", sections, content:[
+                "## Your flights", "", "| Date | Fare |", "|---|---|", "| **25 Dec** | 13,123 |", "",
+                "1. Choose a date", "2. Compare flights", "", "[Source](https://example.com)",
+                "[Unsafe](javascript:alert(1)) <img src=x onerror=alert(1)>"
+            ].join("\n")};
+            document.getElementById("messages").replaceChildren(renderMessage(message, activeTrip(), new Set()));
+        });
+        const copy = page.locator(".assistant-copy");
+        assert.equal(await copy.locator("h2").innerText(),"Your flights");
+        assert.equal(await copy.locator("table tbody strong").innerText(),"25 Dec");
+        assert.equal(await copy.locator("ol li").count(),2);
+        assert.equal(await copy.locator("a").count(),1);
+        assert.equal(await copy.locator("img,script").count(),0);
+        assert.equal(await page.locator(".flight-disclosure").count(),3);
+        assert.equal(await page.locator(".flight-disclosure[open]").count(),0);
+        const lastDate = page.locator(".flight-disclosure").last();
+        assert.match(await lastDate.locator(":scope > summary").innerText(), /17,087/);
+        await lastDate.locator(":scope > summary").click();
+        assert.ok(await lastDate.locator(".result-table").isVisible());
+        await page.setViewportSize({width: 375, height: 800});
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        const fits = await page.evaluate(()=>{
+            const sample=replyBody(["| Flight | Departure | Arrival | Fare |","|---|---|---|---|",
+                "| Air India | 08:00 | 10:10 | ₹8,430 |"].join("\n"));
+            document.querySelector(".assistant-body").append(sample);
+            const table=sample.querySelector(".reply-table-wrap");
+            return table.scrollWidth<=table.clientWidth;
+        });
+        assert.ok(fits,"A compact fare comparison should fit at 375px");
+        await page.emulateMedia({reducedMotion:"reduce"});
+        await page.click("#menu-button");
+        await page.click("#new-trip");
+        await page.click("#next-places");
+        await page.click("#previous-places");
+        assert.equal(await page.locator("#welcome").evaluate(el=>el.getAnimations({subtree:true}).length),0);
+        assert.equal(await page.locator(".pen-line path").evaluate(el=>getComputedStyle(el).animationName),"none");
+        await page.click('[data-mode="flight"]');
+        await page.locator("#destinations .open-place").first().click();
+        await page.getByRole("button",{name:"Find flights to Kyoto"}).click();
+        assert.equal(requests.length,6);
+        await page.click("#send");
+        await page.waitForSelector(".assistant-copy");
+        assert.match(requests[6].payload.prompt,/^Find flights\n.*Kyoto/);
+        await page.fill("#prompt","What about Friday?");
+        await page.click("#send");
+        await page.waitForFunction(()=>document.querySelectorAll(".assistant-copy").length===2);
+        assert.equal(requests[7].payload.prompt,"What about Friday?");
+        assert.equal(await page.locator(".message.arriving").count(),1);
+        assert.ok(await page.locator(".message:last-child").evaluate(el=>el.classList.contains("arriving")));
+        assert.equal(await page.locator(".message.arriving").evaluate(el=>el.getAnimations().length),0);
+        assert.deepEqual(errors,[]);
+        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, hotel-only retry and free-text preferences.");
+    } finally {
+        await browser.close();
+    }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

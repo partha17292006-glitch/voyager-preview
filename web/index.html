@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8f8f4">
+    <meta name="description" content="Plan flights, find a place to stay, and build your itinerary with Voyager.">
+    <title>Voyager — Trip planner</title>
+    <link rel="icon" href="/assets/compass.svg" type="image/png">
+    <link rel="stylesheet" href="/assets/leaflet/leaflet.css">
+    <link rel="stylesheet" href="/assets/styles.css">
+    <link rel="stylesheet" href="/assets/workflow.css">
+    <link rel="stylesheet" href="/assets/accounts.css">
+    <link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+    <script src="/assets/discover.js" defer></script>
+    <script src="/assets/accounts.js" defer></script>
+    <script src="/assets/leaflet/leaflet.js" defer></script>
+    <script src="/assets/workspace.js" defer></script>
+    <script src="/assets/workflow.js" defer></script>
+    <script src="/assets/marked/marked.min.js" defer></script>
+    <script src="/assets/replies.js" defer></script>
+    <script src="/assets/app.js" defer></script>
+</head>
+<body>
+    <div class="app">
+        <aside class="sidebar" id="sidebar" aria-label="Your trips">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span>Voyager<span class="brand-period">.</span></span>
+            </div>
+            <button class="new-trip" id="new-trip" type="button" data-symbol="plus">New trip</button>
+            <div class="side-links">
+                <button type="button" id="browse" data-symbol="compass">Discover</button>
+                <button type="button" id="library-open" data-symbol="heart">Saved <span id="saved-count" hidden></span></button>
+                <button type="button" id="preferences-open" data-symbol="sliders">Travel preferences</button>
+            </div>
+            <nav class="trip-navigation" aria-labelledby="trip-list-heading">
+                <div class="recent-title">
+                    <h2 id="trip-list-heading">Recent trips</h2>
+                    <button id="toggle-search" type="button" aria-label="Search trips" aria-expanded="false" aria-controls="trip-search" data-symbol="search"></button>
+                </div>
+                <input id="trip-search" type="search" aria-label="Filter recent trips" placeholder="Search trip titles" hidden>
+                <div class="trip-list" id="trip-list"></div>
+            </nav>
+            <p class="sidebar-note" id="storage-note" role="status">Trip history is saved in this tab.</p>
+            <div class="account-box" id="account-box" hidden>
+                <div class="avatar" aria-hidden="true" id="avatar"></div>
+                <div class="profile-text"><strong id="profile-name"></strong><button id="account-open" type="button">Account</button></div>
+                <button id="logout" type="button" data-symbol="logout" aria-label="Sign out" title="Sign out"></button>
+            </div>
+        </aside>
+
+        <button class="drawer-backdrop" id="drawer-backdrop" type="button" tabindex="-1" aria-label="Close trips menu" hidden></button>
+
+        <main class="workspace">
+            <header class="topbar">
+                <div class="topbar-inner content-width">
+                    <button class="menu-button" id="menu-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open trips menu">
+                        <span class="menu-lines" aria-hidden="true"></span>
+                    </button>
+                    <button class="rail-button" type="button" id="rail-toggle" aria-label="Collapse sidebar" aria-expanded="true" data-symbol="panel"></button>
+                    <span class="workspace-title" id="workspace-title">Trip planner</span>
+                    <button id="flow-toggle" type="button" aria-controls="flow-panel" aria-expanded="false" aria-label="Live workflow">
+                        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="1" width="6" height="5" rx="1.5"/><path d="M10 6v4M4 14v-4h12v4"/><rect x="1" y="14" width="6" height="5" rx="1.5"/><rect x="13" y="14" width="6" height="5" rx="1.5"/></svg>
+                        <span>Live workflow</span>
+                    </button>
+                    <button id="edit-trip" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
+                </div>
+            </header>
+
+            <div class="conversation-scroll" id="conversation-scroll">
+                <div class="welcome content-width" id="welcome">
+                    <section class="hero" aria-labelledby="welcome-title">
+                        <img class="hero-image" src="/assets/amalfi-coast.webp" width="1774" height="887" alt="" fetchpriority="high">
+                        <div class="hero-content">
+                            <h1 id="welcome-title">Where to <em>next?<svg class="pen-line" viewBox="0 0 200 16" aria-hidden="true" focusable="false"><path pathLength="1" d="M3 13 Q72 -2 195 6 Q164 6 139 11"/></svg></em></h1>
+                            <p>Start with a destination, a budget, or just an idea.</p>
+                        </div>
+                        <button type="button" id="hero-place" data-symbol="pin">Amalfi Coast, Italy</button>
+                    </section>
+                    <div id="planner-slot"></div>
+                    <section class="inspiration" aria-labelledby="suggestions-title">
+                        <div class="section-head">
+                            <h2 id="suggestions-title">Trip inspiration</h2>
+                            <div class="gallery-actions">
+                                <button type="button" id="all-places">View all</button>
+                                <button type="button" id="previous-places" data-symbol="left" aria-label="Previous destinations"></button>
+                                <button type="button" id="next-places" data-symbol="right" aria-label="Next destinations"></button>
+                            </div>
+                        </div>
+                        <div id="destinations" class="destination-grid" aria-live="polite"></div>
+                    </section>
+                </div>
+
+                <section class="conversation content-width" id="conversation" aria-label="Trip conversation" hidden>
+                    <div class="messages" id="messages" role="log" aria-label="Messages"></div>
+                    <div class="request-status" id="request-status"></div>
+                </section>
+            </div>
+
+            <div class="composer-area" id="composer-area">
+                <form class="composer content-width" id="composer">
+                    <div class="planner-modes" role="group" aria-label="What to plan">
+                        <span class="mode-indicator" aria-hidden="true"></span>
+                        <button type="button" data-mode="trip" data-symbol="map" aria-pressed="true">Full trip</button>
+                        <button type="button" data-mode="flight" data-symbol="plane" aria-pressed="false">Flights</button>
+                        <button type="button" data-mode="hotel" data-symbol="bed" aria-pressed="false">Stays</button>
+                        <button type="button" data-mode="activity" data-symbol="pin" aria-pressed="false">Itinerary</button>
+                    </div>
+                    <div class="composer-input">
+                        <label class="visually-hidden" for="prompt">Describe your trip</label>
+                        <textarea id="prompt" disabled rows="1" maxlength="4000" placeholder="Describe the trip you have in mind…" required></textarea>
+                        <button class="send-button" id="send" disabled type="submit" aria-label="Send" data-symbol="send"><span class="send-label">Plan trip</span></button>
+                    </div>
+                    <div class="composer-hints">
+                        <span class="keyboard-hint"><kbd>Enter</kbd> to send <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> for a new line</span>
+                        <span class="price-hint" id="price-hint" hidden>Prices and availability can change.</span>
+                    </div>
+                </form>
+            </div>
+            <div id="messages-notice" role="status" hidden></div>
+        </main>
+        <aside id="flow-panel" aria-label="Live workflow" hidden>
+            <div class="flow-head">
+                <h2>Live workflow</h2>
+                <button type="button" id="flow-expand" aria-label="Expand workflow" title="Expand workflow">⛶</button>
+                <button type="button" id="flow-close" aria-label="Close workflow" title="Close workflow">×</button>
+            </div>
+            <div class="flow-summary">
+                <span id="flow-status" role="status">Ready</span>
+                <span id="flow-time"></span>
+                <div id="flow-stats"></div>
+            </div>
+            <div class="flow-tabs" role="group" aria-label="Workflow view">
+                <button type="button" data-view="graph" aria-pressed="true">Graph</button>
+                <button type="button" data-view="timeline" aria-pressed="false">Timeline</button>
+                <button type="button" data-view="inspector" aria-pressed="false">Inspector</button>
+            </div>
+            <div id="flow-viewport" tabindex="0" aria-label="Workflow details">
+                <div id="flow-body"></div>
+            </div>
+            <div class="flow-foot">
+                <span id="flow-hint">Select a step to inspect it</span>
+                <div id="flow-zoom">
+                    <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+                    <button type="button" data-zoom="0" aria-label="Reset zoom">100%</button>
+                    <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+    <dialog id="plan-dialog" class="workspace-dialog" aria-labelledby="plan-title">
+        <div class="form-heading"><h2 id="plan-title">Trip workspace</h2><button type="button" aria-label="Close workspace" id="plan-close">×</button></div>
+        <div id="plan-body"></div>
+    </dialog>
+    <dialog id="trip-dialog" aria-labelledby="form-title">
+        <form id="trip-form">
+            <div class="form-heading"><h2 id="form-title">Trip details</h2>
+                <button type="button" id="close-trip" aria-label="Close trip details">×</button>
+            </div>
+            <p>Search directly without AI chat. Choose the parts of your trip you want to plan.</p>
+            <div class="form-grid">
+                <label class="wide">Search<select name="scope">
+                    <option value="flight,hotel,activity">Full trip</option>
+                    <option value="flight">Flights</option><option value="hotel">Hotels</option>
+                    <option value="activity">Itinerary</option><option value="hotel,activity">Hotels and itinerary</option>
+                    <option value="flight,hotel">Flights and hotels</option><option value="flight,activity">Flights and itinerary</option>
+                </select></label>
+                <label data-part="flight">From<input name="origin" placeholder="Guwahati" required maxlength="100"></label>
+                <label>Destination<input name="destination" placeholder="Goa" required maxlength="100"></label>
+                <label data-part="flight">From airport (optional)<input name="departure_airport" placeholder="Auto or GAU" pattern="[A-Za-z]{3}" maxlength="3"></label>
+                <label data-part="flight">To airport (optional)<input name="arrival_airport" placeholder="Auto or GOI" pattern="[A-Za-z]{3}" maxlength="3"></label>
+                <p class="wide" data-flight-tip>Leave airport codes blank to compare nearby Indian airports. Enter a code to lock that end of the route. Transfers use city centres and an editable car rate.</p>
+                <label data-part="flight activity">Car estimate (₹/km)<input name="transfer_rate" type="number" min="0" max="500" required value="18"></label>
+                <label data-part="flight">Preferred departure<select name="departure_window"><option value="">Any time</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="night">Night</option></select></label>
+                <label data-part="flight">Departure<input name="departure_date" type="date" required></label>
+                <label data-part="flight">Journey<select name="trip_type"><option value="round_trip">Round trip</option><option value="one_way">One way</option></select></label>
+                <label data-part="return">Return date<input name="return_date" type="date"></label>
+                <label data-part="flight">Cabin<select name="cabin"><option value="economy">Economy</option><option value="premium_economy">Premium economy</option><option value="business">Business</option><option value="first">First</option></select></label>
+                <label data-part="flight">Stops<select name="nonstop"><option value="false">Any</option><option value="true">Nonstop only</option></select></label>
+                <label data-part="activity flight">Calendar days<input name="days" type="number" min="1" max="30" placeholder="Or enter return date"></label>
+                <label data-part="hotel activity">Check-in / start<input name="check_in_date" type="date"></label>
+                <label data-part="hotel">Check-out<input name="check_out_date" type="date"></label>
+                <label data-part="hotel">Hotel nights<input name="nights" type="number" min="1" max="30" placeholder="Auto from dates"></label>
+                <label data-part="hotel">Rooms<input name="rooms" type="number" min="1" max="9" value="1" required></label>
+                <label>Adults<input name="adults" type="number" min="1" max="9" value="1" required></label>
+                <label>Children’s ages<input name="child_ages" pattern="[0-9]{1,2}( *, *[0-9]{1,2})*" placeholder="e.g. 5, 10"></label>
+                <label>Trip budget<input name="budget" type="number" min="1" max="10000000000" placeholder="Optional"></label>
+                <label>Currency<input name="currency" required pattern="[A-Za-z]{3}" value="INR" maxlength="3"></label>
+                <label>Budget covers<select name="budget_basis"><option value="group">Whole group</option><option value="person">Per traveler</option></select></label>
+                <label>Limit<select name="budget_mode"><option value="flexible">Flexible (+10%)</option><option value="strict">Strict maximum</option></select></label>
+                <output class="wide" id="budget-preview"></output>
+                <label data-part="full">Meals / person / day<input type="number" min="0" max="10000000" name="food_per_day" placeholder="Auto · ₹500–900"></label>
+                <label data-part="full">Unpriced ticket / person<input type="number" min="0" max="10000000" name="ticket_per_visit" placeholder="Auto · ₹200–500"></label>
+                <label data-part="full">Extras for everyone<input type="number" min="0" max="1000000000" name="extra_costs" placeholder="Bags, permits, tolls"></label>
+                <label data-part="full">Saved choices<select name="choice_mode"><option value="keep">Keep selections</option><option value="reset">Compare all again</option></select></label>
+                <p class="wide" data-budget-tip>Automatic allowances are estimates for INR trips. A 5% reserve is included. Enter zero for costs already covered.</p>
+                <label data-part="hotel">Required amenities<input name="hotel_requirements" placeholder="Pool, parking"></label>
+                <label data-part="activity">Daily pace<select name="pace"><option value="relaxed">Relaxed</option><option value="balanced" selected>Balanced</option><option value="packed">Packed</option></select></label>
+                <label class="wide" data-part="flight">Flight preferences<input name="flight_preferences" placeholder="I prefer short layovers, even if the fare is a little higher."></label>
+                <label class="wide" data-part="hotel">Hotel preferences<input name="hotel_preferences" placeholder="I like quiet boutique hotels near the old town."></label>
+                <label class="wide" data-part="activity">Sightseeing preferences<input name="activity_preferences" placeholder="I like elegant historic places, but prefer to skip museums."></label>
+            </div>
+            <p>Use chat for nuanced preferences. Direct search matches literal phrases. Separate required amenities with commas. Five calendar days usually mean four nights. Leave stay dates blank to follow your flights.</p>
+            <button class="details-button" type="submit">Search with these details</button>
+            <button class="library-button" id="save-profile" type="button">Save my travel preferences</button>
+            <p id="profile-status" role="status"></p>
+        </form>
+    </dialog>
+</body>
+</html>

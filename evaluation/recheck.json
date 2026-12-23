@@ -1,0 +1,68 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "date_context": "2026-12-19",
+  "corpus": 59,
+  "requested": 4,
+  "attempted": 4,
+  "correct": 4,
+  "reported_tokens": 12970,
+  "acceptance": null,
+  "results": [
+    {
+      "case": "business",
+      "expected": [
+        "flight"
+      ],
+      "correct": true,
+      "action": "search",
+      "actual": [
+        "flight"
+      ],
+      "ms": 1707,
+      "tokens": 3082
+    },
+    {
+      "case": "pool",
+      "expected": [
+        "hotel"
+      ],
+      "correct": true,
+      "action": "search",
+      "actual": [
+        "hotel"
+      ],
+      "ms": 1474,
+      "tokens": 3060
+    },
+    {
+      "case": "relaxed",
+      "expected": [
+        "activity"
+      ],
+      "correct": true,
+      "action": "search",
+      "actual": [
+        "activity"
+      ],
+      "ms": 1733,
+      "tokens": 3357
+    },
+    {
+      "case": "strict",
+      "expected": [
+        "flight",
+        "hotel",
+        "activity"
+      ],
+      "correct": true,
+      "action": "search",
+      "actual": [
+        "flight",
+        "hotel",
+        "activity"
+      ],
+      "ms": 1740,
+      "tokens": 3471
+    }
+  ]
+}
