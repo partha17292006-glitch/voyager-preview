@@ -26,10 +26,10 @@ LABEL = {"departure_date": "Departure", "return_date": "Return", "check_in": "Ch
 
 class RelativeDate(BaseModel):
     """Phrases such as "next Friday" or "4 days after we land". Code does the arithmetic."""
-    anchor: str = Field("today", description="today, departure_date, return_date, check_in, check_out or YYYY-MM-DD.")
+    anchor: str = Field("today", description="today, a saved date field or YYYY-MM-DD.")
     unit: Literal["days", "weeks", "months", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
                   "sunday"]
-    value: int = Field(ge=-366, le=366, description="Number of units. For a weekday, 1 is the first after the anchor.")
+    value: int = Field(ge=-366, le=366, description="For a weekday, 1 is the first after the anchor.")
 
 
 When = str | RelativeDate
@@ -38,22 +38,21 @@ DATE_HELP = "YYYY-MM-DD for a date they named, or a relative date."
 
 class BriefUpdate(BaseModel):
     quotes: dict[str, str] = Field(
-        description="For every field you set, the traveler's exact words that state it, keyed by field name. "
-                    "Also 'services' for scope changes, 'clear' for withdrawals and 'notes' for notes.")
+        description="Field name -> the traveler's exact words for it. Also 'services', 'clear' and 'notes' when used.")
     scope: list[Section] | None = Field(None, max_length=3, description="Replace the services the traveler wants.")
     add_services: list[Section] | None = Field(None, max_length=3)
     remove_services: list[Section] | None = Field(None, max_length=3)
-    new_trip: bool = Field(False, description="Only for a separate, unrelated trip. Forgets the current plan.")
-    clear: list[str] | None = Field(None, max_length=12, description="Names of these fields the traveler withdrew.")
-    origin: str | None = Field(None, min_length=1, max_length=120, description="Departure city.")
-    destination: str | None = Field(None, min_length=1, max_length=120, description="Destination city.")
+    new_trip: bool = Field(False, description="Only for an unrelated trip. Forgets the plan.")
+    clear: list[str] | None = Field(None, max_length=12, description="Fields the traveler withdrew.")
+    origin: str | None = Field(None, min_length=1, max_length=120)
+    destination: str | None = Field(None, min_length=1, max_length=120)
     country: str | None = Field(None, min_length=2, max_length=60, description="Destination country.")
-    origin_airport: str | None = Field(None, pattern="^[A-Za-z]{3}$", description="IATA code, if known or stated.")
-    destination_airport: str | None = Field(None, pattern="^[A-Za-z]{3}$", description="IATA code, if known or stated.")
+    origin_airport: str | None = Field(None, pattern="^[A-Za-z]{3}$", description="IATA code.")
+    destination_airport: str | None = Field(None, pattern="^[A-Za-z]{3}$", description="IATA code.")
     departure_date: When | None = Field(None, description=DATE_HELP)
     return_date: When | None = None
     round_trip: bool | None = None
-    check_in: When | None = Field(None, description="Only if different from the departure date.")
+    check_in: When | None = Field(None, description="Only if not the departure date.")
     check_out: When | None = None
     nights: int | None = Field(None, ge=1, le=30)
     days: int | None = Field(None, ge=1, le=30, description="Trip length in calendar days.")
@@ -61,7 +60,7 @@ class BriefUpdate(BaseModel):
     child_ages: list[int] | None = Field(None, max_length=8)
     rooms: int | None = Field(None, ge=1, le=9)
     cabin: Cabin | None = None
-    nonstop: bool | None = Field(None, description="True only when connections are not acceptable.")
+    nonstop: bool | None = Field(None, description="True only if connections are unacceptable.")
     departure_window: Literal["morning", "afternoon", "evening", "night"] | None = None
     currency: str | None = Field(None, pattern="^[A-Za-z]{3}$")
     budget: int | None = Field(None, gt=0, le=10**10, description="Whole currency units.")
@@ -71,8 +70,8 @@ class BriefUpdate(BaseModel):
     pace: Literal["relaxed", "balanced", "packed"] | None = None
     flight_preferences: str | None = Text
     hotel_preferences: str | None = Text
-    required_amenities: list[str] | None = Field(None, max_length=8, description="Only amenities the traveler insists on.")
-    notes: list[str] | None = Field(None, max_length=3, description="Lasting wishes that fit no other field.")
+    required_amenities: list[str] | None = Field(None, max_length=8, description="Only ones they insist on.")
+    notes: list[str] | None = Field(None, max_length=3, description="Lasting wishes no other field fits.")
 
 
 def ordered(services):
@@ -592,9 +591,8 @@ def registry():
         return Tool(name, description, schema, Report, handler, (*fields, "status", "count"), parallel_safe=safe)
 
     return V5Registry([
-        tool("update_brief", "Save facts or scope changes the traveler stated (new, corrected or withdrawn). "
-             "Call before searching whenever the latest message adds or changes facts. Returns what is still missing "
-             "and which services are ready to search.",
+        tool("update_brief", "Save facts or service changes the traveler stated, corrected or withdrew. Call before "
+             "searching. Returns what is missing and what is ready to search.",
              BriefUpdate, update_brief, "scope", "add_services", "remove_services", "new_trip"),
         tool("search_travel", "Search the services listed, using the saved trip facts. Refuses and lists questions "
              "if details are missing. Returns previews and dataset IDs.", SearchArgs, search_travel,

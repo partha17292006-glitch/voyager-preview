@@ -40,10 +40,10 @@ Defaults are conservative application limits. Set lower values to fit your actua
 | VOYAGER_WAITING_TURNS | 5 | Additional waiting travelers |
 | VOYAGER_QUEUE_SECONDS | 15 | Maximum wait before the user can retry |
 | VOYAGER_USER_TURNS_RPM / VOYAGER_USER_TURNS_DAILY | 4 / 20 | New turns per person per minute and 24 hours |
-| VOYAGER_MODEL_RPM / VOYAGER_MODEL_DAILY | 10 / 100 | Shared model call attempts |
-| VOYAGER_USER_MODEL_DAILY | 30 | Model call attempts per person |
-| VOYAGER_MODEL_TPM / VOYAGER_MODEL_TPD | 8000 / 200000 | Reported tokens across users |
-| VOYAGER_USER_MODEL_TPD | 60000 | Reported tokens per person |
+| VOYAGER_MODEL_RPM / VOYAGER_MODEL_DAILY | 30 / 300 | Shared model call attempts |
+| VOYAGER_USER_MODEL_DAILY | 80 | Model call attempts per person |
+| VOYAGER_MODEL_TPM / VOYAGER_MODEL_TPD | 30000 / 500000 | Uncached tokens across users. Cached prompt tokens are not counted, matching Groq. |
+| VOYAGER_USER_MODEL_TPD | 150000 | Uncached tokens per person |
 | VOYAGER_SEARCH_RPM / VOYAGER_SEARCH_DAILY | 12 / 8 | Attempts per travel provider |
 | VOYAGER_USER_SEARCH_DAILY | 5 | Attempts per person per travel provider |
 
