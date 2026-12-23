@@ -311,11 +311,5 @@ function setupDiscovery() {
         if (!search.hidden) search.focus();
         else {search.value="";renderTripList();}
     };
-    const collapse=byId("rail-toggle");
-    collapse.onclick=()=>{
-        const folded=document.querySelector(".app").classList.toggle("rail-folded");
-        collapse.setAttribute("aria-expanded",String(!folded));
-        collapse.setAttribute("aria-label",folded?"Expand sidebar":"Collapse sidebar");
-    };
     drawGallery();
 }
