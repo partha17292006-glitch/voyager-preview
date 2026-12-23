@@ -87,6 +87,22 @@ async function run() {
         assert.equal(await page.locator(".user-copy").innerText(),"Delhi to Goa in May");
         assert.deepEqual(await page.evaluate(()=>["Use Taj for my trip. My choice is option 2 in view_ab1.","My choice is Goa."].map(travelerLabel)),
             ["Use Taj for my trip.","My choice is Goa."]);
+        // Delete the open chat from the sidebar: it leaves the list and stays gone after a reload.
+        page.once("dialog",dialog=>dialog.accept());
+        const goa=page.locator(".trip-row").filter({hasText:"Delhi to Goa in May"});
+        await goa.hover();
+        await goa.locator(".trip-delete").click();
+        await goa.waitFor({state:"detached"});
+        assert.equal(await page.locator(".message").count(),0);
+        await page.reload();
+        await page.locator(".trip-link").filter({hasText:"Private owner trip"}).waitFor();
+        assert.equal(await page.locator(".trip-link").filter({hasText:"Delhi to Goa in May"}).count(),0);
+        // Cancelling keeps the chat.
+        page.once("dialog",dialog=>dialog.dismiss());
+        const kept=page.locator(".trip-row").filter({hasText:"Private owner trip"});
+        await kept.hover();
+        await kept.locator(".trip-delete").click();
+        assert.equal(await kept.count(),1);
         await page.click("#account-open");
         await page.getByText("Create invite",{exact:true}).click();
         await page.waitForSelector(".invite-code");

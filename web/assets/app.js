@@ -122,6 +122,7 @@ function renderTripList() {
         return;
     }
     const buttons = entries.map(trip => {
+        const row = create("div", "trip-row");
         const button = create("button", "trip-link");
         button.type = "button";
         button.title = trip.title;
@@ -129,10 +130,40 @@ function renderTripList() {
         const symbol = glyph(pendingTrips.has(trip.id) ? "time" : "chat");
         button.append(symbol, create("span", "trip-link-label", trip.title));
         button.addEventListener("click", () => activate(trip));
-        return button;
+        const remove = create("button", "trip-delete");
+        remove.type = "button";
+        remove.setAttribute("aria-label", "Delete chat: " + trip.title);
+        remove.title = "Delete chat";
+        remove.disabled = pendingTrips.has(trip.id);  // A running turn finishes first.
+        remove.append(glyph("trash"));
+        remove.addEventListener("click", () => deleteTrip(trip));
+        row.append(button, remove);
+        return row;
     });
     if (olderTrips) buttons.push(action("Earlier trips", listEarlierTrips));
     elements["trip-list"].replaceChildren(...buttons);
+}
+
+pictograms.trash = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6";
+
+async function deleteTrip(trip) {
+    if (pendingTrips.has(trip.id)) return;
+    if (!confirm(`Delete "${trip.title}"? The chat and its search history are removed for good. Saved copies stay in your library.`)) return;
+    if (accountId) {
+        try {
+            await accountApi("/trips/" + trip.id, "DELETE");
+        } catch (error) {
+            elements["storage-note"].textContent = error.message;
+            return;
+        }
+        accountEvents?.postMessage("refresh");  // Other open tabs reload their list.
+    }
+    session.trips = session.trips.filter(item => item.id !== trip.id);
+    if (session.activeId === trip.id) newTrip();
+    else {
+        saveSession();
+        renderTripList();
+    }
 }
 
 function safeSource(value) {

@@ -54,15 +54,6 @@ async function showAccount(profile) {
     const body=workspacePage(profile.owner?"Manage access":"Your account");
     const note=create("p","day-note","Signed in as "+profile.username);
     body.append(note);
-    const trip=activeTrip();
-    if (trip.messages.length) body.append(action("Delete this trip",async () => {
-        if (!confirm("Delete this conversation and its search history? Saved copies stay in your library.")) return;
-        try {
-            await accountApi("/trips/"+trip.id,"DELETE");
-            accountEvents?.postMessage("refresh");
-            location.reload();
-        } catch(error) { note.textContent=error.message; }
-    },pendingTrips.has(trip.id)));
     if (!profile.owner) return;
     body.append(create("h3","","Private preview"));
     const code=create("p","day-note","Each invitation works once and expires after 24 hours.");

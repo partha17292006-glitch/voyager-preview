@@ -87,3 +87,13 @@ Save supported facts and skip unsupported ones. Never ask travelers for their wo
 7. Label the SVG favicon correctly.
 
 Browser tests cover the long title at ten window sizes, page height, card styles, plan folding and reopened chat labels. Model and backend code is unchanged.
+
+## Delete chats from the sidebar (approved 24 Dec 2026)
+
+1. Trash icon on each "Recent trips" entry: shown on hover or focus on desktop, always on touch screens, and disabled while the chat waits for a reply.
+2. Confirm before deleting. Library copies stay.
+3. Signed in: call the existing DELETE /trips/{id}, remove the chat without reloading, switch to a new trip if it was open, and tell other tabs to refresh.
+4. Local mode: remove the chat from browser session storage.
+5. Remove the Manage access "Delete this trip" button, leaving one way to delete.
+6. Style the icon; long titles still shorten.
+7. Tests: deletion in both browser suites, and a Python test that one user cannot delete another user's chat.

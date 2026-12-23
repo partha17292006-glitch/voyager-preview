@@ -280,8 +280,20 @@ async function run() {
         await planOpen(false);
         await page.click("#flow-close");
         await planOpen(true);
+        // Local chats are deleted from browser storage, with no request to the server.
+        await page.setViewportSize({width:1280,height:800});
+        const sent=requests.length, before=await page.locator(".trip-row").count();
+        const open=page.locator(".trip-row").filter({has:page.locator('[aria-current="true"]')});
+        const title=await open.innerText();
+        page.once("dialog",dialog=>dialog.accept());
+        await open.hover();
+        await open.locator(".trip-delete").click();
+        await page.waitForFunction(n=>document.querySelectorAll(".trip-row").length===n-1,before);
+        assert.equal(await page.locator(".message").count(),0);
+        assert(!(await page.evaluate(()=>JSON.stringify(sessionStorage))).includes(title));
+        assert.equal(requests.length,sent);
         assert.deepEqual(errors,[]);
-        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, hotel-only retry and free-text preferences.");
+        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, hotel-only retry, free-text preferences and local delete.");
     } finally {
         await browser.close();
     }

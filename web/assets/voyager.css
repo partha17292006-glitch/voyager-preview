@@ -33,6 +33,14 @@ button:active:not(:disabled){transform:translateY(1px)}
 .trip-list{padding:0;gap:2px;grid-template-columns:minmax(0,1fr)}
 .trip-link{font-size:14px;padding:9px 10px;color:#4a5f59;font-weight:450;gap:10px}
 .trip-link[aria-current=true]{background:#dfede7;color:#104c3d}
+.trip-row{position:relative;display:flex;align-items:center;min-width:0}
+.trip-row .trip-link{flex:1;min-width:0;padding-right:38px}
+.trip-delete{position:absolute;right:4px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#6b7f78;opacity:0}
+.trip-delete .glyph{width:16px;height:16px}
+.trip-row:hover .trip-delete,.trip-row:focus-within .trip-delete{opacity:1}
+.trip-delete:hover,.trip-delete:focus-visible{background:#f6e3df;color:#a33a2b}
+.trip-delete:disabled{opacity:0!important;pointer-events:none}
+@media(hover:none){.trip-delete{opacity:1}}
 .trip-empty{font-size:13px;padding:8px 10px;line-height:1.5}
 .sidebar-note:empty{display:none}
 .account-box{gap:10px;padding:17px 4px 0;border-color:var(--border)}
