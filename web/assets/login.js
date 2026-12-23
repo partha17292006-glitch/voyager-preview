@@ -1,5 +1,12 @@
 "use strict";
 const form = document.querySelector("#access");
+const reveal=document.querySelector("#reveal");
+function showPassword(on) {
+    form.elements.password.type=on ? "text" : "password";
+    reveal.textContent=on ? "Hide" : "Show";
+    reveal.setAttribute("aria-pressed",String(on));
+}
+reveal.onclick=()=>showPassword(form.elements.password.type==="password");
 let mode = "login";
 const modes = {
     login: ["Welcome back", "Sign in to pick up where you left off.", "Sign in"],
@@ -9,6 +16,7 @@ const modes = {
 const error = document.querySelector("#access-error");
 for (const button of document.querySelectorAll("[data-mode]")) button.onclick = () => {
     mode = button.dataset.mode;
+    showPassword(false);
     for (const el of document.querySelectorAll("[data-mode]")) el.hidden = el.dataset.mode === mode;
     ["title","intro","submit"].forEach((id,i) => document.getElementById(id).textContent = modes[mode][i]);
     document.querySelector("#password-label").textContent = mode === "login" ? "Password" : "New password";

@@ -11,7 +11,8 @@ from uuid import UUID, uuid4
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from typing import Annotated
 
 from core.capacity import Customer, DAY, charge, serialize
 from memory.storage import transaction
@@ -253,6 +254,8 @@ class Library(BaseModel):
     revision: int = Field(ge=0)
     versions: list[dict] = Field(max_length=50)
     preferences: dict | None = None
+    destinations: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,48}$")]] = Field(
+        default_factory=list, max_length=100)
 
 
 @router.put("/library")

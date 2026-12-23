@@ -6,11 +6,14 @@
     <meta name="theme-color" content="#f8f8f4">
     <meta name="description" content="Plan flights, find a place to stay, and build your itinerary with Voyager.">
     <title>Voyager — Trip planner</title>
-    <link rel="icon" href="/assets/favicon.png" type="image/png">
+    <link rel="icon" href="/assets/compass.svg" type="image/png">
     <link rel="stylesheet" href="/assets/leaflet/leaflet.css">
     <link rel="stylesheet" href="/assets/styles.css">
     <link rel="stylesheet" href="/assets/workflow.css">
     <link rel="stylesheet" href="/assets/accounts.css">
+    <link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+    <script src="/assets/discover.js" defer></script>
     <script src="/assets/accounts.js" defer></script>
     <script src="/assets/leaflet/leaflet.js" defer></script>
     <script src="/assets/workspace.js" defer></script>
@@ -26,18 +29,25 @@
                 <span class="brand-mark" aria-hidden="true"></span>
                 <span>Voyager<span class="brand-period">.</span></span>
             </div>
-            <button class="new-trip" id="new-trip" type="button">
-                <span aria-hidden="true">＋</span> New trip
-            </button>
-            <button type="button" class="library-button" id="library-open">Saved plans &amp; preferences</button>
+            <button class="new-trip" id="new-trip" type="button" data-symbol="plus">New trip</button>
+            <div class="side-links">
+                <button type="button" id="browse" data-symbol="compass">Discover</button>
+                <button type="button" id="library-open" data-symbol="heart">Saved <span id="saved-count" hidden></span></button>
+                <button type="button" id="preferences-open" data-symbol="sliders">Travel preferences</button>
+            </div>
             <nav class="trip-navigation" aria-labelledby="trip-list-heading">
-                <h2 id="trip-list-heading">Your trips</h2>
+                <div class="recent-title">
+                    <h2 id="trip-list-heading">Recent trips</h2>
+                    <button id="toggle-search" type="button" aria-label="Search trips" aria-expanded="false" aria-controls="trip-search" data-symbol="search"></button>
+                </div>
+                <input id="trip-search" type="search" aria-label="Filter recent trips" placeholder="Search trip titles" hidden>
                 <div class="trip-list" id="trip-list"></div>
             </nav>
-            <p class="sidebar-note" id="storage-note">Trip history is saved in this tab.</p>
-            <div class="account-box switches" id="account-box" hidden>
-                <button id="account-open" type="button">Account</button>
-                <button id="logout" type="button">Sign out</button>
+            <p class="sidebar-note" id="storage-note" role="status">Trip history is saved in this tab.</p>
+            <div class="account-box" id="account-box" hidden>
+                <div class="avatar" aria-hidden="true" id="avatar"></div>
+                <div class="profile-text"><strong id="profile-name"></strong><button id="account-open" type="button">Account</button></div>
+                <button id="logout" type="button" data-symbol="logout" aria-label="Sign out" title="Sign out"></button>
             </div>
         </aside>
 
@@ -49,12 +59,13 @@
                     <button class="menu-button" id="menu-button" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open trips menu">
                         <span class="menu-lines" aria-hidden="true"></span>
                     </button>
+                    <button class="rail-button" type="button" id="rail-toggle" aria-label="Collapse sidebar" aria-expanded="true" data-symbol="panel"></button>
                     <span class="workspace-title" id="workspace-title">Trip planner</span>
                     <button id="flow-toggle" type="button" aria-controls="flow-panel" aria-expanded="false" aria-label="Live workflow">
                         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="1" width="6" height="5" rx="1.5"/><path d="M10 6v4M4 14v-4h12v4"/><rect x="1" y="14" width="6" height="5" rx="1.5"/><rect x="13" y="14" width="6" height="5" rx="1.5"/></svg>
                         <span>Live workflow</span>
                     </button>
-                    <button id="edit-trip" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
+                    <button id="edit-trip" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
                 </div>
             </header>
 
@@ -63,31 +74,22 @@
                     <section class="hero" aria-labelledby="welcome-title">
                         <img class="hero-image" src="/assets/amalfi-coast.webp" width="1774" height="887" alt="" fetchpriority="high">
                         <div class="hero-content">
-                            <h1 id="welcome-title">Where to next?</h1>
-                            <p>Find the right flight, pick a place to stay, and put together a trip that feels like yours.</p>
+                            <h1 id="welcome-title">Where to <em>next?</em></h1>
+                            <p>Tell us what you have in mind. We’ll bring the trip together.</p>
                         </div>
-                        <span class="hero-location"><span aria-hidden="true">⌖</span> Amalfi Coast, Italy</span>
+                        <button type="button" id="hero-place" data-symbol="pin">Amalfi Coast, Italy</button>
                     </section>
-
-                    <section class="suggestions" aria-labelledby="suggestions-title">
-                        <h2 id="suggestions-title">Start with a search</h2>
-                        <div class="suggestion-grid">
-                            <button class="suggestion" type="button" data-prompt="Find round-trip flights from Mumbai to Dubai for two adults.">
-                                <span class="suggestion-icon flight-icon" aria-hidden="true">✈︎</span>
-                                <span class="suggestion-text"><strong>Find flights</strong><span>Mumbai to Dubai</span></span>
-                                <span class="suggestion-arrow" aria-hidden="true">↗</span>
-                            </button>
-                            <button class="suggestion" type="button" data-prompt="Find me a hotel near the centre of Lisbon for three nights.">
-                                <span class="suggestion-icon hotel-icon" aria-hidden="true">⌂</span>
-                                <span class="suggestion-text"><strong>Find a stay</strong><span>Three nights in Lisbon</span></span>
-                                <span class="suggestion-arrow" aria-hidden="true">↗</span>
-                            </button>
-                            <button class="suggestion" type="button" data-prompt="Plan four days of sightseeing and local food in Kyoto.">
-                                <span class="suggestion-icon activity-icon" aria-hidden="true">⌖</span>
-                                <span class="suggestion-text"><strong>Explore things to do</strong><span>Four days in Kyoto</span></span>
-                                <span class="suggestion-arrow" aria-hidden="true">↗</span>
-                            </button>
+                    <div id="planner-slot"></div>
+                    <section class="inspiration" aria-labelledby="suggestions-title">
+                        <div class="section-head">
+                            <h2 id="suggestions-title">Trip inspiration</h2>
+                            <div class="gallery-actions">
+                                <button type="button" id="all-places">View all</button>
+                                <button type="button" id="previous-places" data-symbol="left" aria-label="Previous destinations"></button>
+                                <button type="button" id="next-places" data-symbol="right" aria-label="Next destinations"></button>
+                            </div>
                         </div>
+                        <div id="destinations" class="destination-grid" aria-live="polite"></div>
                     </section>
                 </div>
 
@@ -97,14 +99,18 @@
                 </section>
             </div>
 
-            <div class="composer-area">
+            <div class="composer-area" id="composer-area">
                 <form class="composer content-width" id="composer">
+                    <div class="planner-modes" role="group" aria-label="What to plan">
+                        <button type="button" data-mode="trip" data-symbol="map" aria-pressed="true">Full trip</button>
+                        <button type="button" data-mode="flight" data-symbol="plane" aria-pressed="false">Flights</button>
+                        <button type="button" data-mode="hotel" data-symbol="bed" aria-pressed="false">Stays</button>
+                        <button type="button" data-mode="activity" data-symbol="pin" aria-pressed="false">Itinerary</button>
+                    </div>
                     <div class="composer-input">
                         <label class="visually-hidden" for="prompt">Describe your trip</label>
-                        <textarea id="prompt" rows="1" maxlength="4000" placeholder="Describe the trip you have in mind…" required></textarea>
-                        <button class="send-button" id="send" type="submit">
-                            <span class="send-label">Send</span><span class="send-arrow" aria-hidden="true">↑</span>
-                        </button>
+                        <textarea id="prompt" disabled rows="1" maxlength="4000" placeholder="Describe the trip you have in mind…" required></textarea>
+                        <button class="send-button" id="send" disabled type="submit" aria-label="Send" data-symbol="send"><span class="send-label">Plan trip</span></button>
                     </div>
                     <div class="composer-hints">
                         <span class="keyboard-hint"><kbd>Enter</kbd> to send <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> for a new line</span>
@@ -112,6 +118,7 @@
                     </div>
                 </form>
             </div>
+            <div id="messages-notice" role="status" hidden></div>
         </main>
         <aside id="flow-panel" aria-label="Live workflow" hidden>
             <div class="flow-head">
@@ -196,7 +203,7 @@
             </div>
             <p>Use chat for nuanced preferences. Direct search matches literal phrases. Separate required amenities with commas. Five calendar days usually mean four nights. Leave stay dates blank to follow your flights.</p>
             <button class="details-button" type="submit">Search with these details</button>
-            <button class="library-button" id="save-profile" type="button">Remember travel preferences on this device</button>
+            <button class="library-button" id="save-profile" type="button">Save my travel preferences</button>
             <p id="profile-status" role="status"></p>
         </form>
     </dialog>

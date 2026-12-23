@@ -42,7 +42,7 @@ async function openRemote(trip, earlier=false) {
 }
 
 async function showAccount(profile) {
-    const body=workspacePage("Your account");
+    const body=workspacePage(profile.owner?"Manage access":"Your account");
     const note=create("p","day-note","Signed in as "+profile.username);
     body.append(note);
     const trip=activeTrip();
@@ -57,13 +57,17 @@ async function showAccount(profile) {
     if (!profile.owner) return;
     body.append(create("h3","","Private preview"));
     const code=create("p","day-note","Each invitation works once and expires after 24 hours.");
-    body.append(action("Create invite",async () => {
+    const createInvite=action("Create invite",async () => {
+        createInvite.disabled=true;
         try {
             const invite=await accountApi("/invites","POST");
             code.className="invite-code";
             code.textContent=invite.code;
         } catch(error) { code.textContent=error.message; }
-    }), action("Cancel unused invites",async () => {
+        finally { createInvite.disabled=false; }
+    });
+    createInvite.classList.add("primary");
+    body.append(createInvite, action("Cancel unused invites",async () => {
         if (!confirm("Cancel all unused invitation codes?")) return;
         try {
             await accountApi("/invites","DELETE");
@@ -72,9 +76,14 @@ async function showAccount(profile) {
     }),code);
     try {
         const {members,usage}=await accountApi("/members");
-        body.append(create("h3","","Usage · last 24 hours"),create("p","day-note",
-            (usage.turn||0)+" turns · "+(usage.model||0)+" model calls · "+(usage.tokens||0)+
-            " reported tokens · "+(usage.SerpApi||0)+" travel searches"));
+        if (!body.contains(note)) return;
+        const stats=create("div","usage-grid");
+        for (const [key,label] of [["turn","Messages"],["model","Model calls"],["tokens","Reported tokens"],["SerpApi","Travel searches"]]) {
+            const cell=create("div");
+            cell.append(create("strong","",(usage[key]||0).toLocaleString()),create("span","",label));
+            stats.append(cell);
+        }
+        body.append(create("h3","","Usage · last 24 hours"),stats);
         body.append(create("h3","","Members"));
         if (!members.length) body.append(create("p","day-note","Invite your first traveler to get started."));
         for (const member of members) {
@@ -121,7 +130,10 @@ async function loadAccount() {
         const link=document.querySelector("#account-open");
         link.textContent=profile.owner?"Manage access":"My account";
         link.onclick=()=>showAccount(profile);
-        note.textContent="Signed in as "+profile.username+" · Trips saved";
+        document.getElementById("profile-name").textContent=profile.username;
+        document.getElementById("avatar").textContent=profile.username.slice(0,1).toUpperCase();
+        note.textContent="";
+        refreshSaved();
         appendTrips(profile);
     } catch(error) { note.textContent=error.message; }
 }

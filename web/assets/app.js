@@ -112,9 +112,13 @@ function newTrip() {
 }
 
 function renderTripList() {
-    const entries = session.trips.filter(trip => trip.remote || trip.messages.length || trip.draft);
+    const query = document.getElementById("trip-search").value.trim().toLowerCase();
+    const entries = session.trips.filter(trip => (trip.remote || trip.messages.length || trip.draft) &&
+        trip.title.toLowerCase().includes(query));
     if (!entries.length) {
-        elements["trip-list"].replaceChildren(create("p", "trip-empty", "No trips yet."));
+        const empty = create("p", "trip-empty", query ? "No matching trips." : "Your trips will appear here.");
+        elements["trip-list"].replaceChildren(empty);
+        if (olderTrips) elements["trip-list"].append(action("Load earlier trips", listEarlierTrips));
         return;
     }
     const buttons = entries.map(trip => {
@@ -122,7 +126,7 @@ function renderTripList() {
         button.type = "button";
         button.title = trip.title;
         if (trip.id === session.activeId) button.setAttribute("aria-current", "true");
-        const symbol = icon("trip-icon", pendingTrips.has(trip.id) ? "◷" : "▤");
+        const symbol = glyph(pendingTrips.has(trip.id) ? "time" : "chat");
         button.append(symbol, create("span", "trip-link-label", trip.title));
         button.addEventListener("click", () => activate(trip));
         return button;
@@ -566,6 +570,7 @@ function render(scrollTo = "keep") {
     workflowView.sync(trip);
     document.getElementById("edit-trip").disabled = pendingTrips.has(trip.id);
     const hasMessages = trip.messages.length > 0;
+    updatePlanner(trip);
     elements.welcome.hidden = hasMessages;
     elements.conversation.hidden = !hasMessages;
     elements["workspace-title"].textContent = hasMessages ? trip.title : "Trip planner";
@@ -702,6 +707,12 @@ window.addEventListener("keydown", event => {
 });
 
 elements.prompt.addEventListener("input", updateDraft);
+let previousWidth;
+new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width === previousWidth) return;
+    previousWidth = entry.contentRect.width;
+    updateComposer(activeTrip());
+}).observe(elements.prompt);
 elements.prompt.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     if (mobileLayout.matches && window.matchMedia("(pointer: coarse)").matches) return;
@@ -711,16 +722,9 @@ elements.prompt.addEventListener("keydown", event => {
 
 elements.composer.addEventListener("submit", event => {
     event.preventDefault();
-    sendPrompt(activeTrip(), elements.prompt.value.trim());
+    const text = elements.prompt.value.trim();
+    if (text) sendPrompt(activeTrip(),planPrompt(activeTrip(),text),{label:text});
 });
-
-for (const button of document.querySelectorAll("[data-prompt]")) {
-    button.addEventListener("click", () => {
-        elements.prompt.value = button.dataset.prompt;
-        updateDraft();
-        elements.prompt.focus();
-    });
-}
 
 const dialog = document.getElementById("trip-dialog");
 const form = document.getElementById("trip-form");
@@ -757,7 +761,7 @@ function openTripForm() {
     const prior = trip.details || readLibrary().preferences || {};
     const failed = trip.failedRequest?.payload.search;
     const values = {...prior, ...failed?.changes};
-    const scope = failed?.sections || trip.scope || Object.keys(tripLabels);
+    const scope = failed?.sections || trip.scope || planModes[trip.mode||"trip"][2].split(",");
     fields.scope.value = Object.keys(tripLabels).filter(k => scope.includes(k)).join(",");
     for (const [key, value] of Object.entries(values)) {
         const field = fields.namedItem(key);
@@ -798,6 +802,8 @@ form.addEventListener("submit", event => {
 });
 
 setupWorkspace();
+setupDiscovery();
+elements.prompt.disabled = false;
 if (accountId) loadAccount();
 elements.prompt.value = activeTrip().draft;
 saveSession();

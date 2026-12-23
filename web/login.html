@@ -2,13 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Voyager</title>
-<link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/accounts.css"><script defer src="/assets/login.js"></script>
+<link rel="icon" href="/assets/compass.svg"><link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/accounts.css"><link rel="stylesheet" href="/assets/voyager.css"><script defer src="/assets/login.js"></script>
 </head><body>
 <main class="access">
   <section class="coast" aria-label="Amalfi Coast, Italy">
     <div class="brand"><span class="brand-mark"></span>Voyager.</div>
-    <p>Amalfi Coast <span>Italy</span></p>
+    <div class="login-caption"><h2>Where to <em>next?</em></h2><p>Amalfi Coast <span>Italy</span></p></div>
   </section>
   <section class="access-panel">
     <div class="access-box">
@@ -17,7 +17,7 @@
         <h1 id="title">Welcome back</h1>
         <p id="intro">Sign in to pick up where you left off.</p>
         <label>Username<input name="username" autocomplete="username" minlength="3" maxlength="40" pattern="[a-zA-Z0-9_.\-]+" title="3–40 letters, numbers, dots, underscores or dashes" autocapitalize="none" required></label>
-        <label><span id="password-label">Password</span><input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <label><span id="password-label">Password</span><span class="password-field"><input name="password" type="password" autocomplete="current-password" required maxlength="256"><button type="button" id="reveal" aria-pressed="false">Show</button></span></label>
         <label id="code-row" hidden><span id="code-label">Invite code</span><input name="code" autocomplete="off" type="password" maxlength="256"></label>
         <p role="alert" id="access-error"></p>
         <button class="access-submit" id="submit">Sign in</button>

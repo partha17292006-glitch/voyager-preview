@@ -2,6 +2,8 @@
 
 const libraryKey = "voyager-saved-v1";
 let routeMap;
+const profileFields=["cabin","pace","currency","flight_preferences","hotel_preferences","hotel_requirements",
+    "activity_preferences","transfer_rate","departure_window","nonstop","budget_mode"];
 
 function readLibrary() {
     if (accountId) return structuredClone(accountLibrary);
@@ -18,12 +20,14 @@ async function saveLibrary(library, status, message) {
             const saved = await accountApi("/library", "PUT", {...library,revision:libraryRevision});
             libraryRevision = saved.revision;
             accountLibrary = library;
+            refreshSaved();
             status.textContent = message.replace("on this browser","to your account").replace("in this browser","to your account");
             return true;
         } catch (error) { status.textContent = error.message; return false; }
     }
     try {
         localStorage.setItem(libraryKey, JSON.stringify(library));
+        refreshSaved();
         status.textContent = message;
         return true;
     } catch {
@@ -45,6 +49,37 @@ function workspacePage(title) {
     return body;
 }
 
+function editPreferences() {
+    const body=workspacePage("Travel preferences");
+    const settings=create("form","form-grid preference-grid");
+    const defaults=readLibrary().preferences||{};
+    body.append(create("p","day-note","These defaults apply to new trip forms. You can change them for each search."),settings);
+    for (const key of profileFields) {
+        const label=fields[key].closest("label").cloneNode(true);
+        label.hidden=false;
+        const control=label.querySelector("input,select");
+        control.disabled=false;
+        if (control.tagName==="SELECT") control.value=(control.querySelector("[selected]")||control.options[0]).value;
+        else control.value=control.defaultValue;
+        if (defaults[key]!=null) control.value=Array.isArray(defaults[key])?defaults[key].join(", "):defaults[key];
+        settings.append(label);
+    }
+    const save=create("button","action-button primary","Save preferences");
+    save.type="submit";
+    const status=create("p","day-note wide");
+    status.setAttribute("role","status");
+    settings.append(save,status);
+    settings.onsubmit=async event=>{
+        event.preventDefault();
+        const library=readLibrary();
+        library.preferences=Object.fromEntries(new FormData(settings));
+        library.preferences.hotel_requirements=splitList(library.preferences.hotel_requirements);
+        save.disabled=true;
+        await saveLibrary(library,status,"Preferences saved.");
+        save.disabled=false;
+    };
+}
+
 function setupWorkspace() {
     const modal = document.getElementById("plan-dialog");
     document.getElementById("plan-close").onclick = () => modal.close();
@@ -56,9 +91,8 @@ function setupWorkspace() {
     document.getElementById("save-profile").onclick = () => {
         const library = readLibrary();
         library.preferences = {};
-        for (const key of ["cabin", "pace", "currency", "flight_preferences", "hotel_preferences", "hotel_requirements",
-                "activity_preferences", "transfer_rate", "departure_window", "nonstop", "budget_mode"]) {
-            if (fields[key].value) library.preferences[key] = fields[key].value;
+        for (const key of profileFields) {
+            if (fields[key]?.value) library.preferences[key] = key==="hotel_requirements" ? splitList(fields[key].value) : fields[key].value;
         }
         saveLibrary(library, document.getElementById("profile-status"),
             "Saved on this browser for new trip forms. Dates, budget amounts and passenger details are excluded.");
@@ -66,8 +100,10 @@ function setupWorkspace() {
 }
 
 function showLibrary() {
-    const body = workspacePage("Saved plans & preferences");
+    const body = workspacePage("Saved");
     const library = readLibrary();
+    savedPlaces(body,library);
+    body.append(create("h3","subheading","Trip plans"));
     const status = create("p", "day-note", accountId ? "Saved privately to your account." : "Saved only in this browser. Clearing site data removes these copies.");
     body.append(status);
     if (library.preferences) {

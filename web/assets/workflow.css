@@ -12,8 +12,6 @@
 .flow-link:hover { text-decoration:underline; }
 .app.flow-open { grid-template-columns:clamp(192px,16vw,244px) minmax(0,1fr) clamp(375px,32vw,520px); }
 .flow-open .content-width { width:calc(100% - 48px); }
-.flow-open .suggestion-grid { grid-template-columns:1fr; }
-.flow-open .suggestion { padding:10px 15px; min-height:64px; }
 .flow-open .keyboard-hint { display:none; }
 #flow-panel {
     grid-template-rows:auto auto auto minmax(0,1fr) auto; display:grid; min-height:0;

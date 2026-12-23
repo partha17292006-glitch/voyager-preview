@@ -152,7 +152,6 @@ a { color: var(--green); }
 .trip-link[aria-current="true"] { color: var(--green-dark); background: #e1e8dc; font-weight: 650; }
 .trip-link:hover { border-color: #bdcbbb; }
 .trip-link-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.trip-icon { color: #587563; font-size: 15px; }
 .sidebar-note { border-top: 1px solid #dbdfd3; padding: 16px 4px 0; margin: 18px 0 0; color: var(--muted); font-size: 11px; }
 
 .workspace {
@@ -203,39 +202,7 @@ a { color: var(--green); }
     margin: 0 0 19px;
 }
 .hero p { max-width: 355px; margin: 0; color: #f2f5eb; font-size: clamp(15px, 1.5vw, 17px); line-height: 1.55; }
-.hero-location {
-    position: absolute;
-    right: 17px;
-    bottom: 16px;
-    color: white;
-    background: #12372cdb;
-    border: 1px solid #ffffff45;
-    border-radius: 99px;
-    padding: 6px 11px;
-    font-size: 11px;
-    line-height: 1.3;
-    white-space: nowrap;
-}
-.hero-location span { font-size: 15px; vertical-align: -1px; margin-right: 3px; }
-
-.suggestions { margin-top: clamp(24px, 4.5vh, 41px); }
-.suggestions h2 { margin: 0 0 14px; font-size: 19px; font-weight: 680; letter-spacing: -.025em; }
-.suggestion-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
-.suggestion {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    min-height: 76px;
-    min-width: 0;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 13px;
-    padding: 12px 13px;
-    text-align: left;
-    transition: border-color .16s, background .16s, transform .16s;
-}
-.suggestion:hover { border-color: #95ad9b; background: #fdfefb; transform: translateY(-2px); }
-.suggestion-icon, .result-icon {
+.result-icon {
     display: grid;
     place-items: center;
     width: 37px;
@@ -249,10 +216,6 @@ a { color: var(--green); }
 .flight-icon { background: var(--sage); color: var(--green); }
 .hotel-icon { background: var(--peach); color: #714c27; }
 .activity-icon { background: var(--lilac); color: #54466e; }
-.suggestion-text { display: grid; gap: 3px; min-width: 0; }
-.suggestion-text strong { font-size: 14px; line-height: 1.2; }
-.suggestion-text span { color: var(--muted); font-size: 12px; line-height: 1.2; }
-.suggestion-arrow { margin-left: auto; color: #496c5a; font-size: 17px; }
 
 .composer-area { padding: 13px 0 15px; background: var(--canvas); border-top: 1px solid var(--border); }
 .composer-input {
@@ -398,8 +361,6 @@ a { color: var(--green); }
 @media (max-width: 1100px) {
     .app { grid-template-columns: 205px minmax(0, 1fr); }
     .sidebar { padding-inline: 16px; }
-    .suggestion { padding-inline: 10px; gap: 9px; }
-    .suggestion-arrow { display: none; }
 }
 
 @media (max-width: 800px) {
@@ -442,12 +403,6 @@ a { color: var(--green); }
     .hero-content { padding: 34px 22px 48px; }
     .hero h1 { font-size: clamp(43px, 11vw, 53px); margin-bottom: 12px; }
     .hero p { max-width: 270px; font-size: 14px; }
-    .hero-location { right: 12px; bottom: 10px; }
-    .suggestions { margin-top: 23px; }
-    .suggestion-grid { grid-template-columns: 1fr; gap: 7px; }
-    .suggestion { min-height: 54px; padding: 7px 11px; }
-    .suggestion-icon { width: 32px; height: 32px; font-size: 17px; }
-    .suggestion-arrow { display: inline; }
     .composer-area { padding: 8px 0 max(9px, env(safe-area-inset-bottom)); }
     .composer-input { gap: 8px; padding-left: 10px; }
     .keyboard-hint { display: none; }
