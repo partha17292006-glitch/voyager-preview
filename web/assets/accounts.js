@@ -23,6 +23,15 @@ async function accountApi(path, method="GET", body) {
     return data;
 }
 
+// History stores the exact prompt. Hide the parts the interface added for the planner.
+function travelerLabel(text) {
+    for (const mode of ["flight","hotel","activity"]) {
+        const prefix = planModes[mode][1] + "\n";
+        if (text.startsWith(prefix)) text = text.slice(prefix.length);
+    }
+    return text.replace(/ My choice is option \d+ in \S+\.$/, "");
+}
+
 async function openRemote(trip, earlier=false) {
     if (trip.loading) return;
     trip.loading = true;
@@ -30,7 +39,7 @@ async function openRemote(trip, earlier=false) {
         const page = await accountApi("/trips/"+trip.id+(earlier ? "?before="+trip.before : ""));
         const messages = [];
         for (const {label,data} of page.turns) {
-            messages.push({role:"user",content:label}, assistantMessage(earlier ? null : trip,data));
+            messages.push({role:"user",content:travelerLabel(label)}, assistantMessage(earlier ? null : trip,data));
         }
         trip.before=page.before;
         trip.messages.unshift(...messages);
@@ -102,7 +111,7 @@ async function showAccount(profile) {
 function appendTrips(profile) {
     olderTrips=profile.before;
     for (const item of profile.trips) {
-        if (!session.trips.some(t => t.id===item.id)) session.trips.push({...makeTrip(),...item,remote:true});
+        if (!session.trips.some(t => t.id===item.id)) session.trips.push({...makeTrip(),...item,title:travelerLabel(item.title).replace(/\s+/g," "),remote:true});
     }
     renderTripList();
 }

@@ -230,8 +230,58 @@ async function run() {
         assert.equal(await page.locator(".message.arriving").count(),1);
         assert.ok(await page.locator(".message:last-child").evaluate(el=>el.classList.contains("arriving")));
         assert.equal(await page.locator(".message.arriving").evaluate(el=>el.getAnimations().length),0);
+        // A long title once stretched the chat over the workflow panel and widened phone pages.
+        await page.evaluate(() => {
+            const trip = activeTrip();
+            trip.title = "plan a complete trip from bhubaneshwar to delhi next week with the cheapest flights and best hotels";
+            trip.plan = {scope:["flight","hotel"],brief:{destination:"Delhi",adults:1},services:{},missing:["When?"]};
+            trip.messages = Array.from({length:8}, () => [{role:"user",content:trip.title},
+                {role:"assistant",content:"Sure.\n\nWhich dates suit you?",sections:[]}]).flat();
+            const trace = workflowView.begin(trip,{turn_id:"layout",prompt:"x"});
+            trace.events = [{seq:1,elapsed_ms:1,node:"t",kind:"tool",title:"travel_tool",status:"done",data:{}},
+                {seq:2,elapsed_ms:2,node:"s",parent:"t",kind:"specialist",title:"Hotel agent",status:"done",data:{}}];
+            workflowView.finish(trace);
+            render("end");
+        });
+        for (const [width, height] of [[1920,950],[1583,770],[1440,800],[1366,680],[1100,700],[1099,700],[801,700],[768,900],[375,700],[320,600]]) {
+            await page.setViewportSize({width,height});
+            for (const open of [false,true]) {
+                if (open) await page.click("#flow-toggle");
+                const spill = await page.evaluate(() => {
+                    const box = el => el.getBoundingClientRect();
+                    const chat = document.querySelector(".workspace"), panel = document.getElementById("flow-panel");
+                    const wide = [...chat.children, ...chat.querySelectorAll(".topbar-inner > *,#conversation,#trip-plan,.message,.composer")]
+                        .filter(el => el.getClientRects().length && (box(el).right > box(chat).right+1 || box(el).left < box(chat).left-1))
+                        .map(el => el.id || el.className);
+                    const covered = !panel.hidden && !panel.classList.contains("flow-overlay") && box(chat).right > box(panel).left+1;
+                    const root = document.documentElement;
+                    return {wide, covered, x:root.scrollWidth > innerWidth, y:root.scrollHeight > innerHeight};
+                });
+                assert.deepEqual(spill,{wide:[],covered:false,x:false,y:false},width+"px, workflow "+(open?"open":"closed"));
+                if (open) {
+                    const node = await page.locator(".flow-node.compact").evaluate(el => [getComputedStyle(el).marginBottom,
+                        parseFloat(getComputedStyle(el.querySelector("strong")).fontSize) <= 13]);
+                    assert.deepEqual(node,["0px",true],"Gallery styles must not reach workflow cards");
+                    await page.click("#flow-close");
+                }
+            }
+        }
+        const planOpen = value => page.waitForFunction(v => document.getElementById("trip-plan").open === v,value);
+        await page.setViewportSize({width:1583,height:770});
+        await page.evaluate(() => { document.getElementById("trip-plan").open = true; });
+        await page.click("#flow-toggle");
+        await planOpen(false);
+        await page.click("#trip-plan summary");
+        await planOpen(true);
+        await page.click("#trip-plan summary");
+        await page.click("#flow-close");
+        await page.evaluate(() => { document.getElementById("trip-plan").open = true; });
+        await page.click("#flow-toggle");
+        await planOpen(false);
+        await page.click("#flow-close");
+        await planOpen(true);
         assert.deepEqual(errors,[]);
-        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, hotel-only retry and free-text preferences.");
+        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, hotel-only retry and free-text preferences.");
     } finally {
         await browser.close();
     }

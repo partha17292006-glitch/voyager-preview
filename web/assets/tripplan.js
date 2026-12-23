@@ -71,6 +71,22 @@ function planCosts(estimate) {
     return row;
 }
 
+// Beside the chat the plan can stay open. Above it, an open plan would cover the messages.
+let planWide, planFolded = false;
+new ResizeObserver(([entry]) => {
+    const wide = entry.contentRect.width >= 1040;
+    if (wide === planWide) return;
+    planWide = wide;
+    const panel = document.getElementById("trip-plan");
+    if (!wide) {
+        planFolded = panel.open;
+        panel.open = false;
+    } else if (planFolded) {
+        planFolded = false;
+        panel.open = true;
+    }
+}).observe(document.querySelector(".workspace"));
+
 function renderTripPlan(trip) {
     const panel = document.getElementById("trip-plan");
     const plan = trip.plan;
@@ -79,6 +95,7 @@ function renderTripPlan(trip) {
     if (!plan) return;
     if (panel.dataset.trip !== trip.id) {
         panel.dataset.trip = trip.id;
+        planFolded = false;
         panel.open = workspace.clientWidth >= 1040;
     }
     const b = plan.brief;

@@ -156,6 +156,9 @@ a { color: var(--green); }
 
 .workspace {
     display: grid;
+    /* An implicit auto column grows to fit a long nowrap title and covers the workflow panel. */
+    grid-template-columns: minmax(0, 1fr);
+    isolation: isolate;
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-height: 0;
     min-width: 0;
@@ -171,7 +174,8 @@ a { color: var(--green); }
 .workspace-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; }
 .menu-button, .drawer-backdrop { display: none; }
 
-.conversation-scroll { overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable both-edges; }
+/* Positioned, so absolute screen-reader labels scroll inside it and cannot lengthen the page. */
+.conversation-scroll { position: relative; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable both-edges; }
 .content-width { width: min(var(--width), calc(100% - 2 * clamp(24px, 4vw, 55px))); margin-inline: auto; }
 .welcome { padding-block: 34px 34px; }
 .hero {

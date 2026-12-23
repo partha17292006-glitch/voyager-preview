@@ -124,9 +124,9 @@ button:active:not(:disabled){transform:translateY(1px)}
 #plan-body .action-button+.action-button{margin-left:6px}
 #plan-body .filter-row .action-button{margin-left:0}
 .filter-row,.guide-actions{gap:8px;flex-wrap:wrap;margin-bottom:20px}
-.compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
-.compact .open-place{height:195px}
-.compact strong{font-size:21px}
+.destination-grid.compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.destination-grid.compact .open-place{height:195px}
+.destination-grid.compact strong{font-size:21px}
 .place-cover{position:relative;height:clamp(165px,30vh,340px);border-radius:16px;overflow:hidden;margin-top:16px}
 .guide-caption{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--green);letter-spacing:.09em;margin:21px 0 8px}
 .guide-intro,.guide-list{line-height:1.65}
@@ -260,10 +260,10 @@ button:active:not(:disabled){transform:translateY(1px)}
     .rail-button{display:none}
     .sidebar{padding-top:19px}
     .menu-button{border:0}
-    .compact{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-    .compact .open-place{height:178px;min-height:150px}
-    .compact .place-label{inset:auto 12px 14px}
-    .compact strong{font-size:19px}
+    .destination-grid.compact{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+    .destination-grid.compact .open-place{height:178px;min-height:150px}
+    .destination-grid.compact .place-label{inset:auto 12px 14px}
+    .destination-grid.compact strong{font-size:19px}
     .coast{padding:21px}
     .login-caption{display:none}
     .access{grid-template-columns:1fr;grid-template-rows:minmax(135px,23dvh) 1fr}
@@ -294,7 +294,7 @@ button:active:not(:disabled){transform:translateY(1px)}
     .composer,.composer-input{transition:box-shadow .22s,border-color .22s}
     .inspiration{animation:rise .44s var(--ease) .16s backwards}
     #plan-dialog[open],#trip-dialog[open],.message.arriving,#recovery:not([hidden]){animation:rise .28s var(--ease)}
-    dialog[open]::backdrop,.drawer-backdrop,#flow-panel:not([hidden]),.flight-disclosure[open]>.result-section,.place-cover,.compact{animation:appear .22s ease-out}
+    dialog[open]::backdrop,.drawer-backdrop,#flow-panel:not([hidden]),.flight-disclosure[open]>.result-section,.place-cover,.destination-grid.compact{animation:appear .22s ease-out}
     #messages-notice:not([hidden]){animation:toast .24s var(--ease);pointer-events:none}
     #submit:disabled::after{animation:rotate .8s linear infinite}
     .loading-indicator i{animation:pulse-dot 1.2s ease-in-out infinite}

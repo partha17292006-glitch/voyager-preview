@@ -75,3 +75,15 @@ Count only uncached tokens, matching Groq. Raise the model limit defaults in cod
 ## Stalled chat fixes (24 Dec 2026)
 
 Save supported facts and skip unsupported ones. Never ask travelers for their wording. Airport codes count as origin or destination for flights. Ask only the flight date when a stay follows it. Detect rupees for misspelled Indian cities. Compare up to six dates for "cheapest day" requests. Replay the hosted chats as tests.
+
+## Frontend overlap fixes (approved 24 Dec 2026)
+
+1. Give `.workspace` a `minmax(0, 1fr)` column. An implicit auto column grew to fit long chat titles and covered the workflow panel. Fix the cause instead of hiding it with `z-index` or `overflow`.
+2. Position `.conversation-scroll`, so screen-reader labels cannot lengthen the page and add a second scrollbar.
+3. Fold the Trip Plan when the chat becomes narrower than 1040 px, and reopen it when the space returns.
+4. Limit gallery `compact` styles to `.destination-grid.compact`. They also changed workflow cards.
+5. Isolate `.workspace` layers from the mobile menu.
+6. Hide interface-added text in reopened chats. The planner still receives the full prompt.
+7. Label the SVG favicon correctly.
+
+Browser tests cover the long title at ten window sizes, page height, card styles, plan folding and reopened chat labels. Model and backend code is unchanged.

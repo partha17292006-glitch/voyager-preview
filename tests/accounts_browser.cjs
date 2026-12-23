@@ -73,6 +73,20 @@ async function run() {
         await page.click(".trip-link");
         await page.waitForSelector(".message.assistant");
         assert((await page.textContent("#messages")).includes("Private owner trip"));
+        // Reopened history must show the traveler's words, not text the interface added.
+        await page.click("#new-trip");
+        await page.click('.planner-modes [data-mode="flight"]');
+        await page.fill("#prompt","Delhi to Goa in May");
+        await page.click("#send");
+        await page.waitForSelector(".message.assistant");
+        await page.reload();
+        const flights=page.locator(".trip-link").filter({hasText:"Delhi to Goa in May"});
+        assert.equal(await flights.innerText(),"Delhi to Goa in May");
+        await flights.click();
+        await page.waitForSelector(".message.assistant");
+        assert.equal(await page.locator(".user-copy").innerText(),"Delhi to Goa in May");
+        assert.deepEqual(await page.evaluate(()=>["Use Taj for my trip. My choice is option 2 in view_ab1.","My choice is Goa."].map(travelerLabel)),
+            ["Use Taj for my trip.","My choice is Goa."]);
         await page.click("#account-open");
         await page.getByText("Create invite",{exact:true}).click();
         await page.waitForSelector(".invite-code");
