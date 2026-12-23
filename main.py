@@ -49,7 +49,9 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         load_dotenv()
         hosted = bool(os.getenv("RENDER") or os.getenv("RENDER_EXTERNAL_URL"))
         location = database or os.getenv("DATABASE_URL") or os.getenv("PLANNER_DB", "chatbot.db")
-        app.state.accounts = hosted or (database != ":memory:" if accounts is None else accounts)
+        # VOYAGER_ACCOUNTS=off gives a single-user local app without sign-in. Hosting always requires accounts.
+        local_accounts = os.getenv("VOYAGER_ACCOUNTS", "on").strip().lower() not in ("off", "0", "false", "no")
+        app.state.accounts = hosted or (database != ":memory:" and local_accounts if accounts is None else accounts)
         app.state.secure = hosted or os.getenv("VOYAGER_HTTPS") == "1" or location.startswith(("postgresql://","postgres://"))
         app.state.ready = False
         if hosted and not location.startswith(("postgresql://","postgres://")):
@@ -70,7 +72,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         if chat_model is not None and app.state.accounts:
             chat_model = MeteredModel(chat_model)
         app.state.chat_enabled = chat_model is not None
-        if mode not in ("legacy", "classic", "agent", "planner", "specialists"):
+        if mode not in ("legacy", "classic", "agent", "planner", "specialists", "v5"):
             raise ValueError("Unknown VOYAGER_ENGINE")
         app.state.engine = mode
         supervisor = None
@@ -81,6 +83,8 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             if mode == "specialists":
                 from tools.specialists import specialist_registry
                 factory = specialist_registry
+            if mode == "v5":
+                from voyager.tools import registry as factory
             supervisor = build(chat_model, registry if registry is not None else factory())
         with storage(location) as checkpointer:
             app.state.db = checkpointer
@@ -92,7 +96,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             else:
                 app.state.ready = True
             app.state.graph = build_graph(chat_model, checkpointer, supervisor=supervisor, planner=mode == "planner",
-                                          chat=mode in ("agent", "specialists"), specialists=mode == "specialists",
+                                          chat=mode in ("agent", "specialists"), specialists=mode == "specialists", v5=mode == "v5",
                                           timezone=str(app.state.timezone))
             yield
 

@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/assets/workflow.css">
     <link rel="stylesheet" href="/assets/accounts.css">
     <link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="stylesheet" href="/assets/tripplan.css">
     <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/discover.js" defer></script>
@@ -21,6 +22,7 @@
     <script src="/assets/workflow.js" defer></script>
     <script src="/assets/marked/marked.min.js" defer></script>
     <script src="/assets/replies.js" defer></script>
+    <script src="/assets/tripplan.js" defer></script>
     <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -95,6 +97,7 @@
                 </div>
 
                 <section class="conversation content-width" id="conversation" aria-label="Trip conversation" hidden>
+                    <details id="trip-plan" aria-label="Trip plan" hidden></details>
                     <div class="messages" id="messages" role="log" aria-label="Messages"></div>
                     <div class="request-status" id="request-status"></div>
                 </section>

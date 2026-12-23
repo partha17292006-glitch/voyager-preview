@@ -16,7 +16,13 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 AIRPORTS = json.loads((DATA / "airports.json").read_text(encoding="utf-8"))
 CITIES = json.loads((DATA / "cities.json").read_text(encoding="utf-8"))
 ALIASES = {"gauhati": "guwahati", "bombay": "mumbai", "bangalore": "bengaluru",
-           "calcutta": "kolkata", "madras": "chennai", "panaji": "panjim", "goa": "panjim", "meghalaya": "shillong"}
+           "calcutta": "kolkata", "madras": "chennai", "panaji": "panjim", "goa": "panjim", "meghalaya": "shillong",
+           # Former or common names for directory cities.
+           "gurgaon": "gurugram", "pondicherry": "puducherry", "pondy": "puducherry", "coorg": "madikeri",
+           "kodagu": "madikeri", "cochin": "kochi", "trivandrum": "thiruvananthapuram", "mysore": "mysuru",
+           "banaras": "varanasi", "benares": "varanasi", "allahabad": "prayagraj", "vizag": "visakhapatnam",
+           "poona": "pune", "simla": "shimla", "calicut": "kozhikode", "mangalore": "mangaluru",
+           "belgaum": "belagavi", "trichy": "tiruchirappalli"}
 
 
 def city_key(place):
