@@ -33,6 +33,15 @@ class Echo:
         return AIMessage(content=text, usage_metadata=dict(input_tokens=50,output_tokens=10,total_tokens=60))
 
 
+class CachedEcho(Echo):
+    """Like a later call in a v5 turn: most of the prompt is served from the provider's cache."""
+    def invoke(self, messages):
+        reply = super().invoke(messages)
+        reply.usage_metadata = dict(input_tokens=50, output_tokens=10, total_tokens=60,
+                                    input_token_details={"cache_read": 45})
+        return reply
+
+
 class Accounts(unittest.TestCase):
     def setUp(self):
         self.owner = secrets.token_urlsafe(32)
@@ -144,6 +153,17 @@ class Accounts(unittest.TestCase):
             self.assertNotIn("alice-only",c.post("/chat",json=self.payload("fresh")).json()["reply"])
             self.access(c,"bob",action="login")
             self.assertIn("bob-only",c.get("/account/trips/"+self.trip).text)
+
+    def test_cached_prompt_tokens_are_not_counted(self):
+        from core.capacity import uncached_tokens
+        self.assertEqual(uncached_tokens({"total_tokens": 60, "input_token_details": {"cache_read": 45}}), 15)
+        self.assertEqual(uncached_tokens({"total_tokens": 60, "input_token_details": {"cache_read": None}}), 60)
+        self.assertEqual(uncached_tokens(None), 0)
+        # Each turn costs 15 uncached tokens, so four turns fit a 60-token minute that full counting would break.
+        with self.running(model=CachedEcho()) as c, patch.dict(os.environ, {"VOYAGER_MODEL_TPM": "60"}):
+            self.access(c, "alice", self.owner)
+            for prompt in ("first", "second", "third", "fourth"):
+                self.assertEqual(c.post("/chat", json=self.payload(prompt)).status_code, 200, prompt)
 
     def test_budget_cache_and_queue(self):
         with self.running() as c, patch.dict(os.environ,{"VOYAGER_QUEUE_SECONDS":"1","VOYAGER_MODEL_TPM":"60"}):

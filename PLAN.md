@@ -67,3 +67,7 @@ Replace one-off patches with general rules, then add a way to find unknown failu
 8. `evaluation/v5_simulate.py` replays simulated travelers with hidden goals and reports mismatches and unsupported numbers. On demand only.
 
 Each confirmed probe case becomes a regression test with paraphrases and boundaries.
+
+## Usage meter fix (approved 23 Dec 2026)
+
+Count only uncached tokens, matching Groq. Raise the model limit defaults in code instead of Render settings. Trim the update_brief tool text. Keep search limits tied to the SerpApi quota.

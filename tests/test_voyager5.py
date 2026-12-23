@@ -154,7 +154,7 @@ class PlanRules(unittest.TestCase):
     def test_registry_schemas_are_compact(self):
         definitions = registry().definitions
         self.assertEqual(len(definitions), 8)
-        self.assertLess(len(json.dumps(definitions)), 10000)
+        self.assertLess(len(json.dumps(definitions)), 9000)
 
 
 class Conversation(unittest.TestCase):
