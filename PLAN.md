@@ -1,0 +1,69 @@
+# Voyager 5: a chat agent that builds your complete trip plan with you
+
+## Goal
+- The traveler simply chats ("I want 5 days somewhere cool in January with my wife, around ₹60k"). The agent asks what's missing, suggests ideas, searches, proposes a plan, takes edits and finishes with a full itinerary. No form is required.
+- A "Trip Plan" panel beside the chat fills in live as you talk: brief, chosen flight, chosen stay, day-by-day plan, budget. It is the agent's working document, not a form for the user to fill.
+
+## Flexible scope: give only what was asked
+- The traveler decides the scope: flights only, stays only, flights plus stays, things to do, or a complete trip. It can grow or shrink later ("now add a hotel", "skip the itinerary").
+- TripPlan stores the current scope. The missing-info checklist only covers services in scope: a flight-only request never asks about hotel dates or interests.
+- The agent never pushes a full plan. It may offer the next step once ("Want a hotel too?") and then follows the traveler's lead.
+- The Trip Plan panel shows only the sections in use. Budget and itinerary appear only when relevant.
+
+## Why not the current specialists engine
+- The supervisor writes prose briefs that three more LLMs parse again. Facts get lost, a full trip costs 5–10 model calls, and that hits Groq limits and the 65 s deadline.
+- No shared trip memory: each turn and each specialist rebuilds dates, party size and budget from text, so follow-ups drift.
+- Five engines plus the form path make every fix risky.
+
+## Architecture: one conversational agent, typed tools, a living plan
+1. One agent LLM runs a normal chat and tool loop. The model decides when to ask, suggest, search or refine. Nothing is hard-coded per phrase.
+2. A TripPlan state persists per chat: brief (origin, destinations, dates, party, budget, interests, pace), shortlists, selections, itinerary, budget. Each fact keeps the traveler's words as its source.
+3. The code computes a "what's still missing" checklist from TripPlan and gives it to the agent every turn. The agent asks for missing details in natural language, one or two at a time.
+4. Tools (deterministic, no sub-LLMs):
+   - update_brief: record facts, corrections and removals.
+   - suggest_destinations: for vague requests; uses the curated guides plus model knowledge, with no provider calls.
+   - search_travel: flights, stays and activities in parallel; results reused from the catalog.
+   - choose_option: lock a flight or stay chosen in chat or by clicking a card.
+   - build_itinerary / edit_itinerary: "swap day 2 museum for a beach", "make day 3 relaxed".
+   - estimate_budget: full cost breakdown with quotes kept separate from estimates.
+   - query_results / present_results: filter and compare saved options, and show cards.
+5. Python keeps the rules: date math, airport resolution, party and currency consistency, budget arithmetic and search limits. Invalid tool calls return a clear reason so the agent can ask or correct itself.
+6. A typical turn needs 1–3 model calls. Context is the recent messages, a compact TripPlan summary and the checklist, not raw history.
+
+## Conversation flow (emerges from the agent, not scripted)
+- Discover the goal and constraints → suggest destinations if the traveler is unsure → confirm the brief → search → propose 2–3 plan options (Budget / Balanced / Comfort) → refine by chat → final itinerary plus PDF export.
+
+## Supporting work
+- Global airport and city dataset (OurAirports) so international trips work. Infer currency from the origin and ask when it is unclear.
+- Store TripPlan and the catalog in their own tables (SQLite/Postgres) rather than one growing checkpoint blob.
+- UI: chat stays primary; add the live Trip Plan panel; keep the existing cards, map and PDF. Trip Details becomes an optional "edit brief" view.
+- Code layout: agent/ (prompt, loop, tools), domain/ (dates, routes, schedule, budget), providers/, api/. Split up router.py.
+
+## Migration and testing
+- Step 0: commit the current untracked work on a branch.
+- Build behind VOYAGER_ENGINE=v5, reusing providers, scheduler and budget code. Keep specialists running until v5 matches it.
+- Multi-turn dialogue tests (vague start, corrections, misspellings, Hindi or Hinglish, international trips, provider failures) run scripted offline, plus a small live set. Track success, model calls, tokens and latency.
+- Then remove the legacy, classic, agent and planner engines.
+
+## Questions for you
+- Should the agent proactively suggest destinations, or only plan where you've already decided?
+- Stay on Groq gpt-oss-120b, or use a stronger model for the agent?
+- Is the live Trip Plan side panel what you picture, or chat only?
+
+## Decisions (23 Dec 2026)
+- Approved to implement locally for review. Defaults for open questions: the agent may suggest destinations; Groq stays the default model; add the live Trip Plan panel.
+
+# Hardening plan (approved 23 Dec 2026)
+
+Replace one-off patches with general rules, then add a way to find unknown failures. Offline probes confirmed every risk listed.
+
+1. Dependency table. `DEPENDS` says what each fact affects (destination → airport, country, itinerary edits). `ALTERNATIVES` groups facts that state the same thing (checkout, nights, return date, days). Replaces the destination `if` and `supersede()`.
+2. Each fact cites its own words. `update_brief` takes a quote per field. Every quote must come from the traveler. Changing a confirmed value needs a quote from the latest message, so old messages cannot undo corrections.
+3. Code does all date arithmetic. Relative dates arrive as an anchor plus days or a weekday. Calendar dates need their day number in the quote, and a month named beside a day must match. Ask when the anchor is unclear.
+4. Reply numbers come from tools. Tools return per-person prices, differences and nights. Money amounts in the reply must match tool results; one correction round, then a code-written caution. Code runs the estimate if a budgeted full trip skipped it.
+5. `notes` keeps lasting preferences that fit no other field.
+6. Assumptions are listed (return flight, nights from days, year added, currency) and shown in the panel and reply. They do not block searches.
+7. Airports match airport names (Milan Malpensa, Washington Dulles) and Indian aliases (Gurugram, Puducherry). Places without an airport get a nearby suggestion to confirm.
+8. `evaluation/v5_simulate.py` replays simulated travelers with hidden goals and reports mismatches and unsupported numbers. On demand only.
+
+Each confirmed probe case becomes a regression test with paraphrases and boundaries.

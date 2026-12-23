@@ -227,6 +227,17 @@ class Accounts(unittest.TestCase):
                 self.access(c,"unknown",action="login",status=401)
             self.access(c,"unknown",action="login",status=429)
 
+    def test_local_sign_in_can_be_turned_off(self):
+        with patch.dict(os.environ, {"VOYAGER_ACCOUNTS": "off"}), \
+                TestClient(create_app(model=Echo(), database=self.path)) as c:
+            self.assertNotIn("accounts", c.get("/health").json())
+            self.assertIn('id="prompt"', c.get("/").text)
+            self.assertEqual(c.post("/account/access/login", json={}).status_code, 404)
+        with patch.dict(os.environ, {"VOYAGER_ACCOUNTS": "off", "RENDER": "true"}), \
+                TestClient(create_app(model=Echo(), database=":memory:")) as c:
+            self.assertEqual(c.get("/health").json()["accounts"], "setup_required")
+            self.assertIn("Private preview", c.get("/").text)
+
     def test_locked_render_without_database(self):
         with patch.dict(os.environ,{"RENDER":"true"}),self.running() as c:
             self.assertEqual(c.get("/health").json()["accounts"],"setup_required")

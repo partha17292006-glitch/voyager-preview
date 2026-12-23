@@ -1,5 +1,17 @@
 # Trip planner changes
 
+## Voyager 5 conversational engine, 23 December 2026
+
+- Added `VOYAGER_ENGINE=v5`: one chat agent that builds a trip plan by conversation. It serves exactly the requested scope (flights, stays, things to do or a full trip) and asks only for details those services need. See [the v5 guide](docs/VOYAGER_5.md) and [PLAN.md](PLAN.md).
+- Python keeps a per-chat Trip Plan with confirmed facts, results, selections, itinerary and estimate. Search requests come from those facts, so services share dates and party. Changed facts mark results stale. Itinerary and pace edits reuse saved places.
+- Facts need the traveler's own words. Live Groq checks caught 9 January saved as the 10th and as 2026. Saved calendar dates must now match the stated date, and a date without a year means the next one.
+- Added a worldwide airport index for cities outside India and the live Trip Plan panel. Earlier engines are unchanged.
+- Offline: 265 Python tests (8 PostgreSQL skips) and both browser suites passed. Live Groq with simulated providers: flight, Hinglish stay, undecided and full-trip chats used 2–4 model calls on most turns. One flight turn hit the Groq rate limit before the date fix and kept its saved facts. Real SerpApi results were not used.
+- Correcting the destination after a finished plan keeps the other facts, clears the old country, chosen stay, itinerary, skipped places and estimate, and refuses costs until a new search. Udaipur had no airport because the Indian city list drops duplicate names. Indian airports are now a fallback in the world index.
+- `VOYAGER_ACCOUNTS=off` runs locally without sign-in. Render ignores it.
+- Hardening (see PLAN.md): each saved fact cites its own words, and only the latest message can change a confirmed fact. Relative dates are computed by code from an anchor. Calendar dates need their day in the quote. Money amounts in replies must match tool results, with one rewrite and then a caution. Budgeted complete trips always get an estimate. Dependencies and trip-end alternatives are tables. Notes keep lasting wishes. Assumptions appear under "Please check". Airports match airport names, and Indian former names are mapped. `evaluation/v5_simulate.py` replays 13 simulated travelers. Offline: 278 tests passed (9 PostgreSQL skips) and both browser suites. Live Groq: the flight-only traveler passed with the new quote format; three others stopped at the Groq rate limit and were not judged.
+- A pre-existing mobile issue remains: after a chat starts, the top bar overflows a 390-pixel screen by about 60 pixels.
+
 ## Typography, copy and motion, 23 December 2026
 
 - Paired locally served Fraunces headings with DM Sans body text. Gave sign-in, the planner, destination guides and replies a clearer hierarchy. Updated the examples for each planning mode. Destination cards now show the suggested trip length.

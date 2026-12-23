@@ -12,8 +12,9 @@ DEST = ROOT / "output" / "render-upload"
 
 def manifest():
     files = {Path(name) for name in ("main.py", "itinerary_pdf.py", "requirements.txt",
-             "data/airports.json", "data/cities.json", "data/README.md", "docs/DEPLOY_RENDER.md")}
-    for directory in ("agents", "config", "core", "memory", "prompts", "providers", "schemas", "tools"):
+             "data/airports.json", "data/cities.json", "data/world_airports.json", "data/README.md", "docs/DEPLOY_RENDER.md",
+             "docs/VOYAGER_5.md")}
+    for directory in ("agents", "config", "core", "memory", "prompts", "providers", "schemas", "tools", "voyager"):
         files.update(p.relative_to(ROOT) for p in (ROOT / directory).rglob("*.py"))
     files.update(p.relative_to(ROOT) for p in (ROOT / "memory/migrations").glob("*.sql"))
     files.update(p.relative_to(ROOT) for p in (ROOT / "web").rglob("*") if p.is_file() and

@@ -59,6 +59,7 @@ FIELD_LABELS = {
 
 
 class ParentState(TypedDict, total=False):
+    trip_plan: dict
     traveler_intent: str | None
     comparison_dates: list[str]
     catalog: dict
@@ -635,7 +636,8 @@ def compose(state: ParentState) -> dict:
     }
 
 
-def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=False, specialists=False, timezone="Asia/Kolkata"):
+def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=False, specialists=False, v5=False,
+                timezone="Asia/Kolkata"):
     def history(state, config):
         return History(checkpointer, config["configurable"]["thread_id"], state.get("evidence_scope", "initial"))
 
@@ -652,6 +654,9 @@ def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=Fal
                 result["work"]["retain_all"] = True
             return result
         workflow.event("input", "User message", "done", engine="Agent")
+        if v5:
+            from voyager.engine import run_turn
+            return run_turn(state, model, supervisor, history(state, config), timezone)
         if chat:
             from core.chat import run_chat
             return run_chat(state, model, supervisor, history(state, config), timezone, specialists=specialists)
@@ -670,7 +675,7 @@ def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=Fal
             return travel.interrupted(limit_message(exc) if isinstance(exc, RATE_LIMITS) else None)
 
     def finish_turn(state: ParentState, config: RunnableConfig):
-        if chat and state.get("chat_response"):
+        if (chat or v5) and state.get("chat_response"):
             from core.chat import finish_chat
             return finish_chat(state)
         result = compose(state)
@@ -679,7 +684,7 @@ def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=Fal
         if shown or response["comparison"] or state.get("flight_choice"):
             remaining = result["flight_pool"] if any(r["section"] == "flight" for r in shown) else []
             evidence = ChatResponse.model_validate({**response, "sections": shown})
-            if chat and shown and evidence.trip:
+            if (chat or v5) and shown and evidence.trip:
                 from core.chat import save_manual_results
                 result["catalog"] = save_manual_results(state, evidence, remaining)
             history(state, config).append(state["turn_id"], evidence, remaining,

@@ -23,7 +23,7 @@ Voyager serves the web app and API together. Render runs the service, PostgreSQL
 | Build command | `pip install -r requirements.txt` |
 | Start command | `uvicorn main:app --host 0.0.0.0 --port $PORT` |
 | Health check | `/health` |
-| VOYAGER_ENGINE | `specialists` |
+| VOYAGER_ENGINE | `specialists`, or `v5` for the conversational Trip Plan engine ([guide](VOYAGER_5.md)) |
 | VOYAGER_PROVIDER | `groq` |
 | GROQ_MODEL | `openai/gpt-oss-120b` |
 | PLANNER_TIMEZONE | `Asia/Kolkata` |

@@ -585,6 +585,7 @@ function render(scrollTo = "keep") {
         elements["workspace-title"].removeAttribute("aria-level");
     }
     renderTripList();
+    renderTripPlan(trip);
     if (hasMessages) {
         const results = trip.messages.flatMap(message => message.sections || []);
         const recentFlights = results.filter(result => result.section === "flight" && !result.historical);
@@ -633,6 +634,7 @@ function assistantMessage(trip, data, traceId) {
         if (data.comparison) data.comparison.chat = true;
     }
     if (trip && data.trip) trip.details = data.trip;
+    if (trip && data.trip_plan) trip.plan = data.trip_plan;
     if (trip && data.requested_sections?.length) trip.scope = data.requested_sections;
     let content = data.reply;
     if (data.budget_summary) {

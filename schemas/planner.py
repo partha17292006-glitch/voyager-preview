@@ -324,6 +324,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     completion: dict | None = None
+    trip_plan: dict | None = None
     comparison: Comparison | None = None
     trip: Trip | None = None
     budget_summary: BudgetSummary | None = None
