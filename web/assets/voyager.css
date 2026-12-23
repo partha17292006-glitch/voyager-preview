@@ -124,7 +124,7 @@ button:active:not(:disabled){transform:translateY(1px)}
 #plan-dialog,#trip-dialog{box-shadow:0 24px 90px #0f2c3030}
 .form-heading{padding:23px 0 16px;border-bottom:1px solid var(--border);margin-bottom:16px;z-index:2;gap:14px}
 .form-heading h2,.workspace-dialog .form-heading h2,.comparison h2{font:530 clamp(24px,3vw,30px)/1.2 var(--display);letter-spacing:-.035em}
-#plan-close,#close-trip{background:var(--sidebar);border-radius:50%;flex:none;min-height:36px}
+#plan-close,#close-trip{background:var(--sidebar);border-radius:50%;flex:none;min-height:36px;width:36px;padding:0}
 #plan-body{overflow-wrap:anywhere}
 #plan-body .subheading,#plan-body h3{font-weight:650;letter-spacing:-.03em}
 #plan-body .action-button,.source-link,.action-button{padding:8px 13px;font-size:13px;border-radius:10px;font-weight:600}
@@ -135,6 +135,13 @@ button:active:not(:disabled){transform:translateY(1px)}
 .destination-grid.compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
 .destination-grid.compact .open-place{height:195px}
 .destination-grid.compact strong{font-size:21px}
+.place-section{margin-bottom:30px}
+.place-section-head{margin-bottom:13px}
+#plan-body .place-section-head h3{margin:0;font-size:19px}
+.place-section-head .day-note{margin:3px 0 0}
+.credits-page{max-width:760px;margin:auto;padding:32px 22px 60px;line-height:1.65;overflow-wrap:anywhere}
+.credits-page li{margin:6px 0}
+.photo-credits{display:inline-block;font-size:13px;padding:6px 0;color:#51685e}
 .place-cover{position:relative;height:clamp(165px,30vh,340px);border-radius:16px;overflow:hidden;margin-top:16px}
 .guide-caption{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--green);letter-spacing:.09em;margin:21px 0 8px}
 .guide-intro,.guide-list{line-height:1.65}

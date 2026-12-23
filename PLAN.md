@@ -88,6 +88,13 @@ Save supported facts and skip unsupported ones. Never ask travelers for their wo
 
 Browser tests cover the long title at ten window sizes, page height, card styles, plan folding and reopened chat labels. Model and backend code is unchanged.
 
+## More trip inspiration (approved 24 Dec 2026)
+
+1. Add 15 places, for 24 in total: 11 in India and 13 abroad. Keep a fixed list, so Discover loads instantly and uses no model or search quota. Show no prices, because fixed prices go out of date.
+2. Group Discover into Weekend, Culture, Nature, Beaches, City and Adventure sections. A place can appear in several. Add India and International filters.
+3. Mix Indian and international places in the home page gallery.
+4. Serve free-licence photos locally. Link their credits from Discover, because some licences require visible attribution.
+
 ## Delete chats from the sidebar (approved 24 Dec 2026)
 
 1. Trash icon on each "Recent trips" entry: shown on hover or focus on desktop, always on touch screens, and disabled while the chat waits for a reply.

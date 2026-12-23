@@ -1,17 +1,47 @@
 "use strict";
 // Static inspiration is independent of provider prices and availability.
+// id, name, country, days, themes (the first one is the caption), intro, then three ideas.
 const places = [
     ["kyoto","Kyoto","Japan",4,"Culture","Walk from quiet temple gardens to the lanterns of Gion.","Higashiyama’s old streets","Arashiyama bamboo grove","A tasting walk through Nishiki Market"],
-    ["dolomites","Dolomites","Italy",5,"Nature","Take the scenic route through the Italian Alps, with time for lakeside walks.","Lago di Braies","The meadows of Alpe di Siusi","A cable car ride above Ortisei"],
+    ["goa","Goa","India",3,"Beaches","Split a few days between southern beaches, spice farms and old Portuguese streets.","Palolem Beach","The churches of Old Goa","The painted houses of Fontainhas"],
+    ["dolomites","Dolomites","Italy",5,"Nature Adventure","Take the scenic route through the Italian Alps, with time for lakeside walks.","Lago di Braies","The meadows of Alpe di Siusi","A cable car ride above Ortisei"],
     ["jaipur","Jaipur","India",3,"Culture","Spend a few days among pink façades, hilltop forts and craft workshops.","The courtyards of Amber Fort","Hawa Mahal at first light","Block printing in Sanganer"],
-    ["bali","Bali","Indonesia",6,"Nature","Pair quiet mornings by the lake with village walks and an afternoon at the coast.","Ulun Danu Beratan Temple","The rice terraces of Jatiluwih","A sunset walk in Sanur"],
+    ["ladakh","Leh-Ladakh","India",7,"Adventure Nature","Cross high passes between monasteries and blue lakes. Keep the first two days easy to adjust to the altitude.","Pangong Tso","Thiksey Monastery","The dunes of Nubra Valley"],
+    ["singapore","Singapore","Singapore",4,"City","Mix waterfront gardens and historic neighborhoods with long hawker centre lunches.","Gardens by the Bay","The shophouses of Kampong Glam","Dinner at Maxwell Food Centre"],
+    ["varanasi","Varanasi","India",2,"Culture","See the Ganges by rowboat at dawn, then lose an afternoon in the old city’s lanes.","A sunrise boat ride past the ghats","The evening aarti at Dashashwamedh Ghat","The ruins of Sarnath"],
+    ["bali","Bali","Indonesia",6,"Beaches Nature","Pair quiet mornings by the lake with village walks and an afternoon at the coast.","Ulun Danu Beratan Temple","The rice terraces of Jatiluwih","A sunset walk in Sanur"],
+    ["munnar","Munnar","India",3,"Nature","Wake up to misty tea estates and spend the day on easy hill walks.","The tea estates around Kolukkumalai","Eravikulam National Park","The Tea Museum"],
+    ["istanbul","Istanbul","Türkiye",4,"Culture City","Move between domes, bazaars and ferries on a city that spans two continents.","Hagia Sophia","The Grand Bazaar","A ferry along the Bosphorus"],
+    ["udaipur","Udaipur","India",3,"Culture","Slow down beside the lakes, with palace courtyards by day and rooftops at dusk.","The City Palace","A boat ride on Lake Pichola","Sunset at Sajjangarh"],
     ["paris","Paris","France",4,"City","Build a few unhurried days around the Seine, art and neighborhood bakeries.","The Musée d’Orsay","A walk along the Seine","The cafés of Le Marais"],
-    ["manarola","Manarola","Italy",3,"Coast","Explore the Cinque Terre by train, stopping for sea views and local pesto.","Manarola harbor","The cliffside village of Corniglia","A swim in Monterosso"],
+    ["rishikesh","Rishikesh","India",2,"Adventure","Raft the Ganges in the morning and catch the riverside prayers in the evening.","White-water rafting from Shivpuri","The evening aarti at Parmarth Niketan","The walk to Neer Garh Waterfall"],
+    ["swiss-alps","Swiss Alps","Switzerland",6,"Nature Adventure","Ride mountain railways between valley villages, waterfalls and high viewpoints.","The waterfalls of Lauterbrunnen","The train to Jungfraujoch","A lakeside day in Interlaken"],
+    ["andaman","Andaman Islands","India",5,"Beaches Adventure","Hop between islands for clear water, coral reefs and quiet white sand.","Radhanagar Beach","Snorkelling off Swaraj Dweep","The Cellular Jail in Sri Vijaya Puram"],
+    ["bangkok","Bangkok","Thailand",4,"City Culture","Take the river from temple to temple, then follow the food after dark.","Wat Arun","The Grand Palace","Street food on Yaowarat Road"],
+    ["puri","Puri","India",2,"Culture Beaches","Combine a temple town, a long beach and one of India’s great stone monuments.","The Konark Sun Temple","A morning on Puri Beach","The artists’ village of Raghurajpur"],
+    ["maldives","Maldives","Maldives",4,"Beaches","Stay on a small island and let the lagoon set the pace.","Snorkelling a house reef","A sandbank picnic","A walk through old Malé"],
+    ["darjeeling","Darjeeling","India",3,"Nature","Take the toy train through tea country, with Kangchenjunga on the horizon.","Sunrise from Tiger Hill","The Himalayan Railway to Ghum","A tasting at Happy Valley Tea Estate"],
+    ["dubai","Dubai","United Arab Emirates",4,"City Adventure","See the old creek and the tallest tower, then leave the city for the dunes.","The view from Burj Khalifa","An abra ride across Dubai Creek","A desert safari at sunset"],
+    ["manarola","Manarola","Italy",3,"Beaches","Explore the Cinque Terre by train, stopping for sea views and local pesto.","Manarola harbor","The cliffside village of Corniglia","A swim in Monterosso"],
     ["agra","Agra","India",2,"Culture","Follow the Yamuna through Mughal gardens, marble tombs and red sandstone gates.","The Taj Mahal","Agra Fort","River views from Mehtab Bagh"],
-    ["venice","Venice","Italy",3,"City","Wander canals and quiet squares, then take a boat across the lagoon.","Rialto Market","The lanes of Cannaregio","The islands of Murano and Burano"],
-    ["amalfi","Amalfi Coast","Italy",5,"Coast","Take a slow coastal trip through lemon groves and pastel hillside towns.","The gardens at Villa Cimbrone","A boat ride to Positano","Amalfi’s cathedral square"]
-].map(([id,name,country,days,theme,intro,...ideas])=>({id,name,country,days,theme,intro,ideas,
+    ["venice","Venice","Italy",3,"City Culture","Wander canals and quiet squares, then take a boat across the lagoon.","Rialto Market","The lanes of Cannaregio","The islands of Murano and Burano"],
+    ["amalfi","Amalfi Coast","Italy",5,"Beaches","Take a slow coastal trip through lemon groves and pastel hillside towns.","The gardens at Villa Cimbrone","A boat ride to Positano","Amalfi’s cathedral square"]
+].map(([id,name,country,days,themes,intro,...ideas])=>({id,name,country,days,themes:themes.split(" "),intro,ideas,
     photo:id==="amalfi"?"/assets/amalfi-coast.webp":"/assets/places/"+id+".webp"}));
+const placeLabel=place=>place.name===place.country?place.name:place.name+", "+place.country;
+
+// A place can appear in several sections. Short trips count as weekends only within India.
+const placeSections=[
+    ["Weekend","Weekend getaways","Two or three days within India",p=>p.country==="India" && p.days<=3],
+    ["Culture","Culture & heritage","Temples, palaces and old towns",p=>p.themes.includes("Culture")],
+    ["Nature","Mountains & nature","Hills, lakes and open views",p=>p.themes.includes("Nature")],
+    ["Beaches","Beaches & islands","Warm water and slow days",p=>p.themes.includes("Beaches")],
+    ["City","City breaks","Food, streets and skylines",p=>p.themes.includes("City")],
+    ["Adventure","Adventure","Rafting, high passes and dunes",p=>p.themes.includes("Adventure")]
+];
+const placeFilters=[["All"],...placeSections,
+    ["India","Trips in India","",p=>p.country==="India"],
+    ["International","International trips","",p=>p.country!=="India"]];
 
 const pictograms={
     plus:"M12 5v14M5 12h14", search:"M17 17l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0",
@@ -183,14 +213,32 @@ function drawGallery(direction=0) {
 }
 function showPlaces(filter="All") {
     const body=workspacePage("Discover destinations");
-    const filters=create("div","filter-row"), grid=create("div","destination-grid compact");
-    for (const category of ["All",...new Set(places.map(p=>p.theme))]) {
-        const control=action(category,()=>showPlaces(category));
-        control.setAttribute("aria-pressed",String(category===filter));
+    const filters=create("div","filter-row");
+    for (const [key] of placeFilters) {
+        const control=action(key,()=>{
+            showPlaces(key);
+            document.querySelector('#plan-body .filter-row [aria-pressed="true"]').focus({preventScroll:true});
+        });
+        control.setAttribute("aria-pressed",String(key===filter));
         filters.append(control);
     }
-    grid.append(...places.filter(p=>filter==="All"||p.theme===filter).map(p=>destinationCard(p,()=>showPlaces(filter))));
-    body.append(filters,grid);
+    body.append(filters);
+    for (const [key,title,note,matches] of filter==="All"?placeSections:placeFilters.filter(([key])=>key===filter)) {
+        const section=create("section","place-section"), head=create("div","place-section-head");
+        const heading=create("h3","subheading",title), grid=create("div","destination-grid compact");
+        heading.id="places-"+key.toLowerCase();
+        section.setAttribute("aria-labelledby",heading.id);
+        head.append(heading);
+        if (note) head.append(create("p","day-note",note));
+        grid.append(...places.filter(matches).map(p=>destinationCard(p,()=>showPlaces(filter))));
+        section.append(head,grid);
+        body.append(section);
+    }
+    const credits=create("a","photo-credits","Photo credits");
+    credits.href="/assets/places/credits.html";
+    credits.target="_blank";
+    credits.rel="noopener";
+    body.append(credits);
     refreshSaved();
 }
 function savedPlaces(body,library) {
@@ -205,12 +253,12 @@ function savedPlaces(body,library) {
     refreshSaved();
 }
 function showPlace(place, back) {
-    const body=workspacePage(place.name+", "+place.country);
+    const body=workspacePage(placeLabel(place));
     if (back) body.append(action("Back to collection",back));
     const cover=create("div","place-cover"),photo=create("img");
     photo.src=place.photo; photo.alt="";
     cover.append(photo,favorite(place));
-    body.append(cover,create("p","guide-caption",place.theme+" · "+place.days+" days"),
+    body.append(cover,create("p","guide-caption",place.themes[0]+" · "+place.days+" days"),
         create("p","guide-intro",place.intro),create("h3","subheading","Ideas for your trip"));
     const list=create("ul","guide-list");
     for (const idea of place.ideas) list.append(create("li","",idea));
@@ -221,9 +269,9 @@ function showPlace(place, back) {
         const trip=spare || makeTrip();
         if (!spare) session.trips.unshift(trip);
         activate(trip);
-        trip.title=place.name+", "+place.country;
+        trip.title=placeLabel(place);
         trip.mode=mode;
-        const target=place.name+", "+place.country;
+        const target=placeLabel(place);
         const prompt={trip:"Plan a "+place.days+"-day trip to "+target+". I’d love to include "+place.ideas.join(", ")+".",
             hotel:"I’d like to stay in "+target+" for "+(place.days-1)+" nights.",
             flight:"I’m flying to "+target+".",activity:"Plan "+place.days+" days in "+target+" including "+place.ideas.join(", ")+"."};
@@ -251,7 +299,7 @@ function setupDiscovery() {
         updatePlanner(activeTrip());updateComposer(activeTrip());saveSession();elements.prompt.focus();
     };
     byId("browse").onclick=byId("all-places").onclick=()=>showPlaces();
-    byId("hero-place").onclick=()=>showPlace(places.at(-1));
+    byId("hero-place").onclick=()=>showPlace(places.find(p=>p.id==="amalfi"));
     byId("previous-places").onclick=()=>drawGallery(-1);
     byId("next-places").onclick=()=>drawGallery(1);
     byId("preferences-open").onclick=()=>{setDrawer(false,false);editPreferences();};

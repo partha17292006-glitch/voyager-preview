@@ -77,13 +77,50 @@ async function run() {
         await page.evaluate(()=>document.fonts.ready);
         assert.equal(await page.locator(".pen-line path").evaluate(el=>getComputedStyle(el).animationName),"write-line");
         await page.click("#next-places");
-        assert.equal(await page.locator("#destinations strong").first().innerText(),"Dolomites");
+        assert.equal(await page.locator("#destinations strong").first().innerText(),"Goa");
         await page.click("#previous-places");
         await page.waitForSelector("#destinations .leaving",{state:"detached"});
         assert.equal(await page.locator("#destinations .destination").count(),4);
         await page.click("#browse");
+        const discover = await page.evaluate(async () => {
+            const broken = [];
+            for (const place of places) {
+                const image = new Image();
+                image.src = place.photo;
+                await image.decode().catch(() => broken.push(place.id));
+                if (!broken.includes(place.id) && image.naturalWidth < 800) broken.push(place.id + " is small");
+            }
+            const shown = new Set([...document.querySelectorAll("#plan-body .destination strong")].map(el => el.textContent));
+            return {broken, count:places.length, ids:new Set(places.map(p => p.id)).size,
+                incomplete:places.filter(p => p.ideas.length !== 3 || !p.intro || !p.days || !p.themes.length).map(p => p.id),
+                missing:places.filter(p => !shown.has(p.name)).map(p => p.id),
+                sections:[...document.querySelectorAll(".place-section h3")].map(el => el.textContent),
+                empty:placeFilters.slice(1).filter(f => !places.some(f[3])).map(f => f[0]),
+                split:places.filter(p => placeFilters.slice(-2).filter(f => f[3](p)).length !== 1).map(p => p.id)};
+        });
+        assert.deepEqual(discover,{broken:[],count:24,ids:24,incomplete:[],missing:[],empty:[],split:[],
+            sections:["Weekend getaways","Culture & heritage","Mountains & nature","Beaches & islands","City breaks","Adventure"]});
+        for (const [width,height] of [[320,600],[375,700],[768,900],[1366,680],[1920,950]]) {
+            await page.setViewportSize({width,height});
+            const spill = await page.evaluate(() => {
+                const modal = document.getElementById("plan-dialog"), edge = modal.getBoundingClientRect();
+                return {scroll:modal.scrollWidth > modal.clientWidth, cards:[...modal.querySelectorAll(".filter-row button,.destination,.place-label")]
+                    .filter(el => el.getBoundingClientRect().right > edge.right+1).length,
+                    labels:[...modal.querySelectorAll(".place-label")].filter(el => el.scrollWidth > el.clientWidth+1
+                        || el.getBoundingClientRect().top < el.parentElement.getBoundingClientRect().top).map(el => el.textContent)};
+            });
+            assert.deepEqual(spill,{scroll:false,cards:0,labels:[]},"Discover at "+width+"px");
+        }
+        await page.setViewportSize({width:1280,height:720});
+        await page.getByRole("button",{name:"India",exact:true}).click();
+        assert.equal(await page.locator(".compact .destination").count(),11);
+        assert.equal(await page.evaluate(() => document.activeElement.textContent),"India");
+        await page.locator(".compact .open-place").filter({hasText:"Rishikesh"}).click();
+        await page.getByRole("button",{name:"Back to collection"}).click();
+        assert.equal(await page.locator('.filter-row [aria-pressed="true"]').innerText(),"India");
         await page.getByRole("button",{name:"Culture",exact:true}).click();
-        assert.deepEqual(await page.locator(".compact strong").allTextContents(),["Kyoto","Jaipur","Agra"]);
+        assert.deepEqual(await page.locator(".compact strong").allTextContents(),
+            ["Kyoto","Jaipur","Varanasi","Istanbul","Udaipur","Bangkok","Puri","Agra","Venice"]);
         await page.locator(".compact .open-place").first().click();
         await page.getByRole("button",{name:"Plan 4 days in Kyoto"}).click();
         assert.match(await page.inputValue("#prompt"),/Kyoto, Japan/);
@@ -293,7 +330,7 @@ async function run() {
         assert(!(await page.evaluate(()=>JSON.stringify(sessionStorage))).includes(title));
         assert.equal(requests.length,sent);
         assert.deepEqual(errors,[]);
-        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, hotel-only retry, free-text preferences and local delete.");
+        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, Discover sections and photos, hotel-only retry, free-text preferences and local delete.");
     } finally {
         await browser.close();
     }
