@@ -317,6 +317,73 @@ async function run() {
         await planOpen(false);
         await page.click("#flow-close");
         await planOpen(true);
+        // Dark mode follows the system until the traveler chooses, and text stays readable in both themes.
+        await page.setViewportSize({width:1280,height:800});
+        const contrast = () => page.evaluate(() => {
+            const rgb = s => s.match(/[\d.]+/g).slice(0,3).map(Number);
+            const lum = c => c.map(v => { v /= 255; return v <= 0.03928 ? v/12.92 : ((v+0.055)/1.055)**2.4; })
+                .reduce((sum, v, i) => sum + v*[0.2126,0.7152,0.0722][i], 0);
+            const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q-p); return (x+0.05)/(y+0.05); };
+            const behind = el => {
+                for (; el; el = el.parentElement) {
+                    const c = getComputedStyle(el).backgroundColor;
+                    if (c !== "transparent" && !/,\s*0\)$/.test(c)) return c;
+                }
+                return getComputedStyle(document.documentElement).backgroundColor;
+            };
+            return Object.fromEntries([["title","#workspace-title"],["chat",".trip-link"],["note",".sidebar-note"],
+                                       ["new trip","#new-trip"],["link","#browse"]].map(([name, sel]) => {
+                const el = document.querySelector(sel);
+                return [name, Math.round(ratio(getComputedStyle(el).color, behind(el))*10)/10];
+            }));
+        });
+        await page.emulateMedia({colorScheme:"dark"});
+        await page.evaluate(() => localStorage.removeItem("voyager-theme"));
+        await page.reload();
+        assert.equal(await page.getAttribute("html","data-theme"),"dark");
+        const darkContrast = await contrast();
+        await page.click("#theme-toggle");
+        await page.reload();
+        assert.equal(await page.getAttribute("html","data-theme"),"light");
+        assert.equal(await page.getAttribute("#theme-toggle","aria-pressed"),"false");
+        const lightContrast = await contrast();
+        for (const [name, value] of Object.entries(darkContrast)) {
+            assert(value >= 4.5 && lightContrast[name] >= 4.5, `${name}: dark ${value}, light ${lightContrast[name]}`);
+        }
+        await page.click("#theme-toggle");  // Back to the system theme, so the saved choice is cleared.
+        assert.equal(await page.evaluate(() => localStorage.getItem("voyager-theme")),null);
+        await page.emulateMedia({colorScheme:"light"});
+        await page.waitForFunction(() => document.documentElement.dataset.theme === "light");  // follows the system again
+
+        // The sidebar slides away and back, remembers that, and resizes from its edge.
+        const railWidth = () => page.locator("#sidebar").evaluate(el => Math.round(el.getBoundingClientRect().width));
+        const firstColumn = () => page.locator(".app").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ")[0]);
+        const sidebarShown = shown => page.waitForFunction(v => (getComputedStyle(document.getElementById("sidebar")).visibility === "visible") === v, shown);
+        await page.click("#rail-toggle");
+        await sidebarShown(false);
+        assert.equal(await firstColumn(),"0px");
+        assert.equal(await page.getAttribute("#rail-toggle","aria-expanded"),"false");
+        await page.reload();
+        assert.equal(await firstColumn(),"0px");
+        await page.keyboard.press("Control+b");
+        await sidebarShown(true);
+        const edge = page.locator(".rail-resizer");
+        await edge.focus();
+        await page.keyboard.press("End");
+        assert.equal(await railWidth(),400);
+        await page.keyboard.press("ArrowLeft");
+        assert.equal(await page.getAttribute(".rail-resizer","aria-valuenow"),"384");
+        const grip = await edge.boundingBox();
+        await page.mouse.move(grip.x+5, grip.y+200);
+        await page.mouse.down();
+        await page.mouse.move(grip.x-300, grip.y+200, {steps:4});
+        await page.mouse.up();
+        assert.equal(await railWidth(),200);
+        await page.reload();
+        assert.equal(await railWidth(),200);
+        await page.locator(".rail-resizer").dblclick();
+        assert.equal(await railWidth(),Math.round(Math.min(275,Math.max(225,1280*0.185))));
+        assert.equal(await page.evaluate(() => localStorage.getItem("voyager-rail-width")),null);
         // Local chats are deleted from browser storage, with no request to the server.
         await page.setViewportSize({width:1280,height:800});
         const sent=requests.length, before=await page.locator(".trip-row").count();
@@ -330,7 +397,7 @@ async function run() {
         assert(!(await page.evaluate(()=>JSON.stringify(sessionStorage))).includes(title));
         assert.equal(requests.length,sent);
         assert.deepEqual(errors,[]);
-        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, Discover sections and photos, hotel-only retry, free-text preferences and local delete.");
+        console.log("HTML checks passed: reload, same-turn retry, source links, parallel search branches, tool inspector, tables, comparisons, mobile width, panel overlap at ten sizes, Discover sections and photos, hotel-only retry, free-text preferences, local delete, dark mode and the sidebar.");
     } finally {
         await browser.close();
     }

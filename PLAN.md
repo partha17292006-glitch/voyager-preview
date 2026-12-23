@@ -104,3 +104,14 @@ Browser tests cover the long title at ten window sizes, page height, card styles
 5. Remove the Manage access "Delete this trip" button, leaving one way to delete.
 6. Style the icon; long titles still shorten.
 7. Tests: deletion in both browser suites, and a Python test that one user cannot delete another user's chat.
+
+## Dark mode and a sliding, resizable sidebar (approved 24 Dec 2026)
+
+1. Sun/moon button by the logo. The first visit follows the system setting; the choice is saved in the browser.
+2. A small head script applies the theme before the page draws (the CSP blocks inline scripts).
+3. scripts/build_dark_theme.py generates dark.css from the light stylesheets: every colour rule is copied under html[data-theme="dark"] with its lightness reversed in OKLab and its hue kept. Text on photos, scrims and shadows keep their colours. A test fails when dark.css is out of date. (Changed from hand-written overrides, because about 200 colours would drift as the CSS changes.)
+4. The existing collapse button slides the sidebar out and in, the state persists, Ctrl+B toggles it, and reduced motion is respected.
+5. A drag handle on the sidebar edge (over 800px wide) resizes it from 200 to 400px, remembers the width, resets on double-click and supports arrow keys.
+6. The phone drawer is unchanged.
+7. New appearance.js, appearance.css, dark.css and the generator; small edits to index.html, login.html, setup.html and the old collapse handler in discover.js.
+8. Browser tests for the theme, contrast, collapse, shortcut and resize; screenshots of both themes.

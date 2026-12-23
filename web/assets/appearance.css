@@ -1,0 +1,26 @@
+/* Theme button, sliding sidebar and resize handle. Dark colours are generated into dark.css. */
+.theme-toggle{margin-left:auto;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:none;color:#546c63;flex:none}
+.theme-toggle:hover{background:#e6eeea;color:var(--green)}
+.theme-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle .sun,html[data-theme="dark"] .theme-toggle .moon{display:none}
+html[data-theme="dark"] .theme-toggle .sun{display:block}
+html[data-theme="dark"] .theme-toggle{color:#a9bdb5}
+html[data-theme="dark"] .theme-toggle:hover{background:#1f2724;color:#d9efe7}
+
+@media(min-width:801px){
+    .app{--rail:clamp(225px,18.5vw,275px);grid-template-columns:var(--rail) minmax(0,1fr);transition:grid-template-columns .28s var(--ease)}
+    .app.flow-open{--rail:clamp(192px,16vw,244px);grid-template-columns:var(--rail) minmax(0,1fr) clamp(375px,32vw,520px)}
+    html[data-rail-width] .app,html[data-rail-width] .app.flow-open{--rail:var(--rail-width)}
+    html[data-rail="folded"] .app{grid-template-columns:0px minmax(0,1fr)}
+    html[data-rail="folded"] .app.flow-open{grid-template-columns:0px minmax(0,1fr) clamp(375px,32vw,520px)}
+    .sidebar{position:relative;z-index:2;width:var(--rail);min-width:0;transition:transform .28s var(--ease),visibility 0s}
+    html[data-rail="folded"] .sidebar{transform:translateX(-100%);visibility:hidden;transition:transform .28s var(--ease),visibility 0s .28s}
+    html.rail-still .app,html.rail-still .sidebar,html.rail-dragging .app,html.rail-dragging .sidebar{transition:none}
+    html.rail-dragging{cursor:col-resize;user-select:none}
+    .rail-resizer{position:absolute;top:0;right:-5px;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:3}
+    .rail-resizer::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:transparent;transition:background .15s}
+    .rail-resizer:hover::after,.rail-resizer:focus-visible::after,html.rail-dragging .rail-resizer::after{background:#8fb3a6}
+    .rail-resizer:focus-visible{outline:none}
+}
+@media(max-width:800px){.rail-resizer{display:none}}
+@media(prefers-reduced-motion:reduce){.app,.sidebar{transition:none!important}}
