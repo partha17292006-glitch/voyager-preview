@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from agents.router import indian_place
+from agents.routes import AIRPORTS, route_candidate
 from schemas.planner import Cabin, Section
 
 SERVICES = ("flight", "hotel", "activity")
@@ -117,10 +118,16 @@ def return_date(plan):
     return plan.brief.return_date or stay(plan.brief)[1]
 
 
+def in_india(place, code):
+    """An Indian airport code or an Indian city, including misspellings such as "Bhubaneshwar"."""
+    return bool(code and code in AIRPORTS) or bool(place and indian_place(route_candidate(place) or place))
+
+
 def currency(b: Brief):
     if b.currency:
         return b.currency
-    if indian_place(b.origin) or (not b.origin and indian_place(b.destination)):
+    starts = b.origin or b.origin_airport
+    if in_india(b.origin, b.origin_airport) or (not starts and in_india(b.destination, b.destination_airport)):
         return "INR"
     return None
 
@@ -179,10 +186,11 @@ def missing(plan: TripPlan, services=None):
 
     if not services:
         ask("scope", "What would you like help with: flights, stays, things to do or a complete trip?")
-    if not b.destination:
+    # An airport code is enough for flights. Stays and things to do need the city.
+    if not (b.destination or (b.destination_airport and set(services) == {"flight"})):
         ask("destination", "Where would you like to go?")
     if "flight" in services:
-        if not b.origin:
+        if not (b.origin or b.origin_airport):  # An airport code is enough to search.
             ask("origin", "Which city are you flying from?")
         if not b.departure_date:
             ask("departure_date", "Which date do you want to fly?")
@@ -191,7 +199,9 @@ def missing(plan: TripPlan, services=None):
     if "hotel" in services:
         check_in, check_out = stay(b)
         if not check_in:
-            ask("check_in", "Which date do you check in?")
+            # With flights, check-in follows the flight date, so ask only for that.
+            if not ("flight" in services and not b.departure_date):
+                ask("check_in", "Which date do you check in?")
         elif not check_out:
             ask("nights", "How many nights will you stay?")
     if "activity" in services and not trip_days(b):
@@ -227,7 +237,8 @@ def requests(plan: TripPlan, services):
     check_in, check_out = stay(b)
     built = {}
     if "flight" in services:
-        req = dict(service="flight", origin=b.origin, destination=b.destination, **party)
+        req = dict(service="flight", origin=b.origin or b.origin_airport,
+                   destination=b.destination or b.destination_airport, **party)
         req["departure_date"] = b.departure_date.isoformat()
         back = return_date(plan)
         if back:

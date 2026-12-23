@@ -11,7 +11,7 @@ The model interprets messages, chooses what to ask, which tools to call and writ
 1. The context holds the system prompt ([voyager/prompt.py](../voyager/prompt.py)), the last eight messages and a compact `TRIP_PLAN` summary: scope, confirmed brief, derived dates, results, selections and missing questions.
 2. The agent runs the existing bounded tool loop (`core/graph.py`): at most eight model rounds and twelve tool calls.
 3. Tools in [voyager/tools.py](../voyager/tools.py):
-   - `update_brief` saves stated facts and scope. Each field cites the traveler's own words in `quotes`. Changing a confirmed value needs words from the latest message, so an old message cannot undo a correction. A calendar date needs its day number in the quote, and a month or year written beside it must match. A day and month without a year means the next one. Phrases like "next Friday" arrive as an anchor, unit and value, and code does the arithmetic. Counts written as digits (budget, nights, days, rooms) must appear in the quote. Lasting wishes go in `notes`.
+   - `update_brief` saves stated facts and scope. Each field cites the traveler's own words in `quotes`. Changing a confirmed value needs words from the latest message, so an old message cannot undo a correction. A calendar date needs its day number in the quote, and a month or year written beside it must match. A day and month without a year means the next one. Phrases like "next Friday" arrive as an anchor, unit and value, and code does the arithmetic. Counts written as digits (budget, nights, days, rooms) must appear in the quote. Lasting wishes go in `notes`. A field without support is skipped and reported while the rest are saved, and the model must never ask the traveler for their wording.
    - `search_travel` takes only service names. Requests are built from the brief, so dates, party and currency agree across services. Missing details stop it before any provider call. `departure_dates` compares flight dates without confirming one.
    - `query_results` and `present_results` filter and show saved quotes.
    - `choose_option` locks a flight or stay. Choosing a flight from a date comparison confirms that date.
@@ -25,7 +25,7 @@ The model interprets messages, chooses what to ask, which tools to call and writ
 
 [voyager/plan.py](../voyager/plan.py) stores one `TripPlan` per chat in the LangGraph checkpoint.
 
-- **Flexible scope.** `missing()` only checks the services in scope. A flight-only chat never asks about hotels. Adding a hotel later reuses the same dates.
+- **Flexible scope.** `missing()` only checks the services in scope. An airport code counts as the origin, and with flights the stay starts on the flight date, so only that date is asked. A flight-only chat never asks about hotels. Adding a hotel later reuses the same dates.
 - **Dependencies.** `DEPENDS` lists what each fact affects, such as destination → airport, country and itinerary edits. `ALTERNATIVES` lists ways to state the trip end (checkout, return date, nights, days). Stating one replaces the others.
 - **Assumptions.** Readings the traveler did not state outright, such as an assumed return flight, days read as nights, a computed relative date or a numeric date's day-month order, appear under "Please check" in the panel and in search results.
 - **Staleness.** Each result keeps the request it answered. A changed fact marks it stale, drops the selection and blocks itinerary or cost work until a new search. Pace and itinerary edits never search.
