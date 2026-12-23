@@ -4,6 +4,7 @@ const libraryKey = "voyager-saved-v1";
 let routeMap;
 
 function readLibrary() {
+    if (accountId) return structuredClone(accountLibrary);
     try {
         const stored = JSON.parse(localStorage.getItem(libraryKey));
         if (Array.isArray(stored?.versions)) return stored;
@@ -11,7 +12,16 @@ function readLibrary() {
     return {versions: []};
 }
 
-function saveLibrary(library, status, message) {
+async function saveLibrary(library, status, message) {
+    if (accountId) {
+        try {
+            const saved = await accountApi("/library", "PUT", {...library,revision:libraryRevision});
+            libraryRevision = saved.revision;
+            accountLibrary = library;
+            status.textContent = message.replace("on this browser","to your account").replace("in this browser","to your account");
+            return true;
+        } catch (error) { status.textContent = error.message; return false; }
+    }
     try {
         localStorage.setItem(libraryKey, JSON.stringify(library));
         status.textContent = message;
@@ -58,7 +68,7 @@ function setupWorkspace() {
 function showLibrary() {
     const body = workspacePage("Saved plans & preferences");
     const library = readLibrary();
-    const status = create("p", "day-note", "Saved only in this browser. Clearing site data removes these copies.");
+    const status = create("p", "day-note", accountId ? "Saved privately to your account." : "Saved only in this browser. Clearing site data removes these copies.");
     body.append(status);
     if (library.preferences) {
         const profile = create("details", "plan-detail");
@@ -66,9 +76,9 @@ function showLibrary() {
         for (const [key, value] of Object.entries(library.preferences)) {
             profile.append(create("p", "day-note", key.replaceAll("_", " ") + " · " + value));
         }
-        profile.append(action("Forget preferences", () => {
+        profile.append(action("Forget preferences", async () => {
             delete library.preferences;
-            if (saveLibrary(library, status, "")) showLibrary();
+            if (await saveLibrary(library, status, "")) showLibrary();
         }));
         body.append(profile);
     }
@@ -89,10 +99,10 @@ function showLibrary() {
             activate(copy);
             openTripForm();
         }));
-        controls.append(action("Remove", () => {
-            if (!confirm("Remove this saved version from this browser?")) return;
+        controls.append(action("Remove", async () => {
+            if (!confirm("Remove this saved version?")) return;
             library.versions = library.versions.filter(v => v.key !== item.key);
-            if (saveLibrary(library, status, "")) showLibrary();
+            if (await saveLibrary(library, status, "")) showLibrary();
         }));
         row.append(controls);
         body.append(row);
@@ -197,8 +207,7 @@ function openPlan(item) {
 
 async function downloadPlan(plan,status) {
     try {
-        const response = await fetch("/itinerary.pdf", {method:"POST",headers:{
-            "Content-Type":"application/json",Authorization:"Bearer "+session.token},body:JSON.stringify(plan)});
+        const response = await voyagerFetch("/itinerary.pdf", {method:"POST",body:JSON.stringify(plan)});
         if (!response.ok) throw new Error();
         const link = create("a");
         link.href = URL.createObjectURL(await response.blob());

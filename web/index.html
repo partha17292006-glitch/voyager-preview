@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="/assets/leaflet/leaflet.css">
     <link rel="stylesheet" href="/assets/styles.css">
     <link rel="stylesheet" href="/assets/workflow.css">
+    <link rel="stylesheet" href="/assets/accounts.css">
+    <script src="/assets/accounts.js" defer></script>
     <script src="/assets/leaflet/leaflet.js" defer></script>
     <script src="/assets/workspace.js" defer></script>
     <script src="/assets/workflow.js" defer></script>
@@ -33,6 +35,10 @@
                 <div class="trip-list" id="trip-list"></div>
             </nav>
             <p class="sidebar-note" id="storage-note">Trip history is saved in this tab.</p>
+            <div class="account-box switches" id="account-box" hidden>
+                <button id="account-open" type="button">Account</button>
+                <button id="logout" type="button">Sign out</button>
+            </div>
         </aside>
 
         <button class="drawer-backdrop" id="drawer-backdrop" type="button" tabindex="-1" aria-label="Close trips menu" hidden></button>

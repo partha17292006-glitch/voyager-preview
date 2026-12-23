@@ -28,6 +28,10 @@ function makeTrip() {
 }
 
 function loadSession() {
+    if (accountId) {
+        const trip = makeTrip();
+        return {trips:[trip], activeId:trip.id};
+    }
     try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey));
         if (saved?.token && Array.isArray(saved.trips) && saved.trips.some(trip => trip.id === saved.activeId)) {
@@ -43,6 +47,7 @@ function loadSession() {
 const session = loadSession();
 
 function saveSession() {
+    if (accountId) return;
     try {
         sessionStorage.setItem(storageKey, JSON.stringify(session));
     } catch {
@@ -90,6 +95,7 @@ function setDrawer(open, restoreFocus = true) {
 }
 
 function activate(trip) {
+    if (trip.remote) return openRemote(trip);
     session.activeId = trip.id;
     elements.prompt.value = trip.draft;
     setDrawer(false, false);
@@ -99,14 +105,14 @@ function activate(trip) {
 }
 
 function newTrip() {
-    const spare = session.trips.find(trip => !trip.messages.length && !trip.draft);
+    const spare = session.trips.find(trip => !trip.remote && !trip.messages.length && !trip.draft);
     const trip = spare || makeTrip();
     if (!spare) session.trips.unshift(trip);
     activate(trip);
 }
 
 function renderTripList() {
-    const entries = session.trips.filter(trip => trip.messages.length || trip.draft);
+    const entries = session.trips.filter(trip => trip.remote || trip.messages.length || trip.draft);
     if (!entries.length) {
         elements["trip-list"].replaceChildren(create("p", "trip-empty", "No trips yet."));
         return;
@@ -121,6 +127,7 @@ function renderTripList() {
         button.addEventListener("click", () => activate(trip));
         return button;
     });
+    if (olderTrips) buttons.push(action("Earlier trips", listEarlierTrips));
     elements["trip-list"].replaceChildren(...buttons);
 }
 
@@ -580,6 +587,7 @@ function render(scrollTo = "keep") {
             if (!result.additional_page) break;
         }
         elements.messages.replaceChildren(...trip.messages.map(message => renderMessage(message, trip, latestFlight)));
+        if (trip.before) elements.messages.prepend(action("Show earlier messages", () => openRemote(trip, true)));
         elements["price-hint"].hidden = !results.some(result => result.options?.some(option => option.price != null));
         renderRequestStatus(trip);
     } else {
@@ -612,6 +620,25 @@ function sendPrompt(trip, message, { keepDraft = false, label = message } = {}) 
     requestTurn(trip, { thread_id: trip.id, turn_id: crypto.randomUUID(), prompt: message });
 }
 
+function assistantMessage(trip, data, traceId) {
+    if (data.completion?.engine === "chat") {
+        for (const section of data.sections) section.chat = true;
+        if (data.comparison) data.comparison.chat = true;
+    }
+    if (trip && data.trip) trip.details = data.trip;
+    if (trip && data.requested_sections?.length) trip.scope = data.requested_sections;
+    let content = data.reply;
+    if (data.budget_summary) {
+        const {currency, target_minor, ceiling_minor} = data.budget_summary;
+        content += "\n\nGroup budget · " + currency + " " + (target_minor / 100).toLocaleString("en-IN")
+            + (target_minor === ceiling_minor ? " strict maximum" : " · flexible up to " + (ceiling_minor / 100).toLocaleString("en-IN"))
+            + (data.comparison ? "." : ". Individual search results do not include a complete trip total.");
+    }
+    if (trip) trip.retryableSections = data.retryable_sections;
+    return { role: "assistant", traceId, content, sections: data.sections,
+        comparison: data.comparison, budget: data.budget_summary, request: data.trip };
+}
+
 async function requestTurn(trip, payload) {
     if (pendingTrips.has(trip.id)) return;
     pendingTrips.add(trip.id);
@@ -624,9 +651,8 @@ async function requestTurn(trip, payload) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 90000);
     try {
-        const response = await fetch("/chat/stream", {
+        const response = await voyagerFetch("/chat/stream", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.token },
             body: JSON.stringify(payload),
             signal: controller.signal,
         });
@@ -641,22 +667,7 @@ async function requestTurn(trip, payload) {
         } else if (typeof data?.reply !== "string" || !Array.isArray(data.sections) || !Array.isArray(data.retryable_sections)) {
             trip.failedRequest = { payload, error: "The planner returned an unexpected response.", retryable: true };
         } else {
-            if (data.completion?.engine === "chat") {
-                for (const section of data.sections) section.chat = true;
-                if (data.comparison) data.comparison.chat = true;
-            }
-            if (data.trip) trip.details = data.trip;
-            if (data.requested_sections?.length) trip.scope = data.requested_sections;
-            let content = data.reply;
-            if (data.budget_summary) {
-                const {currency, target_minor, ceiling_minor} = data.budget_summary;
-                content += "\n\nGroup budget · " + currency + " " + (target_minor / 100).toLocaleString("en-IN")
-                    + (target_minor === ceiling_minor ? " strict maximum" : " · flexible up to " + (ceiling_minor / 100).toLocaleString("en-IN"))
-                    + (data.comparison ? "." : ". Individual search results do not include a complete trip total.");
-            }
-            trip.messages.push({ role: "assistant", traceId:trace.id, content, sections: data.sections,
-                comparison: data.comparison, budget: data.budget_summary, request: data.trip });
-            trip.retryableSections = data.retryable_sections;
+            trip.messages.push(assistantMessage(trip, data, trace.id));
             trip.failedRequest = null;
         }
     } catch (error) {
@@ -787,6 +798,7 @@ form.addEventListener("submit", event => {
 });
 
 setupWorkspace();
+if (accountId) loadAccount();
 elements.prompt.value = activeTrip().draft;
 saveSession();
 render("reply");

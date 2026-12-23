@@ -1,0 +1,157 @@
+"""Small, database-coordinated budgets. Never persist prompts or keys in usage rows."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+import os
+import secrets
+import time
+
+from fastapi import HTTPException
+from memory.storage import transaction
+
+current = ContextVar("voyager_customer", default=None)
+DAY = 86400
+
+
+def setting(name, default):
+    value = int(os.getenv("VOYAGER_" + name, default))
+    if value < 1:
+        raise ValueError(f"VOYAGER_{name} must be positive")
+    return value
+
+
+def serialize(q, key):
+    if q.postgres:
+        q.execute("SELECT pg_advisory_xact_lock(?)", (key,))
+
+
+def busy(message, seconds):
+    return HTTPException(429, message, headers={"Retry-After": str(max(1, seconds))})
+
+
+class ModelBudgetExceeded(HTTPException):
+    """The specialist can still return existing evidence to the traveler."""
+
+
+def charge(db, bucket, actor, limits, amount=1):
+    """Sliding windows. None as principal counts all account activity."""
+    now = int(time.time())
+    with transaction(db) as q:
+        serialize(q, 79365143)
+        q.execute("DELETE FROM voyager_usage WHERE at<=?", (now-DAY,))
+        for principal, window, limit in limits:
+            sql = "SELECT COALESCE(SUM(amount),0),MIN(at) FROM voyager_usage WHERE bucket=? AND at>?"
+            args = (bucket, now-window)
+            if principal is not None:
+                sql += " AND actor=?"
+                args += (principal,)
+            used, first = q.execute(sql, args).fetchone()
+            if used + max(1, amount) > limit:
+                raise busy("Usage limit reached. Please try again later.", (first or now)+window-now)
+        if amount:
+            q.execute("INSERT INTO voyager_usage VALUES (?,?,?,?)", (bucket, actor, now, amount))
+
+
+@dataclass
+class Customer:
+    db: object
+    account: str
+    session: str
+
+    def provider(self, name):
+        model = name == "model"
+        prefix = "MODEL" if model else "SEARCH"
+        charge(self.db, name, self.account, [
+            (None, 60, setting(prefix+"_RPM", 10 if model else 12)),
+            (None, DAY, setting(prefix+"_DAILY", 100 if model else 8)),
+            (self.account, DAY, setting("USER_"+prefix+"_DAILY", 30 if model else 5)),
+        ])
+
+    def tokens(self, used=0):
+        charge(self.db, "tokens", self.account, [
+            (None, 60, setting("MODEL_TPM", 8000) if not used else 2**60),
+            (None, DAY, setting("MODEL_TPD", 200000) if not used else 2**60),
+            (self.account, DAY, setting("USER_MODEL_TPD", 60000) if not used else 2**60),
+        ], amount=used)
+
+    @contextmanager
+    def slot(self, emit=None):
+        # One outstanding request per account, even across multiple worker processes.
+        ticket = secrets.token_hex(16)
+        capacity = setting("ACTIVE_TURNS", 1)
+        wait = setting("QUEUE_SECONDS", 15)
+        deadline = time.monotonic() + wait
+        with transaction(self.db) as q:
+            serialize(q, 79365144)
+            q.execute("DELETE FROM voyager_queue WHERE expires<=?", (int(time.time()),))
+            count = q.execute("SELECT COUNT(*) FROM voyager_queue").fetchone()[0]
+            if count >= capacity + setting("WAITING_TURNS", 5):
+                raise busy("Voyager is busy. Please try again shortly.", 15)
+            if not q.execute("""INSERT INTO voyager_queue(ticket,account,expires) VALUES (?,?,?)
+                                ON CONFLICT(account) DO NOTHING""",
+                             (ticket, self.account, int(time.time()) + wait + 3)).rowcount:
+                raise busy("One of your requests is still running.", 5)
+        try:
+            notified = False
+            while True:
+                with transaction(self.db) as q:
+                    serialize(q, 79365144)
+                    now = int(time.time())
+                    ahead = q.execute("""SELECT COUNT(*) FROM voyager_queue WHERE expires>? AND
+                        (active=1 OR seq < (SELECT seq FROM voyager_queue WHERE ticket=?))""",
+                                      (now, ticket)).fetchone()[0]
+                    if ahead < capacity:
+                        if not q.execute("UPDATE voyager_queue SET active=1,expires=? WHERE ticket=? AND expires>?",
+                                         (now+180, ticket, now)).rowcount:
+                            raise busy("Queue expired. Please retry.", 5)
+                        break
+                if time.monotonic() >= deadline:
+                    raise busy("Other travelers are still planning. Please retry shortly.", 10)
+                if emit and not notified:
+                    emit(dict(type="step", node="queue", title="Waiting for a planner", status="running",
+                              kind="queue", parent=None, data={"ahead": ahead}))
+                    notified = True
+                time.sleep(0.35)
+            if notified:
+                emit(dict(type="step", node="queue", title="Planner available", status="done",
+                          kind="queue", parent=None, data={}))
+            token = current.set(self)
+            try:
+                yield
+            finally:
+                current.reset(token)
+        finally:
+            with transaction(self.db) as q:
+                q.execute("DELETE FROM voyager_queue WHERE ticket=?", (ticket,))
+
+
+class MeteredModel:
+    """Wrap the model at its boundary so supervisor, helpers and specialists share a budget."""
+    def __init__(self, model):
+        self.model = model
+        self.kwargs = getattr(model, "kwargs", {})
+
+    def bind_tools(self, *args, **kwargs):
+        return MeteredModel(self.model.bind_tools(*args, **kwargs))
+
+    def bind(self, *args, **kwargs):
+        return MeteredModel(self.model.bind(*args, **kwargs))
+
+    def with_structured_output(self, *args, **kwargs):
+        return MeteredModel(self.model.with_structured_output(*args, **kwargs))
+
+    def invoke(self, *args, **kwargs):
+        customer = current.get()
+        if not customer:
+            raise RuntimeError("Missing authenticated model context")
+        try:
+            customer.tokens()
+            customer.provider("model")
+        except HTTPException as exc:
+            raise ModelBudgetExceeded(429,"The model usage limit was reached. Please try again later.",
+                                      headers=exc.headers) from exc
+        result = self.model.invoke(*args, **kwargs)
+        used = (getattr(result, "usage_metadata", None) or {}).get("total_tokens")
+        if used:
+            customer.tokens(used)
+        return result

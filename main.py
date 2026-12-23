@@ -14,12 +14,13 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse, HTMLResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage
-from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import ValidationError
 
 from core import tracing as workflow
@@ -27,7 +28,9 @@ from core.graph import build_supervisor
 from core.planner import Planner
 from core.supervisor import is_tool_rejection
 from tools.travel import production_registry
-from memory.database import initialize
+from memory.storage import migrate, storage, transaction
+from core import accounts as users
+from core.capacity import MeteredModel, charge, setting, DAY
 from agents.date_resolver import local_dates
 from agents.router import build_graph
 from config.models import make_model, provider_name
@@ -40,15 +43,32 @@ session_key_format = re.compile(r"[A-Za-z0-9_-]{43}")
 web_directory = Path(__file__).resolve().parent / "web"
 
 
-def create_app(*, model=None, database: str | None = None, engine=None, registry=None) -> FastAPI:
+def create_app(*, model=None, database: str | None = None, engine=None, registry=None, accounts=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         load_dotenv()
+        hosted = bool(os.getenv("RENDER") or os.getenv("RENDER_EXTERNAL_URL"))
+        location = database or os.getenv("DATABASE_URL") or os.getenv("PLANNER_DB", "chatbot.db")
+        app.state.accounts = hosted or (database != ":memory:" if accounts is None else accounts)
+        app.state.secure = hosted or os.getenv("VOYAGER_HTTPS") == "1" or location.startswith(("postgresql://","postgres://"))
+        app.state.ready = False
+        if hosted and not location.startswith(("postgresql://","postgres://")):
+            # Never create real accounts on Render's ephemeral filesystem.
+            app.state.engine = engine or os.getenv("VOYAGER_ENGINE", "agent")
+            app.state.chat_enabled = False
+            yield
+            return
+        if hosted:
+            from psycopg.conninfo import conninfo_to_dict
+            if conninfo_to_dict(location).get("sslmode") not in ("require","verify-ca","verify-full"):
+                raise RuntimeError("Use an encrypted PostgreSQL connection on Render.")
         app.state.timezone = ZoneInfo(os.getenv("PLANNER_TIMEZONE", "Asia/Kolkata"))
         app.state.locks = [Lock() for _ in range(64)]
         mode = engine or os.getenv("VOYAGER_ENGINE", "agent")
         app.state.provider = provider_name()
         chat_model = model if model is not None else make_model(agent=mode != "legacy")
+        if chat_model is not None and app.state.accounts:
+            chat_model = MeteredModel(chat_model)
         app.state.chat_enabled = chat_model is not None
         if mode not in ("legacy", "classic", "agent", "planner", "specialists"):
             raise ValueError("Unknown VOYAGER_ENGINE")
@@ -62,27 +82,77 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                 from tools.specialists import specialist_registry
                 factory = specialist_registry
             supervisor = build(chat_model, registry if registry is not None else factory())
-        with SqliteSaver.from_conn_string(database or os.getenv("PLANNER_DB", "chatbot.db")) as checkpointer:
-            initialize(checkpointer)
+        with storage(location) as checkpointer:
+            app.state.db = checkpointer
+            if app.state.accounts:
+                migrate(checkpointer)
+                with transaction(checkpointer, write=False) as q:
+                    app.state.ready = bool(q.execute("SELECT 1 FROM voyager_users WHERE owner=1").fetchone()
+                                           or len(os.getenv("VOYAGER_OWNER_CODE","")) >= 32)
+            else:
+                app.state.ready = True
             app.state.graph = build_graph(chat_model, checkpointer, supervisor=supervisor, planner=mode == "planner",
                                           chat=mode in ("agent", "specialists"), specialists=mode == "specialists",
                                           timezone=str(app.state.timezone))
             yield
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(users.router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation(request, exc):
+        if request.url.path.startswith("/account/"):
+            return JSONResponse({"detail":"Check the form fields and try again."}, 422)
+        return await request_validation_exception_handler(request, exc)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        path = request.url.path
+        if not app.state.accounts and path.startswith("/account/"):
+            return Response(status_code=404)
+        if app.state.accounts and path not in ("/", "/health") and not path.startswith("/assets/"):
+            if not app.state.ready:
+                return JSONResponse({"detail":"Account setup is pending."}, 503)
+            if request.method not in ("GET", "HEAD"):
+                # Custom headers require a successful CORS preflight. No cross-origin clients allowed.
+                if request.headers.get("x-voyager") != "1" or request.headers.get("sec-fetch-site") == "cross-site":
+                    return JSONResponse({"detail":"Please reload Voyager."}, 403)
+                length = request.headers.get("content-length", "0")
+                if not length.isdecimal() or int(length)>600000 or "transfer-encoding" in request.headers:
+                    return JSONResponse({"detail":"Request too large."}, 413)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data: https:; "
+            "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if not path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
     app.mount("/assets", StaticFiles(directory=web_directory / "assets"), name="assets")
 
     @app.get("/health", include_in_schema=False)
     def health():
-        return {"engine": app.state.engine, "chat_enabled": app.state.chat_enabled}
+        status = {"engine": app.state.engine, "chat_enabled": app.state.chat_enabled and app.state.ready}
+        if app.state.accounts:
+            status["accounts"] = "ready" if app.state.ready else "setup_required"
+        return status
 
     @app.get("/", include_in_schema=False)
-    def web_frontend():
-        return FileResponse(web_directory / "index.html", media_type="text/html")
+    def web_frontend(request: Request):
+        if not app.state.accounts:
+            return FileResponse(web_directory / "index.html", media_type="text/html")
+        identity = users.resolve(request)
+        if not identity:
+            return FileResponse(web_directory / ("login.html" if app.state.ready else "setup.html"))
+        page = (web_directory / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(page.replace('<html lang="en">', f'<html lang="en" data-account="{identity[0].account}">'))
 
     @app.post("/itinerary.pdf")
-    def export_plan(payload: TripPlan, auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-        if not auth or not session_key_format.fullmatch(auth.credentials):
+    def export_plan(payload: TripPlan, auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+                    user=Depends(users.planner_user)):
+        if user:
+            charge(user.db, "pdf", user.account, [(user.account, 60, 5), (None, 60, 30)])
+        elif not auth or not session_key_format.fullmatch(auth.credentials):
             raise HTTPException(status_code=401, detail="A chat session token is required.")
         if len(payload.days) > 30 or len(payload.expenses) > 40 or len(payload.model_dump_json()) > 160000:
             raise HTTPException(status_code=422, detail="Plan is too large for export.")
@@ -96,8 +166,9 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         payload: ChatRequest,
         request: Request,
         auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+        user=Depends(users.planner_user),
     ):
-        if not auth or not session_key_format.fullmatch(auth.credentials):
+        if not user and (not auth or not session_key_format.fullmatch(auth.credentials)):
             raise HTTPException(
                 status_code=401, detail="A chat session token is required.",
                 headers={"WWW-Authenticate": "Bearer"},
@@ -105,7 +176,11 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         if sum(map(bool, (payload.prompt, payload.retry_sections, payload.search, payload.select_flight_id, payload.select_hotel_id, payload.select_plan_id))) != 1:
             raise HTTPException(status_code=422, detail="Send exactly one prompt, search, selection or retry.")
 
-        thread_key = hmac.new(auth.credentials.encode(), payload.thread_id.bytes, hashlib.sha256).hexdigest()
+        if user:
+            charge(user.db,"requests",user.account,[(user.account,60,12),(None,60,100)])
+            thread_key = users.thread_key(user.account, payload.thread_id)
+        else:
+            thread_key = hmac.new(auth.credentials.encode(), payload.thread_id.bytes, hashlib.sha256).hexdigest()
         config = {"configurable": {"thread_id": thread_key}}
         turn_id = str(payload.turn_id)
         graph_input = {
@@ -121,11 +196,29 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         if payload.prompt:
             graph_input["messages"] = [HumanMessage(content=payload.prompt, id=turn_id)]
         lock = request.app.state.locks[int(thread_key[:2], 16) % len(request.app.state.locks)]
+        def run(emit=None):
+            if not user:
+                return execute(request.app, config, graph_input, payload, lock, emit)
+            with user.slot(emit):
+                users.signed_in(request)
+                with transaction(user.db, write=False) as q:
+                    saved = q.execute("SELECT result,fingerprint FROM voyager_turns WHERE account=? AND trip=? AND turn=?",
+                                      (user.account,str(payload.thread_id),turn_id)).fetchone()
+                if saved:
+                    if saved[1] != users.digest(payload.model_dump_json()):
+                        raise HTTPException(409, "This request ID was already used. Send a new message.")
+                    return ChatResponse.model_validate_json(saved[0])
+                charge(user.db,"turn",user.account,[(user.account,60,setting("USER_TURNS_RPM",4)),
+                                                    (user.account,DAY,setting("USER_TURNS_DAILY",20))])
+                result = execute(request.app, config, graph_input, payload, lock, emit)
+                users.remember(user, payload, result)
+                return result
+
         if request.url.path.endswith("/stream"):
             return StreamingResponse(
-                live_turn(lambda emit: execute(request.app, config, graph_input, payload, lock, emit), turn_id),
+                live_turn(run, turn_id),
                 media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-        return execute(request.app, config, graph_input, payload, lock)
+        return run()
 
     return app
 
@@ -156,11 +249,11 @@ def execute(app, config, graph_input, payload, lock, emit=None):
             ):
                 raise HTTPException(status_code=409, detail="This turn is too old to retry. Send a new request.")
             if not emit:
-                return ChatResponse.model_validate(graph.invoke(graph_input, config=config)["response"])
+                return ChatResponse.model_validate(graph.invoke(graph_input, config=config, durability="exit")["response"])
             result = None
             token = workflow.enabled.set(True)
             try:
-                for mode, update in graph.stream(graph_input, config=config, stream_mode=["custom", "updates"]):
+                for mode, update in graph.stream(graph_input, config=config, stream_mode=["custom", "updates"], durability="exit"):
                     if mode == "custom" and isinstance(update, dict) and update.get("type") == "step":
                         emit(update)
                     elif mode == "updates" and "compose" in update:

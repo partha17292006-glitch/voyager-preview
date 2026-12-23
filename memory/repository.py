@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from langgraph.checkpoint.sqlite import SqliteSaver
+from memory.storage import transaction
 from pydantic import BaseModel, Field
 
 from schemas.planner import ChatResponse, Comparison, FlightOption, SectionResult, Trip
@@ -36,7 +37,7 @@ class History:
             return
         payload = Evidence(trip=response.trip, shown=response.sections, comparison=response.comparison,
                            remaining_flights=list(remaining), selected_flight_id=flight, selected_hotel_id=hotel)
-        with self._db.cursor() as cur:
+        with transaction(self._db) as cur:
             cur.execute("""
                 INSERT INTO voyager_evidence(thread_key, scope, turn_id, payload)
                 VALUES (?, ?, ?, ?) ON CONFLICT(thread_key, turn_id) DO NOTHING
@@ -46,10 +47,10 @@ class History:
         """Read one page in storage order. A cursor never changes the authorized scope."""
         if not 1 <= limit <= 25:
             raise ValueError("Choose a page size from 1 through 25")
-        with self._db.cursor(transaction=False) as cur:
+        with transaction(self._db, write=False) as cur:
             rows = cur.execute("""
                 SELECT seq, turn_id, saved_at, payload FROM voyager_evidence
-                WHERE thread_key = ? AND scope = ? AND (? IS NULL OR seq < ?)
+                WHERE thread_key = ? AND scope = ? AND (CAST(? AS BIGINT) IS NULL OR seq < ?)
                 ORDER BY seq DESC LIMIT ?
             """, (self._thread, self._scope, before, before, limit)).fetchall()
         return [Record(seq, turn, datetime.fromisoformat(saved), Evidence.model_validate_json(data))

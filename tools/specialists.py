@@ -2,6 +2,7 @@
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from core.capacity import ModelBudgetExceeded
 from contextvars import copy_context
 from copy import copy
 from dataclasses import replace
@@ -181,7 +182,7 @@ def run_agent(ctx, task, barrier):
                     run["messages"].append(reply)
         except BrokenBarrierError:
             reason = "awaiting_clarification"
-        except RATE_LIMITS:
+        except (*RATE_LIMITS, ModelBudgetExceeded):
             reason = "rate_limited"
         except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError):
             reason = "model_unavailable"

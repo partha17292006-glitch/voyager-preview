@@ -13,6 +13,7 @@ from agents.hotel_agent import search_hotels
 from agents.router import SEARCH_BUDGET
 from config.model_errors import CONNECTION_ERRORS, RATE_LIMITS, STATUS_ERRORS, limit_message
 from core import tracing, turn_limits
+from core.capacity import ModelBudgetExceeded
 from core.prompts import CHAT
 from core.state import Context
 from core.supervisor import STOP
@@ -135,12 +136,14 @@ def run_chat(state, model, supervisor, history, timezone, *, specialists=False):
             result = supervisor.invoke({"messages": conversation(state, evidence, timezone, prompt), "context": context})
         answer = result["answer"]
         interrupted = answer == STOP
-    except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError) as exc:
+    except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError, ModelBudgetExceeded) as exc:
         if not (evidence.outcomes or evidence.cards or evidence.presented) and not (
                 specialists and (isinstance(exc, TimeoutError) or evidence.interrupted)):
             raise
         interrupted = True
         reason = limit_message(exc) if isinstance(exc, RATE_LIMITS) else "The model stopped responding."
+        if isinstance(exc, ModelBudgetExceeded):
+            reason = "The model reached its rate limit."
         count = sum(v == "ok" for v in evidence.outcomes.values())
         if count or evidence.cards or evidence.presented:
             answer = f"{reason} I kept the available results. Ask me to continue when ready."

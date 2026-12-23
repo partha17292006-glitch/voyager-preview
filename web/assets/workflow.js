@@ -19,12 +19,13 @@ const workflowView = (() => {
     let focusReturn, ticker, scheduled = false, follow = true;
 
     try {
-        const saved = JSON.parse(sessionStorage.getItem(storage));
+        const saved = accountId ? null : JSON.parse(sessionStorage.getItem(storage));
         if (Array.isArray(saved)) traces = saved.filter(t => t && Array.isArray(t.events));
         for (const t of traces) if (t.state === "running") t.state = "interrupted";
     } catch { /* Session storage can be disabled. */ }
 
     function persist() {
+        if (accountId) return;
         // Give chat messages priority if the tab is close to its storage quota.
         const completed = traces.filter(t => t.state !== "running").slice(-40);
         const saved = [...completed, ...traces.filter(t => t.state === "running")];
