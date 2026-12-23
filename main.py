@@ -30,7 +30,7 @@ from core.supervisor import is_tool_rejection
 from tools.travel import production_registry
 from memory.storage import migrate, storage, transaction
 from core import accounts as users
-from core.capacity import MeteredModel, charge, setting, DAY
+from core.capacity import MeteredModel, charge, setting, DAY, UNLIMITED
 from agents.date_resolver import local_dates
 from agents.router import build_graph
 from config.models import make_model, provider_name
@@ -212,8 +212,8 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                     if saved[1] != users.digest(payload.model_dump_json()):
                         raise HTTPException(409, "This request ID was already used. Send a new message.")
                     return ChatResponse.model_validate_json(saved[0])
-                charge(user.db,"turn",user.account,[(user.account,60,setting("USER_TURNS_RPM",4)),
-                                                    (user.account,DAY,setting("USER_TURNS_DAILY",20))])
+                charge(user.db,"turn",user.account,[(user.account,60,setting("USER_TURNS_RPM",UNLIMITED)),
+                                                    (user.account,DAY,setting("USER_TURNS_DAILY",UNLIMITED))])
                 result = execute(request.app, config, graph_input, payload, lock, emit)
                 users.remember(user, payload, result)
                 return result

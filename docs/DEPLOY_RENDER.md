@@ -32,20 +32,20 @@ Use a supported Python 3.13 patch release. Keep the existing working version dur
 
 ## Usage controls
 
-Defaults are conservative application limits. Set lower values to fit your actual provider accounts. Requests can use several model calls. On a shared free plan, two complex turns can exhaust the available quota. See your [Groq limits](https://console.groq.com/settings/limits) and provider dashboards. These settings do not enforce a spending cap at the provider.
+Usage limits are off by default, so only Groq and SerpApi quotas apply. Usage is still counted for **Manage access**. Set any variable below to turn that limit back on, for example before inviting more testers. Requests can use several model calls. On a shared free plan, two complex turns can exhaust the available quota. See your [Groq limits](https://console.groq.com/settings/limits) and provider dashboards. These settings do not enforce a spending cap at the provider.
 
 | Environment variable | Default | Meaning |
 | --- | ---: | --- |
 | VOYAGER_ACTIVE_TURNS | 1 | Active customer turns across instances. Specialist tools can still run together. |
 | VOYAGER_WAITING_TURNS | 5 | Additional waiting travelers |
 | VOYAGER_QUEUE_SECONDS | 15 | Maximum wait before the user can retry |
-| VOYAGER_USER_TURNS_RPM / VOYAGER_USER_TURNS_DAILY | 4 / 20 | New turns per person per minute and 24 hours |
-| VOYAGER_MODEL_RPM / VOYAGER_MODEL_DAILY | 30 / 300 | Shared model call attempts |
-| VOYAGER_USER_MODEL_DAILY | 80 | Model call attempts per person |
-| VOYAGER_MODEL_TPM / VOYAGER_MODEL_TPD | 30000 / 500000 | Uncached tokens across users. Cached prompt tokens are not counted, matching Groq. |
-| VOYAGER_USER_MODEL_TPD | 150000 | Uncached tokens per person |
-| VOYAGER_SEARCH_RPM / VOYAGER_SEARCH_DAILY | 12 / 8 | Attempts per travel provider |
-| VOYAGER_USER_SEARCH_DAILY | 5 | Attempts per person per travel provider |
+| VOYAGER_USER_TURNS_RPM / VOYAGER_USER_TURNS_DAILY | Unlimited | New turns per person per minute and 24 hours |
+| VOYAGER_MODEL_RPM / VOYAGER_MODEL_DAILY | Unlimited | Shared model call attempts |
+| VOYAGER_USER_MODEL_DAILY | Unlimited | Model call attempts per person |
+| VOYAGER_MODEL_TPM / VOYAGER_MODEL_TPD | Unlimited | Uncached tokens across users. Cached prompt tokens are not counted, matching Groq. |
+| VOYAGER_USER_MODEL_TPD | Unlimited | Uncached tokens per person |
+| VOYAGER_SEARCH_RPM / VOYAGER_SEARCH_DAILY | Unlimited | Attempts per travel provider |
+| VOYAGER_USER_SEARCH_DAILY | Unlimited | Attempts per person per travel provider |
 
 Windows roll continuously. Requests and retries count before the external call. Token usage is checked against completed calls and recorded only when the provider reports it. Parallel or unusually large responses can exceed the token threshold before the next check. A provider can still return 429. The queue is for live requests, with a 180-second active lease to recover from crashes. It does not run offline jobs. Do not raise concurrency until you measure memory and check quotas.
 
