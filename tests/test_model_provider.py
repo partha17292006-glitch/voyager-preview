@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 
-from config.models import DEFAULT_OPENAI_MODEL, make_model
+from config.models import DEFAULT_OPENAI_MODEL, FallbackModel, make_model
 from main import create_app
 
 
@@ -36,17 +36,24 @@ class ModelProviderTests(unittest.TestCase):
                 r = client.post("/chat", headers=self.headers, json=self.payload)
                 self.assertEqual(r.status_code, 503)
                 self.assertIn("OPENAI_API_KEY", r.text)
-        with patch.dict(os.environ, VOYAGER_PROVIDER="groq", GROQ_MODEL="", GROQ_REASONING_EFFORT="low"):
+        with patch.dict(os.environ, VOYAGER_PROVIDER="groq", GROQ_MODEL="", GROQ_REASONING_EFFORT="low",
+                        GROQ_FALLBACK_MODEL="openai/gpt-oss-20b"):
             model = make_model(agent=True)
-            self.assertIsInstance(model, ChatGroq)
+            # Groq limits each model separately, so the smaller one takes over when the main one is limited.
+            self.assertIsInstance(model, FallbackModel)
+            self.assertEqual((model.primary.model_name, model.fallback.model_name),
+                             ("openai/gpt-oss-120b", "openai/gpt-oss-20b"))
             self.assertEqual(model.model_name, "openai/gpt-oss-120b")
-            self.assertEqual(model.reasoning_effort, "low")
+            self.assertEqual((model.primary.reasoning_effort, model.fallback.reasoning_effort), ("low", "low"))
             with patch.dict(os.environ, GROQ_REASONING_EFFORT="medium"):
                 self.assertEqual(make_model(agent=True).reasoning_effort, "medium")
             with patch.dict(os.environ, GROQ_MODEL="openai/gpt-oss-20b"):
+                self.assertIsInstance(make_model(agent=True), ChatGroq)  # nothing to fall back to
                 self.assertEqual(make_model(agent=True).model_name, "openai/gpt-oss-20b")
+            with patch.dict(os.environ, GROQ_FALLBACK_MODEL="off"):
+                self.assertIsInstance(make_model(agent=True), ChatGroq)
         with patch.dict(os.environ, VOYAGER_PROVIDER="", OPENAI_API_KEY=""):
-            self.assertIsInstance(make_model(), ChatGroq)
+            self.assertIsInstance(make_model(), FallbackModel)
         with patch.dict(os.environ, VOYAGER_PROVIDER="invalid"):
             with self.assertRaises(ValueError):
                 make_model()

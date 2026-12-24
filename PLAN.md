@@ -115,3 +115,34 @@ Browser tests cover the long title at ten window sizes, page height, card styles
 6. The phone drawer is unchanged.
 7. New appearance.js, appearance.css, dark.css and the generator; small edits to index.html, login.html, setup.html and the old collapse handler in discover.js.
 8. Browser tests for the theme, contrast, collapse, shortcut and resize; screenshots of both themes.
+
+## Fixes from the local real-model trace (approved 24 Dec 2026)
+
+A local run with real Groq showed: the model filed "only me" under quotes["travelers"], so adults was never saved, search was never allowed, and it asked "is it just you?" four times; resent unchanged facts were reported as "not saved"; "cheapest day next week" became a guessed date; "complete trip" left out activities. Groq allows this account 100 requests a day per model.
+
+1. A field without its own quote may use a quote filed under a key that is not a field name, when that quote supports the value (number, date or the value's words).
+2. Resent facts equal to the saved value pass silently without a quote. An unchanged scope needs no services quote.
+3. A missing quote tells the model to retry now with the traveler's words under the field name.
+4. Prompt: complete or full trip means flights, hotels and things to do; cheapest day in a period means searching several departure_dates.
+5. Fall back to openai/gpt-oss-20b when the main model hits a Groq limit; name the limit and its reset time in the error; count model calls per message.
+6. Regression tests replay the model's real tool calls from the trace.
+
+## General redesign: check facts, not quote labels (design approved 24 Dec 2026)
+
+Why: the model must copy the traveler's words under the right field name. gpt-oss-120b often mislabels them, so true facts are rejected and asked for again. Patching each mislabel does not scale.
+
+Baseline, the 6-message local trace: first search at message 3, two repeated questions, and a false price warning in all four replies with results.
+
+1. **Keep** the Groq fallback and clearer limit errors as their own commit. **Remove** quotes, the misfiled-quote matching and the retry text.
+2. **One field table** in voyager/plan.py: for each field its group (required, defaulted or optional), its default, its check and a one-line description. missing(), assumptions(), validation and the tool schema all read it.
+   - Required depends on the service: flights need origin, destination and a date or period; stays need a city, check-in and length; things to do need a city and days.
+   - Defaulted: 1 adult, currency from the origin, return flight when a stay follows. Ask the traveler count at most once, together with a required question. It never blocks a search alone.
+3. **One check by type**, against the traveler's messages plus the options and dates Voyager just showed, so "go with that day" works.
+   - Calendar dates and numbers with digits: a mismatch is not saved.
+   - Places, choices and counts in words: saved and shown, never blocked, because spellings, languages and "yes, that one" cannot be matched by text.
+   - Replacing a saved date or number needs support from the latest message, so an old message cannot undo a correction.
+4. **Show what was understood.** Values that code could not check are marked in Please check, and the reply states defaults that affect price.
+5. **Flexible dates in code.** A departure period (from, to) is a saved fact. With a period and no date, search_travel compares up to six dates itself.
+6. **One number reader** that also accepts the space separators the model writes, used by saving and by the reply check.
+7. **Measure.** Extend evaluation/v5_simulate.py from 13 to about 30 chats and report messages to first search, repeated questions, wrong facts and false warnings. Run small batches within the Groq quota. Keep the redesign only if it beats the baseline with no increase in wrong facts.
+8. Rewrite the quote tests as fact tests, run the full suite, repeat the same 6-message trace, then ask before deploying.
