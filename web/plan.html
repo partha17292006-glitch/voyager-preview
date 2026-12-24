@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8f8f4">
+    <meta name="description" content="Fill in one form and get complete trip plans from Voyager.">
+    <title>Plan my trip · Voyager</title>
+    <link rel="icon" href="/assets/compass.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/styles.css">
+    <link rel="stylesheet" href="/assets/voyager.css">
+    <link rel="stylesheet" href="/assets/dark.css">
+    <link rel="stylesheet" href="/assets/appearance.css">
+    <link rel="stylesheet" href="/assets/plan.css">
+    <script src="/assets/appearance.js"></script>
+    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+    <script src="/assets/plan.js" defer></script>
+</head>
+<body>
+    <header class="plan-top">
+        <a class="brand" href="/" aria-label="Voyager home">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Voyager<span class="brand-period">.</span></span>
+        </a>
+        <a class="back-link" href="/">Back to chat</a>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" aria-label="Dark mode">
+            <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+            <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+    </header>
+
+    <main class="plan-main">
+        <h1>Plan my trip</h1>
+        <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
+
+        <section id="form-view" aria-labelledby="form-heading">
+            <h2 id="form-heading" class="visually-hidden" tabindex="-1">Your trip form</h2>
+            <p class="lead">Fill in one form. We search flights, hotels and places, then suggest up to 3 complete plans.</p>
+            <p class="notice">Leave a box empty to skip it. Once you fill it, every plan must follow it.</p>
+            <div class="notice problem" id="form-summary" role="alert" hidden></div>
+
+            <form id="plan-form" novalidate autocomplete="off">
+                <fieldset class="card">
+                    <legend>Your trip <span class="tag needed">Needed</span></legend>
+                    <div class="grid">
+                        <div class="field">
+                            <label for="origin">From</label>
+                            <input id="origin" name="origin" maxlength="100" placeholder="Delhi" required>
+                        </div>
+                        <div class="field">
+                            <label for="destination">To</label>
+                            <input id="destination" name="destination" maxlength="100" placeholder="Jaipur" required>
+                        </div>
+                        <div class="field">
+                            <label for="leave">Leaving date</label>
+                            <input id="leave" name="leave" type="date" required>
+                        </div>
+                        <div class="field">
+                            <label for="back">Return date</label>
+                            <input id="back" name="back" type="date" required>
+                        </div>
+                        <div class="field">
+                            <label for="adults">Adults</label>
+                            <input id="adults" name="adults" type="number" inputmode="numeric" min="1" max="9" step="1" value="1" required>
+                        </div>
+                    </div>
+                    <details class="more" id="airports">
+                        <summary>Choose an exact airport <span class="tag">Optional</span></summary>
+                        <div class="grid">
+                            <div class="field">
+                                <label for="origin_airport">From airport code</label>
+                                <input id="origin_airport" name="origin_airport" maxlength="3" placeholder="DEL" autocapitalize="characters" spellcheck="false">
+                            </div>
+                            <div class="field">
+                                <label for="destination_airport">To airport code</label>
+                                <input id="destination_airport" name="destination_airport" maxlength="3" placeholder="JAI" autocapitalize="characters" spellcheck="false">
+                            </div>
+                        </div>
+                    </details>
+                </fieldset>
+
+                <fieldset class="card" id="children">
+                    <legend>Children <span class="tag">Optional</span></legend>
+                    <div class="grid">
+                        <div class="field">
+                            <label for="child_count">Number of children</label>
+                            <select id="child_count" name="child_count">
+                                <option value="0">None</option><option>1</option><option>2</option><option>3</option><option>4</option>
+                                <option>5</option><option>6</option><option>7</option><option>8</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid" id="child-ages" role="group" aria-label="Children's ages"></div>
+                </fieldset>
+
+                <fieldset class="card">
+                    <legend>Budget <span class="tag">Optional</span></legend>
+                    <p class="hint">Fill any of these. Flexibility is how far above your amount a plan may go. Strict means not one rupee over.</p>
+                    <div id="budgets"></div>
+                    <div class="field spend">
+                        <label for="daily_spend">Spending per person per day (₹)</label>
+                        <input id="daily_spend" name="daily_spend" type="text" inputmode="numeric" data-money="true" aria-describedby="spend-help">
+                        <p class="hint" id="spend-help">Only needed for a trip outside India when you set a total or itinerary budget. Our food and car estimates are for India, so your figure replaces them.</p>
+                    </div>
+                </fieldset>
+
+                <fieldset class="card">
+                    <legend>Flights <span class="tag">Optional</span></legend>
+                    <div class="grid">
+                        <div class="field">
+                            <label for="cabin">Cabin</label>
+                            <select id="cabin" name="cabin">
+                                <option value="">Any</option><option value="economy">Economy</option>
+                                <option value="premium_economy">Premium economy</option>
+                                <option value="business">Business</option><option value="first">First</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="leave_window">Departure time going out</label>
+                            <select id="leave_window" name="leave_window">
+                                <option value="">Any time</option><option value="morning">Morning (5 am to 12 noon)</option>
+                                <option value="afternoon">Afternoon (12 to 5 pm)</option><option value="evening">Evening (5 to 9 pm)</option>
+                                <option value="night">Night (9 pm to 5 am)</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="back_window">Departure time coming back</label>
+                            <select id="back_window" name="back_window">
+                                <option value="">Any time</option><option value="morning">Morning (5 am to 12 noon)</option>
+                                <option value="afternoon">Afternoon (12 to 5 pm)</option><option value="evening">Evening (5 to 9 pm)</option>
+                                <option value="night">Night (9 pm to 5 am)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="tick"><input type="checkbox" id="nonstop" name="nonstop"> Nonstop flights only</label>
+                </fieldset>
+
+                <fieldset class="card">
+                    <legend>Stay <span class="tag">Optional</span></legend>
+                    <div class="grid">
+                        <div class="field">
+                            <label for="hotel_type">Type of place</label>
+                            <select id="hotel_type" name="hotel_type">
+                                <option value="">Any</option><option value="hotel">Hotel</option><option value="resort">Resort</option>
+                                <option value="hostel">Hostel</option><option value="homestay">Homestay</option>
+                                <option value="apartment">Apartment</option>
+                            </select>
+                        </div>
+                    </div>
+                    <fieldset class="ticks">
+                        <legend>Must have</legend>
+                        <label class="tick"><input type="checkbox" name="facilities" value="pool"> Pool</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="breakfast"> Breakfast</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="wifi"> Wi-Fi</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="parking"> Parking</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="air_conditioning"> Air conditioning</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="gym"> Gym</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="spa"> Spa</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="restaurant"> Restaurant</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="kitchen"> Kitchen</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="airport_shuttle"> Airport shuttle</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="pets"> Pets allowed</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="kids"> Child-friendly</label>
+                        <label class="tick"><input type="checkbox" name="facilities" value="accessible"> Accessible rooms</label>
+                    </fieldset>
+                </fieldset>
+
+                <fieldset class="card">
+                    <legend>Your wishes <span class="tag">Optional</span></legend>
+                    <div class="grid">
+                        <div class="field wide">
+                            <label for="interests">Interests</label>
+                            <input id="interests" name="interests" maxlength="300" placeholder="Nightlife, old forts, local food">
+                        </div>
+                        <div class="field">
+                            <label for="pace">Pace</label>
+                            <select id="pace" name="pace">
+                                <option value="relaxed">Relaxed</option><option value="balanced" selected>Balanced</option>
+                                <option value="packed">Packed</option>
+                            </select>
+                        </div>
+                        <div class="field wide">
+                            <label for="notes">Anything else you want?</label>
+                            <textarea id="notes" name="notes" maxlength="1000" rows="3" placeholder="Dinner after 10 pm, only vegetarian food, no museums, a quiet hotel"></textarea>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="actions">
+                    <button class="primary" id="check" type="submit">Check my trip</button>
+                    <p class="hint">Checking is free. Nothing is searched until you press Start planning.</p>
+                </div>
+                <div class="notice problem" id="check-problem" role="alert" hidden></div>
+            </form>
+        </section>
+
+        <section id="confirm-view" aria-labelledby="confirm-heading" hidden>
+            <h2 id="confirm-heading" tabindex="-1">Check before we search</h2>
+            <div id="confirm-body"></div>
+            <p class="notice">Starting uses 5 to 7 searches for flights, hotels, places and restaurants. Nothing has been searched yet.</p>
+            <div class="actions">
+                <button class="primary" id="start" type="button">Start planning</button>
+                <button class="secondary edit" type="button">Edit form</button>
+            </div>
+        </section>
+
+        <section id="progress-view" aria-labelledby="progress-heading" hidden>
+            <h2 id="progress-heading" tabindex="-1">Planning your trip</h2>
+            <p class="hint">This usually takes about a minute, sometimes nearly two. <span id="elapsed"></span></p>
+            <ol id="steps" class="steps" aria-live="polite" aria-label="Progress"></ol>
+            <div id="run-problem" role="alert"></div>
+        </section>
+
+        <section id="results-view" aria-labelledby="results-heading" hidden>
+            <h2 id="results-heading" tabindex="-1">Your plans</h2>
+            <div id="results-body"></div>
+        </section>
+
+        <section id="saved-view" aria-labelledby="saved-heading">
+            <h2 id="saved-heading">Saved plans</h2>
+            <p class="hint" id="saved-note" role="status"></p>
+            <ul id="saved-list" class="saved-list"></ul>
+        </section>
+    </main>
+</body>
+</html>

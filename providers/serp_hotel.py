@@ -6,7 +6,7 @@ from providers.provider import coordinates, mapping, number, objects, option_id,
 
 
 def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None = None,
-               look_for: str | None = None) -> list[HotelOption]:
+               look_for: str | None = None, sort_by: int | None = None) -> list[HotelOption]:
     place = f"{trip.destination}, {country}" if country else trip.destination
     data = serp_search({
         "engine": "google_hotels",
@@ -18,6 +18,7 @@ def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None 
             "children_ages": ",".join(str(max(age, 1)) for age in trip.child_ages)} if trip.child_ages else {}),
         "currency": trip.currency,
         "hl": "en",
+        **({"sort_by": sort_by} if sort_by else {}),
     })
     hotels = []
     for property_data in objects(data.get("properties")):

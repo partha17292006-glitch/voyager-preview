@@ -1,0 +1,142 @@
+/* Plan My Trip. Only theme colour variables, so dark mode needs no generated rules. */
+body { line-height: 1.5; }
+.plan-top, .plan-main { width: min(880px, calc(100% - 32px)); margin-inline: auto; }
+.plan-top { display: flex; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.plan-top .brand { color: var(--ink); text-decoration: none; min-height: 40px; }
+.back-link { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; font-weight: 650; }
+.plan-top .theme-toggle { margin-left: 0; width: 40px; height: 40px; }
+.plan-main { padding-block: 24px 48px; overflow-wrap: anywhere; }
+.plan-main h1 { font: 530 clamp(32px, 5vw, 44px)/1.15 var(--display); letter-spacing: -.035em; margin: 0 0 10px; }
+.plan-main h2 { font: 530 clamp(23px, 3vw, 28px)/1.25 var(--display); letter-spacing: -.03em; margin: 8px 0 12px; }
+.plan-main h3 { font-size: 18px; margin: 0; }
+.plan-main h4 { font-size: 15px; margin: 0 0 8px; }
+.plan-main h5 { font-size: 14px; margin: 0; }
+.plan-main p { margin: 6px 0; }
+.plan-main ul { margin: 6px 0; padding-left: 20px; }
+.plan-main summary { cursor: pointer; font-weight: 650; min-height: 40px; align-content: center; }
+.lead { font-size: 17px; }
+.hint { color: var(--muted); font-size: 13px; }
+
+.notice { background: var(--sage); border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
+.notice.warning { background: var(--lilac); }
+.notice.problem { background: var(--peach); border-left: 4px solid var(--ink); }
+.notice .actions { margin: 8px 0 4px; }
+
+.card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 16px 18px; margin: 16px 0; min-width: 0; }
+fieldset.card > legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 20px; padding: 1px 9px; margin-left: 6px; vertical-align: 2px; }
+.tag.needed { color: var(--canvas); background: var(--green); border-color: var(--green); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; align-items: start; }
+.grid:empty { display: none; }
+#child-ages { margin-top: 12px; }
+.field { min-width: 0; }
+.field.wide { grid-column: 1 / -1; }
+.field label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 4px; }
+.field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 9px 11px; font: 16px "DM Sans", "Segoe UI", sans-serif; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 10px; }
+.field textarea { resize: vertical; }
+.field ::placeholder { color: var(--muted); opacity: 1; }
+.field [aria-invalid] { border: 2px solid var(--ink); background: var(--peach); }
+.plan-main .error { font-size: 13px; font-weight: 700; margin: 5px 0 0; }
+.error::before { content: "! "; }
+.more { margin-top: 10px; }
+
+.budget { border: 0; border-top: 1px solid var(--border); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
+.budget legend { float: left; width: 100%; font-weight: 700; padding: 0; }
+.budget legend + * { clear: both; }
+.plan-main .limit { font-weight: 700; color: var(--green); }
+.limit:empty { display: none; }
+.spend { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+.spend input { max-width: 260px; }
+
+.ticks { border: 0; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 12px; }
+.ticks legend { font-size: 13px; font-weight: 650; padding: 0; }
+.tick { display: flex; align-items: center; gap: 9px; min-height: 40px; }
+.tick input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
+.primary, .secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 9px 20px; border-radius: 11px; font-weight: 650; text-decoration: none; }
+.plan-main .primary { background: var(--green); color: var(--canvas); border: 1px solid var(--green); }
+.plan-main .secondary { background: var(--surface); color: var(--green); border: 1px solid var(--muted); }
+.plan-main button:disabled { opacity: .65; cursor: wait; }
+
+.steps { list-style: none; padding: 0 !important; }
+.steps li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 11px; margin-bottom: 8px; background: var(--surface); }
+.step-state { flex: none; color: var(--muted); font-size: 13px; font-weight: 650; }
+.steps .running { background: var(--sage); }
+.steps .running .step-state { color: var(--ink); }
+.steps .failed, .steps .stopped { background: var(--peach); }
+.steps .failed .step-state { color: var(--ink); }
+
+.plan-main .plan-card { margin: 18px 0; }
+.plan-main .plan-card.best { border: 2px solid var(--green); }
+.plan-card .base-badge { margin: 0; }
+.plan-card .plan-heading { justify-content: flex-start; align-items: center; gap: 12px; }
+.plan-card .plan-reason { margin-bottom: 10px; }
+.plan-card .plan-detail { margin-top: 10px; }
+.plan-card .expense strong { text-align: right; }
+.boxes, .wishes, .visits, .found { list-style: none; padding: 0 !important; }
+.boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.boxes li { display: grid; gap: 3px; align-content: start; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; font-size: 13px; }
+.boxes strong { font-size: 14px; }
+.boxes .used { font-weight: 700; color: var(--green); }
+.boxes .over { background: var(--peach); }
+.boxes .over .used { color: var(--ink); }
+.wishes li { margin-bottom: 8px; }
+.wishes .status { display: inline-block; font-size: 12px; font-weight: 700; border: 1px solid var(--muted); border-radius: 20px; padding: 1px 9px; margin-right: 8px; }
+.wishes .status.met { background: var(--sage); border-color: var(--green); }
+.wishes q { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.leg, .day { padding: 8px 0; }
+.leg + .leg, .day + .day { border-top: 1px dashed var(--border); }
+.visits li { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; }
+.visits .visit-time { margin: 0; min-width: 120px; }
+.plan-main .source-link, .plan-main .action-button { display: inline-flex; align-items: center; min-height: 40px; }
+.found li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.notes { color: var(--muted); font-size: 14px; }
+.removed { color: var(--muted); font-size: 13px; margin-top: 12px; }
+.plan-main .removed h3 { font-size: 13px; }
+
+/* One card per day. The times sit in their own column, so a day can be read down in one pass. */
+.days > .made-note { color: var(--muted); font-size: 13px; }
+.days-fold > .days > h4 { display: none; }  /* the fold already says it */
+.trip-day { border: 1px solid var(--border); border-radius: 14px; margin: 14px 0; padding: 0 16px; min-width: 0; }
+.trip-day[open] { padding-bottom: 14px; }
+.plan-main .trip-day > summary { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; margin: 0 -16px; padding: 12px 16px; background: var(--sage); border-radius: 13px; list-style: none; }
+.plan-main .trip-day[open] > summary { border-radius: 13px 13px 0 0; }
+.trip-day > summary::-webkit-details-marker { display: none; }
+.trip-day > summary::after { content: "+"; grid-column: 2; grid-row: 1 / 4; font: 400 26px/1 "DM Sans", "Segoe UI", sans-serif; }
+.trip-day[open] > summary::after { content: "\2212"; }
+.trip-day > summary > * { grid-column: 1; min-width: 0; }
+.day-when { font-size: 13px; font-weight: 650; }
+.plan-main .day-title { font: 530 21px/1.3 var(--display); letter-spacing: -.02em; margin: 2px 0; }
+.day-sums { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; font-weight: 400; }
+.day-cost { font-variant-numeric: tabular-nums; }
+.plan-main .day-calm { margin: 14px 0 4px; font-size: 15px; }
+.plan-main .day-part { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--green); margin: 18px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.plan-main .stops { list-style: none; padding: 0; margin: 0; }
+.stop { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 14px; padding: 12px 0; }
+.stop + .stop { border-top: 1px dashed var(--border); }
+.plan-main .stop p { margin: 0 0 3px; line-height: 1.5; }
+.stop-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stop-travel, .stop-facts, .stop-hours, .stop-about { font-size: 13px; color: var(--muted); }
+.stop-name { font-size: 16px; }
+.plan-main .stop .stop-about { margin-top: 3px; }
+.plan-main .stop .stop-why { font-size: 14px; background: var(--lilac); border-radius: 9px; padding: 6px 10px; margin: 5px 0; }
+.stop-label { font-weight: 700; }
+.plan-main .day-free { font-size: 14px; color: var(--muted); border-left: 3px solid var(--border); padding: 6px 0 6px 12px; margin: 14px 0 0; }
+.plan-main .day-return { font-size: 13px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 10px; margin: 0; }
+.day-notes { font-size: 13px; background: var(--peach); border-radius: 10px; padding: 1px 10px; margin-top: 12px; }
+
+#saved-view { border-top: 1px solid var(--border); margin-top: 32px; padding-top: 16px; }
+.saved-list { list-style: none; padding: 0 !important; }
+.saved-plan { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; width: 100%; min-height: 48px; text-align: left; padding: 11px 14px; margin-bottom: 8px; border-radius: 11px; background: var(--sidebar); color: var(--ink); }
+.saved-plan span { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 520px) {
+    .card, .plan-main .plan-card { padding: 14px 13px; }
+    .actions > .primary, .actions > .secondary { flex: 1 1 100%; }
+    .found li { flex-wrap: wrap; }
+    .trip-day { padding-inline: 11px; }
+    .plan-main .trip-day > summary { margin-inline: -11px; padding-inline: 11px; }
+    .stop { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
