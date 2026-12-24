@@ -1,5 +1,6 @@
 """One model question with a JSON answer: a time limit, a few retries and repairs, and safe failures."""
 import json
+import logging
 import os
 import re
 from time import monotonic, sleep
@@ -19,6 +20,7 @@ SHORTEST = 8       # less time than this is not worth a call
 WAITS = (1, 3)     # before each retry of a temporary error
 LONGEST_WAIT = 45  # a per-minute limit is worth waiting for. An unknown wait counts as 60, a daily one is longer
 REPAIRS = 2
+log = logging.getLogger(__name__)
 PROVIDER_ERRORS = CONNECTION_ERRORS + STATUS_ERRORS
 
 
@@ -87,6 +89,8 @@ def _send(model, messages, deadline, calls, longest=LONGEST_CALL):
         except PROVIDER_ERRORS as exc:
             calls += 1
             reason, delay = _failure(exc, wait)
+            # Never the provider's own text: it can hold a key or an account number.
+            log.warning("AI call failed: %s, status %s", type(exc).__name__, getattr(exc, "status_code", None))
             if delay is None or deadline - monotonic() - delay < SHORTEST:
                 raise AIFailed(reason, calls) from exc
             pause(delay)

@@ -241,8 +241,8 @@ class Nodes:
                         self.model, prompts.UNDERSTAND_SYSTEM, prompts.understand_payload(form, route),
                         Understanding, prompts.check_understanding, state["deadline"])
                 except AIFailed as exc:
-                    calls = exc.calls
-                    notes = ["The AI could not read your wishes, so your own words were used as they are."]
+                    calls, output["status"] = exc.calls, "failed"
+                    notes = [f"The AI could not read your wishes, so your own words were used as they are. {exc}"]
             wishes = prompts.read_wishes(form, understanding)
             output["wishes"] = len(wishes)
         hours = read_hours(understanding and understanding.times)
@@ -355,7 +355,7 @@ class Nodes:
                 output["status"] = "failed"
                 spare = state.get("spare", [])
                 if not (state.get("tries") or state.get("good") or spare):
-                    return {"ai_calls": exc.calls, "status": "ai_failed", "next": "finish"}
+                    return {"ai_calls": exc.calls, "status": "ai_failed", "next": "finish", "notes": [f"Why it stopped: {exc}"]}
                 return {"ai_calls": exc.calls, "picks": spare, "next": "build",
                         "notes": ["The AI stopped answering, so its earlier answers were used."]}
             output["plans"] = len(value.plans)
