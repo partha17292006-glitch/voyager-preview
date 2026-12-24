@@ -1,6 +1,7 @@
 /* Plan My Trip. Only theme colour variables, so dark mode needs no generated rules. */
+html { scroll-padding-bottom: 120px; }  /* a box reached by keyboard stops above the bottom bar */
 body { line-height: 1.5; }
-.plan-top, .plan-main { width: min(880px, calc(100% - 32px)); margin-inline: auto; }
+.plan-top, .plan-main { width: min(960px, calc(100% - 32px)); margin-inline: auto; }
 .plan-top { display: flex; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .plan-top .brand { color: var(--ink); text-decoration: none; min-height: 40px; }
 .back-link { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; font-weight: 650; }
@@ -17,13 +18,30 @@ body { line-height: 1.5; }
 .lead { font-size: 17px; }
 .hint { color: var(--muted); font-size: 13px; }
 
+/* The photo at the top of the form. White text sits on a fixed dark green, the same in both themes. */
+.plan-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 300px; padding: 32px 40px 80px; border-radius: 22px; background-color: #0e3329; color: #fff; }
+.plan-hero img, .plan-hero::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plan-hero img { object-fit: cover; object-position: 55% 55%; z-index: -2; }
+.plan-hero::after { content: ""; z-index: -1; background: linear-gradient(90deg, #06221de0, #06221d99 55%, #06221d33); }
+.plan-hero-text { max-width: 640px; }
+.plan-main .plan-hero h1 { font-size: clamp(38px, 6vw, 60px); margin: 0; text-shadow: 0 1px 12px #0006; }
+.plan-main .plan-hero .lead { margin: 12px 0 0; max-width: 500px; text-shadow: 0 1px 8px #0008; }
+.plan-hero .notice { color: var(--ink); font-size: 14px; }
+.plan-main:not([data-view="form"]) .plan-hero { display: block; min-height: 0; padding: 0; overflow: visible; border-radius: 0; background: none; color: var(--ink); }
+.plan-main:not([data-view="form"]) .plan-hero :is(img, .lead), .plan-main:not([data-view="form"]) .plan-hero::after { display: none; }
+.plan-main:not([data-view="form"]) .plan-hero h1 { font-size: clamp(32px, 5vw, 44px); text-shadow: none; margin-bottom: 10px; }
+
 .notice { background: var(--sage); border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
 .notice.warning { background: var(--lilac); }
 .notice.problem { background: var(--peach); border-left: 4px solid var(--ink); }
 .notice .actions { margin: 8px 0 4px; }
 
+@media (prefers-reduced-motion: no-preference) {
+    .ticks .tick, .field input, .field select, .field textarea, .part > summary::after { transition: background-color .16s, border-color .16s, transform .16s; }
+}
+
 .card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 16px 18px; margin: 16px 0; min-width: 0; }
-fieldset.card > legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
+fieldset.card > legend { font-size: 17px; font-weight: 700; }
 .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 20px; padding: 1px 9px; margin-left: 6px; vertical-align: 2px; }
 .tag.needed { color: var(--canvas); background: var(--green); border-color: var(--green); }
 
@@ -32,14 +50,51 @@ fieldset.card > legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
 #child-ages { margin-top: 12px; }
 .field { min-width: 0; }
 .field.wide { grid-column: 1 / -1; }
-.field label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 4px; }
-.field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: 9px 11px; font: 16px "DM Sans", "Segoe UI", sans-serif; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 10px; }
+.field label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; margin-bottom: 4px; }
+.field input, .field select, .field textarea { width: 100%; min-height: 46px; padding: 9px 12px; font: 16px "DM Sans", "Segoe UI", sans-serif; color: var(--ink); background-color: var(--surface); border: 1px solid var(--muted); border-radius: 12px; }
+/* The arrow is drawn here, so it follows the theme. */
+.field select { appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .field textarea { resize: vertical; }
 .field ::placeholder { color: var(--muted); opacity: 1; }
-.field [aria-invalid] { border: 2px solid var(--ink); background: var(--peach); }
+.field [aria-invalid] { border: 2px solid var(--ink); background-color: var(--peach); }
 .plan-main .error { font-size: 13px; font-weight: 700; margin: 5px 0 0; }
 .error::before { content: "! "; }
 .more { margin-top: 10px; }
+
+.plan-main .glyph { width: 17px; height: 17px; color: var(--green); }
+
+/* The search card overlaps the photo. */
+.plan-main .search-card { position: relative; z-index: 1; margin: -52px 16px 24px; padding: 20px 22px 14px; box-shadow: 0 18px 40px -18px #0b2a2040, 0 2px 8px #0b2a2012; }
+.plan-main .card-title { font-size: 17px; margin-bottom: 14px; }
+.search-card > .notice { margin-top: 0; }
+.trip-grid, #child-ages { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; align-items: start; }
+.trip-grid { display: grid; }
+/* Beside the travelers, level with their boxes. */
+.trip-grid > .more { grid-column: span 2; margin-top: 26px; padding-left: 6px; }
+
+.stepper { display: flex; }
+.stepper button { flex: 0 0 42px; min-height: 46px; padding: 0; font-size: 21px; line-height: 1; color: var(--green); background: var(--sidebar); border: 1px solid var(--muted); }
+.stepper button:first-child { border-radius: 12px 0 0 12px; }
+.stepper button:last-child { border-radius: 0 12px 12px 0; }
+.field .stepper :is(input, select) { flex: 1; min-width: 0; min-height: 46px; padding-inline: 4px; border-inline: 0; border-radius: 0; text-align: center; text-align-last: center; appearance: textfield; background-image: none; }
+.field .stepper select { appearance: none; }
+.stepper input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.field .stepper [aria-invalid] { border: 2px solid var(--ink); }
+
+/* The parts that start closed. */
+.card.part { padding: 0; }
+.plan-main .part > summary, .plan-main #budget-parts > summary { display: flex; align-items: center; gap: 14px; list-style: none; }
+.plan-main .part > summary { padding: 14px 18px; min-height: 68px; border-radius: var(--radius); }
+.part > summary::-webkit-details-marker, #budget-parts > summary::-webkit-details-marker { display: none; }
+.part > summary::after, #budget-parts > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.part[open] > summary::after, #budget-parts[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.plan-main .part > summary > .glyph { flex: none; width: 40px; height: 40px; padding: 10px; border-radius: 12px; background: var(--sage); }
+.part-head { display: grid; min-width: 0; }
+.part-title { font-size: 16px; font-weight: 700; }
+.part-line { font-size: 13px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part > :not(summary) { margin-inline: 18px; }
+.part > :last-child { margin-bottom: 18px; }
+.part[open] > summary + * { border-top: 1px solid var(--border); padding-top: 16px; }
 
 .budget { border: 0; border-top: 1px solid var(--border); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
 .budget legend { float: left; width: 100%; font-weight: 700; padding: 0; }
@@ -48,17 +103,34 @@ fieldset.card > legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
 .limit:empty { display: none; }
 .spend { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
 .spend input { max-width: 260px; }
+/* The title sits inside the card, with its icon framed like the ones on the closed parts. */
+fieldset.card > legend { float: left; width: 100%; display: flex; align-items: center; gap: 12px; padding: 0; }
+fieldset.card > legend + * { clear: both; }
+fieldset.card > legend .tag { margin-left: -4px; }
+.plan-main fieldset.card > legend .glyph { width: 40px; height: 40px; padding: 10px; border-radius: 12px; background: var(--sage); }
+#budget-parts { border-top: 1px solid var(--border); padding-top: 4px; margin-top: 14px; }
+#budget-more > .budget:first-child { border-top: 0; margin-top: 4px; }
 
-.ticks { border: 0; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 12px; }
-.ticks legend { font-size: 13px; font-weight: 650; padding: 0; }
+.ticks { border: 0; margin-block: 14px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ticks legend { font-size: 13px; font-weight: 650; padding: 0; margin-bottom: 8px; }
+.ticks .tick { gap: 8px; min-height: 42px; padding: 0 16px 0 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 14px; cursor: pointer; }
+.ticks .tick:hover { border-color: var(--muted); }
+.ticks .tick:has(input:checked) { background: var(--sage); border-color: var(--green); font-weight: 650; }
 .tick { display: flex; align-items: center; gap: 9px; min-height: 40px; }
-.tick input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
+.tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); flex: none; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 9px 20px; border-radius: 11px; font-weight: 650; text-decoration: none; }
 .plan-main .primary { background: var(--green); color: var(--canvas); border: 1px solid var(--green); }
 .plan-main .secondary { background: var(--surface); color: var(--green); border: 1px solid var(--muted); }
 .plan-main button:disabled { opacity: .65; cursor: wait; }
+
+/* Always in view while the form is: the trip so far, and the one button. */
+.plan-bar { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 18px; align-items: center; margin-top: 20px; padding: 12px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 28px -18px #0b2a2059; }
+.plan-main .plan-bar p { grid-column: 1; margin: 0; }
+#trip-line { font-weight: 700; font-size: 15px; line-height: 1.4; }
+#check { grid-column: 2; grid-row: 1 / span 2; min-width: 170px; }
+.plan-bar .notice { grid-column: 1 / -1; margin: 10px 0 0; }
 
 .steps { list-style: none; padding: 0 !important; }
 .steps li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 11px; margin-bottom: 8px; background: var(--surface); }
@@ -132,7 +204,31 @@ fieldset.card > legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
 .saved-plan { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; width: 100%; min-height: 48px; text-align: left; padding: 11px 14px; margin-bottom: 8px; border-radius: 11px; background: var(--sidebar); color: var(--ink); }
 .saved-plan span { color: var(--muted); font-size: 13px; }
 
+@media (max-height: 500px) {
+    html { scroll-padding-bottom: 0; }
+    .plan-bar { position: static; }
+}
+
+@media (max-width: 759px) {
+    html { scroll-padding-bottom: 140px; }
+    .plan-bar { grid-template-columns: minmax(0, 1fr); padding: 10px 14px; }
+    #check { grid-column: 1; grid-row: auto; width: 100%; margin: 7px 0 3px; }
+    .plan-main .plan-bar .hint { display: none; }  /* the next page says it too, and the bar covers less */
+    .plan-main .search-card { margin-inline: 6px; padding: 16px 14px 12px; }
+    .trip-grid, #child-ages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Two dates share a row, so the box has no width to spare around the date. */
+    .field input[type="date"] { padding-inline: 8px 6px; }
+    .field input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+    .trip-grid > .full { grid-column: 1 / -1; }
+    .trip-grid > .more { grid-column: 1 / -1; margin-top: -4px; padding-left: 0; }
+}
+
+@media (max-width: 370px) {
+    .trip-grid > .field { grid-column: 1 / -1; }
+}
+
 @media (max-width: 520px) {
+    .plan-hero { min-height: 250px; padding: 24px 18px 66px; border-radius: 18px; }
     .card, .plan-main .plan-card { padding: 14px 13px; }
     .actions > .primary, .actions > .secondary { flex: 1 1 100%; }
     .found li { flex-wrap: wrap; }

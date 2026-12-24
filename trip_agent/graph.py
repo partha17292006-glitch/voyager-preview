@@ -491,6 +491,8 @@ class Nodes:
                 "choice": prompts.named_choice(settle(value), rows)}
 
     def finish(self, state):
+        if state.get("status") in ("search_failed", "ai_failed"):  # there is no plan to check
+            return {"response": self._response(state)}
         with workflow.step(None, "Checking every price, date and limit again") as output:
             response = self._response(state)
             output["plans"] = len(response.plans)

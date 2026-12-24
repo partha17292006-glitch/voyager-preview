@@ -30,83 +30,106 @@
         </button>
     </header>
 
-    <main class="plan-main">
-        <h1>Plan my trip</h1>
+    <main class="plan-main" data-view="form">
+        <div class="plan-hero">
+            <img src="/assets/amalfi-coast.webp" alt="">
+            <div class="plan-hero-text">
+                <h1>Plan my trip</h1>
+                <p class="lead">Fill in one form. We search flights, hotels and places, then suggest up to 3 complete plans.</p>
+            </div>
+        </div>
         <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
 
         <section id="form-view" aria-labelledby="form-heading">
             <h2 id="form-heading" class="visually-hidden" tabindex="-1">Your trip form</h2>
-            <p class="lead">Fill in one form. We search flights, hotels and places, then suggest up to 3 complete plans.</p>
-            <p class="notice">Leave a box empty to skip it. Once you fill it, every plan must follow it.</p>
-            <div class="notice problem" id="form-summary" role="alert" hidden></div>
-
             <form id="plan-form" novalidate autocomplete="off">
-                <fieldset class="card">
-                    <legend>Your trip <span class="tag needed">Needed</span></legend>
-                    <div class="grid">
-                        <div class="field">
-                            <label for="origin">From</label>
+                <div class="card search-card" role="group" aria-labelledby="trip-title">
+                    <div class="notice problem" id="form-summary" role="alert" hidden></div>
+                    <h3 class="card-title" id="trip-title">Your trip <span class="tag needed">Needed</span></h3>
+                    <div class="trip-grid">
+                        <div class="field full">
+                            <label for="origin"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> From</label>
                             <input id="origin" name="origin" maxlength="100" placeholder="Delhi" required>
                         </div>
-                        <div class="field">
-                            <label for="destination">To</label>
+                        <div class="field full">
+                            <label for="destination"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> To</label>
                             <input id="destination" name="destination" maxlength="100" placeholder="Jaipur" required>
                         </div>
                         <div class="field">
-                            <label for="leave">Leaving date</label>
+                            <label for="leave"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Leaving date</label>
                             <input id="leave" name="leave" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="back">Return date</label>
+                            <label for="back"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Return date</label>
                             <input id="back" name="back" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="adults">Adults</label>
-                            <input id="adults" name="adults" type="number" inputmode="numeric" min="1" max="9" step="1" value="1" required>
+                            <label for="adults"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Adults</label>
+                            <div class="stepper">
+                                <button type="button" data-step="adults" data-change="-1" aria-label="One adult fewer">&minus;</button>
+                                <input id="adults" name="adults" type="number" inputmode="numeric" min="1" max="9" step="1" value="1" required>
+                                <button type="button" data-step="adults" data-change="1" aria-label="One adult more">+</button>
+                            </div>
                         </div>
+                        <div class="field" id="children">
+                            <label for="child_count"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Children</label>
+                            <div class="stepper">
+                                <button type="button" data-step="child_count" data-change="-1" aria-label="One child fewer">&minus;</button>
+                                <select id="child_count" name="child_count">
+                                    <option value="0">None</option><option>1</option><option>2</option><option>3</option><option>4</option>
+                                    <option>5</option><option>6</option><option>7</option><option>8</option>
+                                </select>
+                                <button type="button" data-step="child_count" data-change="1" aria-label="One child more">+</button>
+                            </div>
+                        </div>
+                        <details class="more" id="airports">
+                            <summary>Choose an exact airport <span class="tag">Optional</span></summary>
+                            <div class="grid">
+                                <div class="field">
+                                    <label for="origin_airport">From airport code</label>
+                                    <input id="origin_airport" name="origin_airport" maxlength="3" placeholder="DEL" autocapitalize="characters" spellcheck="false">
+                                </div>
+                                <div class="field">
+                                    <label for="destination_airport">To airport code</label>
+                                    <input id="destination_airport" name="destination_airport" maxlength="3" placeholder="JAI" autocapitalize="characters" spellcheck="false">
+                                </div>
+                            </div>
+                        </details>
                     </div>
-                    <details class="more" id="airports">
-                        <summary>Choose an exact airport <span class="tag">Optional</span></summary>
-                        <div class="grid">
-                            <div class="field">
-                                <label for="origin_airport">From airport code</label>
-                                <input id="origin_airport" name="origin_airport" maxlength="3" placeholder="DEL" autocapitalize="characters" spellcheck="false">
-                            </div>
-                            <div class="field">
-                                <label for="destination_airport">To airport code</label>
-                                <input id="destination_airport" name="destination_airport" maxlength="3" placeholder="JAI" autocapitalize="characters" spellcheck="false">
-                            </div>
+                    <div class="grid" id="child-ages" role="group" aria-label="Children's ages"></div>
+                    <p class="visually-hidden" role="status" id="traveler-count"></p>
+                </div>
+
+                <p class="notice">Leave a box empty to skip it. Once you fill it, every plan must follow it.</p>
+
+                <fieldset class="card">
+                    <legend><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h14v3M4 6a2 2 0 0 0 0 4h16v10H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 15h.01"/></svg> Budget <span class="tag">Optional</span></legend>
+                    <p class="hint">Fill any of these. Flexibility is how far above your amount a plan may go. Strict means not one rupee over.</p>
+                    <div id="budgets"></div>
+                    <details class="more" id="budget-parts">
+                        <summary>
+                            <span class="part-head">
+                                <span class="part-title">Separate limits, and spending abroad</span>
+                                <span class="part-line" id="budget-line"></span>
+                            </span>
+                        </summary>
+                        <div id="budget-more"></div>
+                        <div class="field spend">
+                            <label for="daily_spend">Spending per person per day (₹)</label>
+                            <input id="daily_spend" name="daily_spend" type="text" inputmode="numeric" data-money="true" aria-describedby="spend-help">
+                            <p class="hint" id="spend-help">Only needed for a trip outside India when you set a total or itinerary budget. Our food and car estimates are for India, so your figure replaces them.</p>
                         </div>
                     </details>
                 </fieldset>
 
-                <fieldset class="card" id="children">
-                    <legend>Children <span class="tag">Optional</span></legend>
-                    <div class="grid">
-                        <div class="field">
-                            <label for="child_count">Number of children</label>
-                            <select id="child_count" name="child_count">
-                                <option value="0">None</option><option>1</option><option>2</option><option>3</option><option>4</option>
-                                <option>5</option><option>6</option><option>7</option><option>8</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="grid" id="child-ages" role="group" aria-label="Children's ages"></div>
-                </fieldset>
-
-                <fieldset class="card">
-                    <legend>Budget <span class="tag">Optional</span></legend>
-                    <p class="hint">Fill any of these. Flexibility is how far above your amount a plan may go. Strict means not one rupee over.</p>
-                    <div id="budgets"></div>
-                    <div class="field spend">
-                        <label for="daily_spend">Spending per person per day (₹)</label>
-                        <input id="daily_spend" name="daily_spend" type="text" inputmode="numeric" data-money="true" aria-describedby="spend-help">
-                        <p class="hint" id="spend-help">Only needed for a trip outside India when you set a total or itinerary budget. Our food and car estimates are for India, so your figure replaces them.</p>
-                    </div>
-                </fieldset>
-
-                <fieldset class="card">
-                    <legend>Flights <span class="tag">Optional</span></legend>
+                <details class="card part" id="part-flights">
+                    <summary>
+                        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m20 7-5 5 1 8-2 1-4-7-4 3-1 3-2-2-2-2 3-1 3-4-6-4 1-2 8 1 5-4q3-2 5-1 2 2 0 6Z"/></svg>
+                        <span class="part-head">
+                            <span class="part-title">Flights <span class="tag">Optional</span></span>
+                            <span class="part-line" id="flights-line"></span>
+                        </span>
+                    </summary>
                     <div class="grid">
                         <div class="field">
                             <label for="cabin">Cabin</label>
@@ -134,10 +157,16 @@
                         </div>
                     </div>
                     <label class="tick"><input type="checkbox" id="nonstop" name="nonstop"> Nonstop flights only</label>
-                </fieldset>
+                </details>
 
-                <fieldset class="card">
-                    <legend>Stay <span class="tag">Optional</span></legend>
+                <details class="card part" id="part-stay">
+                    <summary>
+                        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 16h18M5 11V6q0-2 2-2h10q2 0 2 2v5M12 7v4"/></svg>
+                        <span class="part-head">
+                            <span class="part-title">Stay <span class="tag">Optional</span></span>
+                            <span class="part-line" id="stay-line"></span>
+                        </span>
+                    </summary>
                     <div class="grid">
                         <div class="field">
                             <label for="hotel_type">Type of place</label>
@@ -164,10 +193,16 @@
                         <label class="tick"><input type="checkbox" name="facilities" value="kids"> Child-friendly</label>
                         <label class="tick"><input type="checkbox" name="facilities" value="accessible"> Accessible rooms</label>
                     </fieldset>
-                </fieldset>
+                </details>
 
-                <fieldset class="card">
-                    <legend>Your wishes <span class="tag">Optional</span></legend>
+                <details class="card part" id="part-wishes">
+                    <summary>
+                        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.8a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 22l7.8-7.4 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                        <span class="part-head">
+                            <span class="part-title">Your wishes <span class="tag">Optional</span></span>
+                            <span class="part-line" id="wishes-line"></span>
+                        </span>
+                    </summary>
                     <div class="grid">
                         <div class="field wide">
                             <label for="interests">Interests</label>
@@ -185,13 +220,14 @@
                             <textarea id="notes" name="notes" maxlength="1000" rows="3" placeholder="Dinner after 10 pm, only vegetarian food, no museums, a quiet hotel"></textarea>
                         </div>
                     </div>
-                </fieldset>
+                </details>
 
-                <div class="actions">
+                <div class="plan-bar">
+                    <p id="trip-line"></p>
                     <button class="primary" id="check" type="submit">Check my trip</button>
                     <p class="hint">Checking is free. Nothing is searched until you press Start planning.</p>
+                    <div class="notice problem" id="check-problem" role="alert" hidden></div>
                 </div>
-                <div class="notice problem" id="check-problem" role="alert" hidden></div>
             </form>
         </section>
 
@@ -207,9 +243,9 @@
 
         <section id="progress-view" aria-labelledby="progress-heading" hidden>
             <h2 id="progress-heading" tabindex="-1">Planning your trip</h2>
-            <p class="hint">This usually takes about a minute, sometimes nearly two. <span id="elapsed"></span></p>
-            <ol id="steps" class="steps" aria-live="polite" aria-label="Progress"></ol>
+            <p class="hint" id="progress-hint">This usually takes about a minute, sometimes nearly two. <span id="elapsed"></span></p>
             <div id="run-problem" role="alert"></div>
+            <ol id="steps" class="steps" aria-live="polite" aria-label="Progress"></ol>
         </section>
 
         <section id="results-view" aria-labelledby="results-heading" hidden>

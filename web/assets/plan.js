@@ -150,7 +150,7 @@
                 field(name + "_flex", "Flexibility", select([["0", "Strict"], ["5", "5%"], ["10", "10%"],
                     ["15", "15%"], ["20", "20%"], ["own", "Own percentage"]], "0")),
                 own), limit);
-            $("budgets").append(box);
+            $(name === "total" ? "budgets" : "budget-more").append(box);
         }
     }
 
@@ -160,6 +160,16 @@
         for (let i = holder.children.length; i < count; i++) {
             holder.append(field("child_age_" + i, "Age of child " + (i + 1), numberBox(0, 17)));
         }
+    }
+
+    /** The - and + buttons. They stop at the same limits the boxes have. */
+    function stepBy(id, change) {
+        const input = $(id), [low, high] = id === "adults" ? [1, 9] : [0, 8];
+        const number = Math.min(high, Math.max(low, (Number.parseInt(input.value, 10) || 0) + change));
+        input.value = number;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        const word = id === "adults" ? (number === 1 ? "adult" : "adults") : (number === 1 ? "child" : "children");
+        $("traveler-count").textContent = number + " " + word;
     }
 
     const value = id => $(id).value.trim();
@@ -192,23 +202,80 @@
         return Number.isInteger(adults) && adults >= 1 && adults <= 9 ? adults + Number($("child_count").value) : null;
     }
 
-    // Mirrors trip_agent.form.limit_minor: amount x people x (100 + percent), in paise.
+    /** The most a filled budget box allows, or which entry has to be put right first.
+        Mirrors trip_agent.form.limit_minor: amount x people x (100 + percent), in paise. */
+    function limitOf(name) {
+        const amount = numberIn(name + "_amount");
+        if (!(Number.isInteger(amount) && amount >= 1 && amount <= 1e8)) return {check: "amount"};
+        const own = $(name + "_flex").value === "own";
+        const percent = own ? numberIn(name + "_percent") : Number($(name + "_flex").value);
+        const count = $(name + "_basis").value === "person" ? travelers() : 1;
+        if (count === null) return {check: "adults"};
+        if (!(percent >= 0 && percent <= 100)) return {check: "percentage"};
+        return {limit: rupees(amount * count * (100 + percent))};
+    }
+
     function showLimits() {
+        const messages = {adults: "Enter the number of adults to see the limit.",
+            percentage: "Enter a whole percentage from 0 to 100."};
         for (const [name] of BUDGETS) {
-            const own = $(name + "_flex").value === "own";
-            $(name + "_percent").parentElement.hidden = !own;
-            const output = $(name + "_limit"), amount = numberIn(name + "_amount");
-            const percent = own ? numberIn(name + "_percent") : Number($(name + "_flex").value);
-            const count = $(name + "_basis").value === "person" ? travelers() : 1;
-            let text = "";
-            if (Number.isInteger(amount) && amount >= 1 && amount <= 1e8) {
-                if (count === null) text = "Enter the number of adults to see the limit.";
-                else if (percent >= 0 && percent <= 100) {
-                    text = "Never above " + rupees(amount * count * (100 + percent));
-                } else text = "Enter a whole percentage from 0 to 100.";
-            }
-            output.textContent = text;
+            $(name + "_percent").parentElement.hidden = $(name + "_flex").value !== "own";
+            const {limit, check} = limitOf(name);
+            $(name + "_limit").textContent = limit ? "Never above " + limit : messages[check] || "";
         }
+    }
+
+    // ---- The short lines that say what has been filled in ---------------------------------
+
+    function budgetPhrase(name) {
+        if (!value(name + "_amount")) {
+            const chosen = $(name + "_flex").value !== "0" || $(name + "_basis").value !== "group";
+            return chosen ? BOX_NAMES[name] + ": No limit set" : "";
+        }
+        const {limit, check} = limitOf(name);
+        return limit ? `${BOX_NAMES[name]} never above ${limit}` : `${BOX_NAMES[name]}: check the ${check}`;
+    }
+
+    function spendPhrase() {
+        if (!value("daily_spend")) return "";
+        const amount = numberIn("daily_spend");
+        return amount >= 1 && amount <= 1e7 ? rupees(amount * 100) + " a day each" : "Spending: check the amount";
+    }
+
+    const choice = id => $(id).value ? $(id).selectedOptions[0].text.replace(/ \(.*/, "") : "";
+    const small = word => word === "Wi-Fi" ? word : word.toLowerCase();
+    const capital = line => line && line[0].toUpperCase() + line.slice(1);
+
+    function tripDates() {
+        const [leave, back] = ["leave", "back"].map(id => localDate(value(id)));
+        const short = date => date.toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});
+        if (!leave || !back) return leave ? "Leaving " + short(leave) : back ? "Back " + short(back) : "";
+        const sameMonth = value("leave").slice(0, 7) === value("back").slice(0, 7);
+        return (sameMonth ? leave.getUTCDate() : short(leave)) + " to " + short(back);
+    }
+
+    function showSummaries() {
+        const flight = [small(choice("cabin")), choice("leave_window") && small(choice("leave_window")) + " out",
+            choice("back_window") && small(choice("back_window")) + " back", $("nonstop").checked ? "nonstop" : ""];
+        $("flights-line").textContent = capital(flight.filter(Boolean).join(", ")) || "Any flight";
+        const stay = [small(choice("hotel_type")), ...[...form.querySelectorAll('[name="facilities"]:checked')]
+            .map(box => small(box.parentElement.textContent.trim()))];
+        $("stay-line").textContent = capital(stay.filter(Boolean).join(", ")) || "Any place";
+        const pace = $("pace").value === "balanced" ? "" : $("pace").value + " pace";
+        const wishes = [value("interests"), pace, value("notes") ? "your own note" : ""];
+        $("wishes-line").textContent = capital(wishes.filter(Boolean).join(", ")) || "Balanced pace";
+
+        const [total, ...parts] = BUDGETS.map(([name]) => budgetPhrase(name));
+        $("budget-line").textContent = [...parts, spendPhrase()].filter(Boolean).join(" · ") || "No limit set";
+
+        const short = text => text.length > 30 ? text.slice(0, 29) + "…" : text;
+        const from = short(value("origin")), to = short(value("destination"));
+        const route = from && to ? `${from} to ${to}` : from ? "From " + from : to ? "To " + to : "Where to?";
+        const adults = Number(value("adults")), children = Number($("child_count").value);
+        const who = [travelers() === null ? "" : adults + (adults === 1 ? " adult" : " adults"),
+            children ? children + (children === 1 ? " child" : " children") : ""].filter(Boolean).join(", ");
+        const budget = value("total_amount") ? total : [total, ...parts].filter(Boolean).join(" · ");
+        $("trip-line").textContent = [route, tripDates(), who, budget || "No budget limit"].filter(Boolean).join(" · ");
     }
 
     function readForm() {
@@ -273,7 +340,7 @@
             if (!input || !form.contains(input)) { loose.push(message); continue; }
             const note = el("p", "error", message);
             note.id = input.id + "-error";
-            input.after(note);
+            (input.closest(".stepper") || input).after(note);
             input.setAttribute("aria-invalid", "true");
             input.setAttribute("aria-describedby",
                 [input.getAttribute("aria-describedby"), note.id].filter(Boolean).join(" "));
@@ -329,11 +396,26 @@
         } catch { /* an unreadable draft starts an empty form */ }
     }
 
+    function changedFromStart(control) {
+        if (control.type === "checkbox") return control.checked !== control.defaultChecked;
+        if (!control.options) return control.value !== control.defaultValue;
+        const first = [...control.options].find(option => option.defaultSelected) || control.options[0];
+        return control.value !== first.value;
+    }
+
+    /** A closed part that holds something opens, so nothing filled in earlier is out of sight. */
+    function openFilled() {
+        for (const part of form.querySelectorAll("details.part, #budget-parts")) {
+            if ([...part.querySelectorAll("input, select, textarea")].some(changedFromStart)) part.open = true;
+        }
+    }
+
     // ---- Views and failures --------------------------------------------------------------
 
     function show(view) {
         for (const name of ["form", "confirm", "progress", "results"]) $(name + "-view").hidden = name !== view;
         $("saved-view").hidden = view === "confirm" || view === "progress";
+        document.querySelector("main").dataset.view = view;
     }
 
     function open(view) {
@@ -510,6 +592,8 @@
         state.busy = true;
         $("steps").replaceChildren();
         $("run-problem").replaceChildren();
+        $("progress-heading").textContent = "Planning your trip";
+        $("progress-hint").hidden = false;
         open("progress");
         const started = Date.now();
         const tick = () => {
@@ -527,8 +611,11 @@
             const answer = response.ok ? await readStream(response, state.runId) : {failure: await httpFailure(response)};
             if (answer.failure) failure = answer.failure;
             else {
-                renderResults(answer.response);
-                open("results");
+                const {response: result} = answer;
+                renderResults(result);
+                stepsTaken();
+                if (["ai_failed", "search_failed"].includes(result.status)) showFailedRun(result);
+                else open("results");
                 if (answer.response.status === "plans") {
                     state.runId = null;  // finished, so starting again makes new plans
                     saveDraft();
@@ -552,11 +639,38 @@
             : () => { if (!state.runId) start(); else run(); };
         const box = problemBox(failure, again);
         box.querySelector(".actions").append(button("Edit form", "secondary edit", editForm));
+        showStopped(box);
+    }
+
+    /** The progress page stays, so the reason and the step that stopped can be read. */
+    function showStopped(box) {
+        $("progress-heading").textContent = "We couldn't finish your plans";
+        $("progress-hint").hidden = true;
         for (const row of $("steps").querySelectorAll(".running")) {
             row.className = "stopped";
             row.lastChild.textContent = "Stopped";
         }
         $("run-problem").replaceChildren(box);
+    }
+
+    /** An answer without plans because a search or the AI failed. What was found is one press away. */
+    function showFailedRun(response) {
+        const reason = response.status === "ai_failed" ? "The AI could not suggest plans just now." : response.message;
+        const why = response.notes.filter(note => note.startsWith("Why it stopped:"));
+        const box = add(el("div", "notice problem"), el("p", "", reason), ...why.map(note => el("p", "", note)),
+            add(el("div", "actions"), button("Try again", "primary retry", run),
+                button("See what we found", "secondary found-button", () => open("results")),
+                button("Edit form", "secondary edit", editForm)));
+        showStopped(box);
+    }
+
+    /** A run that answered at once still shows what was done. */
+    function stepsTaken() {
+        const rows = [...$("steps").children].map(row => row.cloneNode(true));
+        if (rows.length) {
+            $("results-body").append(add(el("details", "steps-taken"), el("summary", "", "Steps we took"),
+                add(el("ol", "steps"), ...rows)));
+        }
     }
 
     // ---- Results -------------------------------------------------------------------------
@@ -925,16 +1039,27 @@
     buildBudgets();
     restoreDraft();
     childBoxes();
+    openFilled();
     showLimits();
+    showSummaries();
     const changed = event => {
         if (event.target.id === "child_count") childBoxes();
         if (event.target.getAttribute("aria-invalid")) clearError(event.target);
+        // Some messages sit on another box: a child's age on the count, a place on its airport code.
+        const {id} = event.target;
+        const shared = id.startsWith("child_age_") ? "child_count"
+            : {origin_airport: "origin", destination_airport: "destination"}[id];
+        if (shared && $(shared).getAttribute("aria-invalid")) clearError($(shared));
         showLimits();
+        showSummaries();
         saveDraft();
     };
     form.addEventListener("input", changed);
     form.addEventListener("change", changed);
     form.addEventListener("submit", check);
+    for (const node of form.querySelectorAll("[data-step]")) {
+        node.addEventListener("click", () => stepBy(node.dataset.step, Number(node.dataset.change)));
+    }
     // Scrolling the page must never change a number box that still has the cursor.
     form.addEventListener("wheel", event => { if (event.target.type === "number") event.target.blur(); }, {passive: true});
     $("start").addEventListener("click", () => { if (!state.busy) start(); });
