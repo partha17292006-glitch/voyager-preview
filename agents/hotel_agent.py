@@ -16,8 +16,8 @@ def search_hotels(work: dict, *, fetch=None) -> SectionResult:
     check_in = date.fromisoformat(work["check_in"])
     check_out = date.fromisoformat(work["check_out"])
     lookup = fetch or serp_hotel
-    country = work.get("hotel_country")
-    options = lookup(trip, check_in, check_out, country=country) if country else lookup(trip, check_in, check_out)
+    extra = {name: work[key] for name, key in (("country", "hotel_country"), ("look_for", "hotel_query")) if work.get(key)}
+    options = lookup(trip, check_in, check_out, **extra)
     received = len(options)
     options = [option for option in options if trip.within_ceiling(option.price)]
     for required in trip.hotel_requirements or []:

@@ -79,6 +79,7 @@ def summarize(section, options=None, *, offset=0, limit=None, message=None):
         data["price_basis"] = "Total for the entire stay. Star classification must be verified separately from review ratings."
         data["columns"][2] = "stay_total"
     if section.section == "flight":
+        data["price_basis"] = "Total for all travelers, return included if searched."
         data["cabins"] = dict(Counter(o.cabin or "unknown" for o in items))
         data["nonstop"] = sum(o.stops == 0 and not o.return_stops for o in items)
     if section.fetched_at:

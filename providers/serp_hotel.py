@@ -5,10 +5,12 @@ from schemas.planner import HotelOption, Trip
 from providers.provider import coordinates, mapping, number, objects, option_id, serp_search, strings, text, web_url
 
 
-def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None = None) -> list[HotelOption]:
+def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None = None,
+               look_for: str | None = None) -> list[HotelOption]:
+    place = f"{trip.destination}, {country}" if country else trip.destination
     data = serp_search({
         "engine": "google_hotels",
-        "q": f"{trip.destination}, {country}" if country else trip.destination,
+        "q": f"{look_for} in {place}" if look_for else place,
         "check_in_date": check_in.isoformat(),
         "check_out_date": check_out.isoformat(),
         "adults": trip.adults,

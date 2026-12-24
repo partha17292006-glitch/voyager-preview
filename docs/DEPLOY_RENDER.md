@@ -26,6 +26,7 @@ Voyager serves the web app and API together. Render runs the service, PostgreSQL
 | VOYAGER_ENGINE | `specialists`, or `v5` for the conversational Trip Plan engine ([guide](VOYAGER_5.md)) |
 | VOYAGER_PROVIDER | `groq` |
 | GROQ_MODEL | `openai/gpt-oss-120b` |
+| GROQ_FALLBACK_MODEL | `openai/gpt-oss-20b` (optional; `off` disables). Answers while the main model is rate limited, since Groq limits each model separately. |
 | PLANNER_TIMEZONE | `Asia/Kolkata` |
 
 Use a supported Python 3.13 patch release. Keep the existing working version during this rollout. [Render configuration](https://render.com/docs/deploy-fastapi) and [free service limits](https://render.com/docs/free) cover cold starts and disposable files. The service deliberately blocks account creation on ephemeral SQLite when running on Render. The health check reports process status and configuration. It does not continuously probe the providers or database.

@@ -127,7 +127,7 @@ class Registry:
                     if hasattr(travel, "record"):
                         first = exc.errors(include_input=False, include_url=False, include_context=False)[0]
                         path = ".".join(map(str, first["loc"]))
-                        issue = f"Check {path} ({first['type']})." if first["type"] != "extra_forbidden" else None
+                        issue = f"Check {path} ({first['type']}). Nothing ran or was saved. Resend the complete call." if first["type"] != "extra_forbidden" else None
             if key is None:
                 error = issue or ("Invalid arguments. Check the tool schema." if spec else "Unavailable tool.")
                 tracing.event(node, spec.name if spec else "Unknown tool", "failed", kind="tool", reason=error)

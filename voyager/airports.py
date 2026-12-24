@@ -2,7 +2,7 @@
 import json
 import unicodedata
 
-from agents.routes import AIRPORTS, DATA, candidates, route_candidate
+from agents.routes import AIRPORTS, DATA, candidates, city, distance, route_candidate
 
 WORLD = json.loads((DATA / "world_airports.json").read_text(encoding="utf-8"))
 SAME_COUNTRY = {"uk": "united kingdom", "england": "united kingdom", "usa": "united states", "us": "united states",
@@ -29,6 +29,16 @@ def world(place, country=None):
     if country:
         found = {c for c in found if plain(WORLD[c][2]) == country} or found
     return sorted({c for c in found if WORLD[c][3]} or found)
+
+
+def main_airport(place):
+    """The large airport serving an Indian city, or its nearest one. The nearest alone can be a small airfield."""
+    place = route_candidate(place) or place
+    codes = candidates(place, None)
+    if not codes or not city(place):
+        return None
+    close = [c for c in codes if c in AIRPORTS and distance(city(place), AIRPORTS[c]) <= 60]
+    return next((c for c in close if WORLD.get(c, [0] * 4)[3]), codes[0])
 
 
 def resolve(place, fixed=None, country=None):
