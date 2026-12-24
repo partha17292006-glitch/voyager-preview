@@ -57,6 +57,7 @@ class Hotel(Party):
     rooms: int = Field(1, ge=1, le=9)
     required_amenities: list[Place] = Field(default_factory=list, max_length=12, description="Only mandatory amenities quoted verbatim from traveler messages. Omit inferred or suggested features.")
     max_total: int | None = Field(None, gt=0)
+    look_for: str | None = Field(None, max_length=100, description="Search words to use beside the city.")
 
 
 class Activity(Request):
@@ -65,6 +66,7 @@ class Activity(Request):
     days: int = Field(ge=1, le=30)
     start_date: When | None = None
     pace: Literal["relaxed", "balanced", "packed"] = "balanced"
+    look_for: str | None = Field(None, max_length=100, description="Search words to use beside the city.")
 
 
 class Search(BaseModel):
@@ -95,7 +97,7 @@ def expand(request, today):
         return (today + timedelta(days=value)).isoformat() if isinstance(value, int) else value
 
     name = request.service
-    fields = request.model_dump(exclude_none=True, exclude={"service", "departure_dates", "country"})
+    fields = request.model_dump(exclude_none=True, exclude={"service", "departure_dates", "country", "look_for"})
     if "preferences" in fields:
         fields[name + "_preferences"] = fields.pop("preferences")
     mapping = {"city": "destination", "check_in": "check_in_date", "check_out": "check_out_date",
@@ -140,6 +142,8 @@ def expand(request, today):
         criteria = dict(changes.model_dump(exclude_none=True), service=name)
         if work.get("hotel_country"):
             criteria["country"] = work["hotel_country"]
+        if getattr(request, "look_for", None):
+            work["activity_focus" if name == "activity" else "hotel_query"] = criteria["look_for"] = request.look_for
         yield trip, work, criteria
 
 

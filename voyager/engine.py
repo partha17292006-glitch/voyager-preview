@@ -18,15 +18,15 @@ from voyager.prompt import PROMPT
 from voyager.tools import Estimate, estimate_budget, usable
 
 PREVIEW_CARDS = 5
-RECHECK = ("VOYAGER CHECK, not from the traveler: your reply states {amounts}, which no tool result contains. "
-           "Never calculate. Rewrite the reply using only amounts that tools returned, or call estimate_budget or "
-           "query_results for the figure.")
-CAUTION = "\n\nI couldn't match {amounts} to the search results, so please rely on the cards for exact prices."
+RECHECK = ("VOYAGER CHECK, not from the traveler: your reply states {claims}, which no tool result contains. "
+           "Rewrite the whole reply for the traveler using only names and amounts that tools returned, or call a tool "
+           "for them. Never calculate. Bold only the exact names of options found.")
+CAUTION = "\n\nI couldn't match {claims} to the search results, so please rely on the cards."
 
 
 def conversation(state, evidence, timezone):
     today = evidence.today
-    messages = [SystemMessage(content=f"{PROMPT}\nToday is {today} ({timezone}).")]
+    messages = [SystemMessage(content=f"{PROMPT}\nToday is {today:%A} {today} ({timezone}).")]
     history = list(dialogue(evidence.dialogue[-8:]))
     context = {"trip_plan": summary(evidence.plan, today)}
     if evidence.history:
@@ -64,16 +64,16 @@ def complete_estimate(ctx):
         estimate_budget(Estimate(), ctx)
 
 
-def checked_reply(answer, state, evidence, supervisor, context, timezone):
-    """Give the model one chance to remove amounts no tool returned, then warn the traveler."""
+def checked_reply(answer, messages, evidence, supervisor, context):
+    """Give the model one chance, with the same tool results in view, to remove claims no tool returned."""
     wrong = unsupported(answer, evidence)
     if not wrong:
         return answer
     note = ", ".join(dict.fromkeys(wrong))
     try:
         with tracing.nested_run():
-            retry = supervisor.invoke({"messages": [*conversation(state, evidence, timezone), AIMessage(content=answer),
-                                                    HumanMessage(content=RECHECK.format(amounts=note))],
+            retry = supervisor.invoke({"messages": [*messages, AIMessage(content=answer),
+                                                    HumanMessage(content=RECHECK.format(claims=note))],
                                        "context": context})["answer"]
         if retry and retry != STOP:
             answer = retry
@@ -81,7 +81,7 @@ def checked_reply(answer, state, evidence, supervisor, context, timezone):
     except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError, ModelBudgetExceeded):
         pass
     if wrong:
-        answer += CAUTION.format(amounts=", ".join(dict.fromkeys(wrong)))
+        answer += CAUTION.format(claims=", ".join(dict.fromkeys(wrong)))
     return answer
 
 
@@ -107,7 +107,7 @@ def run_turn(state, model, supervisor, history, timezone):
         answer = f"{reason} I saved your trip details and any results. Ask me to continue when ready."
     complete_estimate(context)
     if not interrupted:
-        answer = checked_reply(answer, state, evidence, supervisor, context, timezone)
+        answer = checked_reply(answer, result["messages"], evidence, supervisor, context)
     show_new_results(context)
     status = "complete"
     if interrupted or any(v == "error" for v in evidence.outcomes.values()):

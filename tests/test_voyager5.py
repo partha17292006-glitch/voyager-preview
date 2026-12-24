@@ -3,26 +3,21 @@ import json
 import secrets
 import unittest
 from datetime import date
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, ToolMessage
 
 from evaluation.benchmark import offline
-from voyager.plan import (Brief, TripPlan, assumptions, grounded, missing, number_stated, optional, problems, requests,
-                          stale, stated_date, stay)
+from voyager.plan import Brief, TripPlan, assumptions, missing, numbers, optional, problems, requests, stale, stay
 from voyager.tools import registry
 
 TODAY = date(2026, 12, 19)
 
 
-SCOPING = {"scope", "add_services", "remove_services", "new_trip"}
-
-
-def brief(quote, **fields):
-    """An update_brief call whose every field cites the same traveler words."""
-    keys = {"services" if k in SCOPING else k for k in fields}
-    return dict(fields, quotes={k: quote for k in keys})
+def brief(words, **fields):
+    """An update_brief call. The words show which part of the message the facts came from."""
+    return fields
 
 
 def calls(*specs):
@@ -33,7 +28,8 @@ class PlanRules(unittest.TestCase):
     def test_flight_only_never_asks_about_stays(self):
         plan = TripPlan(scope=["flight"], brief=Brief(origin="Delhi", destination="Jaipur"))
         fields = [f for f, _ in missing(plan)]
-        self.assertEqual(fields, ["departure_date", "adults"])
+        self.assertEqual(fields, ["departure_date"])
+        self.assertTrue(any("how many" in q for q in optional(plan)))  # asked in passing, never blocking
         self.assertNotIn("check_in", fields)
         self.assertNotIn("days", fields)
 
@@ -87,51 +83,29 @@ class PlanRules(unittest.TestCase):
         self.assertTrue(stale(plan, "hotel"))
         self.assertEqual(stay(plan.brief)[1], date(2027, 1, 13))
 
-    def test_quote_grounding_tolerates_case_and_punctuation(self):
-        messages = ["Need a flight from Delhi to JAIPUR, on 9th Jan!"]
-        self.assertTrue(grounded("delhi to jaipur on 9th jan", messages))
-        self.assertFalse(grounded("delhi to jaipur in business class", messages))
+    def test_one_reader_for_every_way_of_writing_an_amount(self):
+        for text, value in (("60k for both", 60000), ("1.5 lakh total", 150000), ("Rs 1,50,000", 150000), ("24,129", 24129),
+                            ("24 129", 24129), ("24\u202f129", 24129), ("24\u00a0129", 24129), ("under 40000", 40000)):
+            self.assertIn(value, numbers(text), text)
 
-    def test_saved_date_must_match_the_stated_date(self):
-        def ok(quote, day):
-            return stated_date(quote, day, TODAY)[0] == day
-        jan9 = date(2027, 1, 9)
-        for quote in ("9 jan 2027, only me", "January 9th", "on the 9th of January", "9 to 12 January 2027", "9 jan se",
-                      "2027-01-09", "dates are 9/1", "9 may or 9 jan", "9 Sept or 9 January", "Jan 9-12", "jan 9 to 12",
-                      "9 se 12 jan", "2 adults on 9 jan", "9 जनवरी को", "le 9 janvier"):
-            self.assertTrue(ok(quote, jan9), quote)
-        for quote in ("10 jan 2027, only me", "9 feb", "2027-01-10", "5 days from 10 january", "sometime in january",
-                      "5 days in January with my wife", "next friday", "tomorrow", "skip the market, decide later",
-                      "in 21 days", "9 jan 2028"):
-            self.assertFalse(ok(quote, jan9), quote)
-        # Numbers beside the date, a verb that looks like a month and the far end of a range.
-        self.assertFalse(ok("2 adults on 9 jan", date(2027, 1, 2)))
-        self.assertFalse(ok("we may fly on 9 jan", date(2027, 5, 9)))
-        self.assertTrue(ok("from 9 to 12 jan", date(2027, 1, 12)))
-        self.assertFalse(ok("on 09/01/2027", date(2027, 3, 3)))
-        self.assertEqual(stated_date("on 09/01/2027", jan9, TODAY)[1], "09/01 read as 9 January.")
-        self.assertIsNone(stated_date("on 25/01/2027", date(2027, 1, 25), TODAY)[1])  # only one reading is valid
-
-    def test_counts_must_be_numbers_the_traveler_wrote(self):
-        self.assertTrue(number_stated("budget 60k for both", 60000))
-        self.assertTrue(number_stated("1.5 lakh total", 150000))
-        self.assertTrue(number_stated("a week in Goa", 7))  # words are left to the model
-        self.assertFalse(number_stated("9 to 12 jan", 3))  # a length worked out from dates is arithmetic
-        self.assertFalse(number_stated("budget 60,000", 6000))
-
-    def test_date_without_year_means_the_next_one(self):
-        from voyager.plan import next_occurrence
-        dec23 = date(2026, 12, 23)
-        self.assertEqual(next_occurrence("from delhi on 9 jan", date(2026, 1, 9), dec23), date(2027, 1, 9))
-        self.assertEqual(next_occurrence("on 25 dec", date(2025, 12, 25), dec23), date(2026, 12, 25))
-        self.assertEqual(next_occurrence("on 9 jan 2026", date(2026, 1, 9), dec23), date(2026, 1, 9))  # stated year stays
-        self.assertEqual(next_occurrence("29 feb", date(2024, 2, 29), dec23), date(2024, 2, 29))
+    def test_dates_use_only_calendar_arithmetic(self):
+        from voyager.tools import RelativeDate, read_date
+        self.assertEqual(read_date("2027-01-09", {}, TODAY), date(2027, 1, 9))
+        self.assertEqual(read_date("2026-01-09", {}, TODAY), date(2027, 1, 9))  # the next one, never a past day
+        self.assertEqual(read_date("2026-12-19", {}, TODAY), TODAY)
+        self.assertEqual(read_date(RelativeDate(unit="friday", value=2), {}, TODAY), date(2027, 1, 1))
+        for bad in ("next friday", "2027-02-31"):
+            with self.assertRaises(ValueError):
+                read_date(bad, {}, TODAY)
 
     def test_assumptions_are_listed(self):
         plan = TripPlan(scope=["flight", "hotel"], brief=Brief(origin="Delhi", destination="Goa", adults=2,
                                                                departure_date=date(2027, 1, 9), nights=3))
         self.assertIn("Return flight on Tue 12 Jan assumed. Say if you need one way only.", assumptions(plan))
         self.assertIn("Prices in INR.", assumptions(plan))
+        self.assertNotIn("Prices for 1 adult.", assumptions(plan))
+        plan.brief.adults = None
+        self.assertIn("Prices for 1 adult.", assumptions(plan))
         plan.brief.round_trip = False
         self.assertFalse(any("Return flight" in a for a in assumptions(plan)))
         plan = TripPlan(scope=["hotel"], brief=Brief(destination="Goa", check_in=date(2027, 1, 9), days=5))
@@ -145,6 +119,9 @@ class PlanRules(unittest.TestCase):
         self.assertEqual(resolve("Venice"), ("VCE", None))  # listed as Venezia
         self.assertIn("IAD", resolve("Washington")[1])  # Dulles is no longer missed
         self.assertIn("DCA", resolve("Washington")[1])
+        from voyager.airports import main_airport
+        self.assertEqual(main_airport("Delhi"), "DEL")  # Hindon is nearer to the centre but small
+        self.assertIsNone(main_airport("Bali"))
         for place in ("Gurgaon", "Pondicherry", "Coorg", "Delhi"):
             self.assertEqual(resolve(place), (None, None), place)  # the Indian directory compares nearby airports
         self.assertIn("nearest airport", resolve("Kyoto")[1])
@@ -153,7 +130,7 @@ class PlanRules(unittest.TestCase):
 
     def test_registry_schemas_are_compact(self):
         definitions = registry().definitions
-        self.assertEqual(len(definitions), 8)
+        self.assertEqual(len(definitions), 7)
         self.assertLess(len(json.dumps(definitions)), 9000)
 
 
@@ -187,17 +164,17 @@ class Conversation(unittest.TestCase):
 
     def test_flight_only_then_add_hotel(self):
         data = self.turn("I want to fly from Delhi to Jaipur",
-                         calls(("update_brief", brief(quote="fly from Delhi to Jaipur", origin="Delhi",
+                         calls(("update_brief", brief("fly from Delhi to Jaipur", origin="Delhi",
                                                      destination="Jaipur", scope=["flight"]))),
                          "Which date, and how many travelers?")
         self.assertEqual(self.provider.calls, [])
         self.assertEqual(data["trip_plan"]["scope"], ["flight"])
         self.assertTrue(all("hotel" not in q and "check" not in q for q in data["trip_plan"]["missing"]))
         self.assertEqual(self.reports[0]["data"]["missing"],
-                         ["Which date do you want to fly?", "How many travelers (adults, and children's ages if any)?"])
+                         ["Which date do you want to fly, or which days should I compare?"])
 
         data = self.turn("on 9 jan 2027, just me",
-                         calls(("update_brief", brief(quote="on 9 jan 2027, just me", departure_date="2027-01-09",
+                         calls(("update_brief", brief("on 9 jan 2027, just me", departure_date="2027-01-09",
                                                      adults=1))),
                          calls(("search_travel", dict(services=["flight"]))),
                          "Here are flights from Delhi to Jaipur.")
@@ -209,7 +186,7 @@ class Conversation(unittest.TestCase):
         self.assertIn("TRIP_PLAN", self.context[-2].content)
 
         data = self.turn("add a hotel for 3 nights",
-                         calls(("update_brief", brief(quote="add a hotel for 3 nights", add_services=["hotel"],
+                         calls(("update_brief", brief("add a hotel for 3 nights", add_services=["hotel"],
                                                      nights=3))),
                          calls(("search_travel", dict(services=["hotel"]))),
                          "Here are stays in Jaipur.")
@@ -222,43 +199,93 @@ class Conversation(unittest.TestCase):
         self.assertFalse(data["trip_plan"]["services"]["flight"]["stale"])
         self.assertEqual(data["trip_plan"]["brief"]["journey"], "one way")
 
-    def test_invented_fact_is_rejected(self):
-        self.turn("hotels in Goa please",
-                  calls(("update_brief", brief(quote="5 star hotels in Goa with a pool", destination="Goa",
-                                              scope=["hotel"]))),
-                  "Which dates?")
-        self.assertEqual(self.reports[0]["status"], "needs_input")
-        self.assertIn("verbatim", self.reports[0]["message"])
-
     def test_undecided_traveler_gets_a_suggestion_hint(self):
         data = self.turn("somewhere cool in january with my wife",
-                         calls(("update_brief", brief(quote="somewhere cool in january with my wife", adults=2))),
+                         calls(("update_brief", brief("somewhere cool in january with my wife", adults=2))),
                          "Shimla for snow, Udaipur for lakes. Which appeals?")
         self.assertIn("suggest", self.reports[0]["data"]["hint"])
         self.assertNotIn("departure_date", data["trip_plan"]["brief"])
 
     def test_past_year_is_rolled_forward(self):
         data = self.turn("jaipur from delhi on 9 jan, flights only, just me",
-                         calls(("update_brief", brief(quote="jaipur from delhi on 9 jan, flights only, just me",
+                         calls(("update_brief", brief("jaipur from delhi on 9 jan, flights only, just me",
                                                      scope=["flight"], origin="Delhi", destination="Jaipur",
                                                      departure_date="2026-01-09", adults=1))), "Searching?")
         self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-09")
         self.assertEqual(data["trip_plan"]["issues"], [])
 
-    def test_wrong_calendar_date_is_corrected_before_search(self):
-        prompt = "flight from Delhi to Jaipur on 9 jan 2027, only me"
-        facts = dict(scope=["flight"], origin="Delhi", destination="Jaipur", adults=1)
-        data = self.turn(prompt,
-                         calls(("update_brief", brief(prompt, **facts, departure_date="2027-01-10")),
-                               ("search_travel", dict(services=["flight"]))),
-                         calls(("update_brief", brief(prompt, **facts, departure_date="2027-01-09")),
-                               ("search_travel", dict(services=["flight"]))), "Here are your flights.")
-        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2027-01-09"})
-        self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-09")
+    def test_a_change_is_reported_as_old_and_new(self):
+        self.turn("trip to Jaipur for 2", calls(("update_brief", dict(destination="Jaipur", adults=2))), "Ok.")
+        data = self.turn("sorry, Udaipur", calls(("update_brief", dict(destination="Udaipur", adults=2))), "Udaipur it is.")
+        self.assertEqual(self.reports[0]["data"]["changed"], {"destination": "Jaipur -> Udaipur"})
+        self.turn("on 9 jan", calls(("update_brief", dict(departure_date="2027-01-09"))), "Saturday the 9th.")
+        self.assertEqual(self.reports[0]["data"]["changed"], {"departure_date": "2027-01-09 Saturday"})
+        self.assertEqual(data["trip_plan"]["brief"]["adults"], 2)
+
+    def test_one_unusable_value_does_not_lose_the_rest(self):
+        data = self.turn("Jaipur next friday", calls(("update_brief", dict(destination="Jaipur",
+                                                                          departure_date="next friday"))), "Ok.")
+        self.assertEqual(data["trip_plan"]["brief"]["destination"], "Jaipur")
+        self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"departure_date"})
+        self.assertIn("relative date", self.reports[0]["data"]["not_saved"]["departure_date"])
+
+    def test_party_size_never_blocks_a_search(self):
+        data = self.turn("flights delhi to jaipur 9 jan",
+                         calls(("update_brief", dict(scope=["flight"], origin="Delhi", destination="Jaipur",
+                                                     departure_date="2027-01-09")),
+                               ("search_travel", dict(services=["flight"]))), "Here are flights for one adult.")
+        self.assertEqual(self.services_called(), ["flight"])
+        self.assertIn("Prices for 1 adult.", data["trip_plan"]["assumptions"])
+
+    def test_the_model_can_search_again_in_its_own_words(self):
+        facts = dict(scope=["hotel"], destination="Jaipur", check_in="2027-01-09", nights=2, adults=2,
+                     notes=["near a stepwell, grandmother cannot climb stairs"])
+        data = self.turn("hotel in jaipur near a stepwell, my grandmother can't climb stairs",
+                         calls(("update_brief", facts), ("search_travel", dict(services=["hotel"]))),
+                         calls(("search_travel", dict(services=["hotel"], departure_dates=[],
+                                                      look_for="hotels with lift near stepwell"))),
+                         "These two look closest.")
+        self.assertEqual([p["q"] for _, p in self.provider.calls], ["Jaipur", "hotels with lift near stepwell in Jaipur"])
+        self.assertEqual(data["trip_plan"]["brief"]["notes"], facts["notes"])
+        self.assertFalse(data["trip_plan"]["services"]["hotel"]["stale"])
+        self.turn("and places like that", calls(("update_brief", dict(add_services=["activity"], days=3)),
+                                                ("search_travel", dict(services=["activity"], look_for="stepwells"))), "Ok.")
+        self.assertIn("stepwells", self.provider.calls[0][1]["q"])
+
+    def test_the_model_sees_every_result_when_the_setting_allows(self):
+        self.provider.fault = "many"
+        prompt = "flights from DEL to JAI on 9 jan 2027"
+        search = calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI",
+                                             departure_date="2027-01-09")), ("search_travel", dict(services=["flight"])))
+        for limit, seen in (("12", 6), ("0", 48)):
+            self.thread = str(uuid4())
+            with patch.dict("os.environ", TOOL_RESULT_LIMIT=limit, TOOL_RESULT_CHARS="16000"):
+                self.turn(prompt, search, "Ok.")
+            page = self.reports[-1]["data"]
+            self.assertEqual(len(page["rows"]), seen)
+            self.assertEqual("preview" in page, seen < 48)  # a partial list says so
+
+    def test_dates_to_compare_can_be_relative(self):
+        saturdays = [{"reference": "2027-01-01", "unit": "saturday", "value": n} for n in (1, 2, 3)]
+        self.turn("DEL to JAI any saturday in january",
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI")),
+                        ("search_travel", dict(services=["flight"], departure_dates=saturdays))), "Compared.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2027-01-02", "2027-01-09", "2027-01-16"})
+
+    def test_a_pick_cannot_change_the_saved_day(self):
+        self.turn("cheapest day for DEL to JAI, 9 or 10 jan",
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI")),
+                        ("search_travel", dict(services=["flight"], departure_dates=["2027-01-09", "2027-01-10"]))),
+                  "9 or 10 Jan.")
+        self.assertIn("Days checked: Sat 09 Jan 2027, Sun 10 Jan 2027.", self.reports[-1]["message"])
+        data = self.turn("the 10th", calls(("update_brief", dict(departure_date="2027-01-10")),
+                                           ("choose_option", dict(service="flight", position=1))), "Ok.")
+        self.assertIn("the trip is saved for Sun 10 Jan", self.reports[-1]["message"])
+        self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-10")
 
     def test_search_refused_until_details_known(self):
         data = self.turn("hotels in Goa please",
-                         calls(("update_brief", brief(quote="hotels in Goa", destination="Goa", scope=["hotel"]))),
+                         calls(("update_brief", brief("hotels in Goa", destination="Goa", scope=["hotel"]))),
                          calls(("search_travel", dict(services=["hotel"]))),
                          "When do you check in?")
         self.assertEqual(self.provider.calls, [])
@@ -268,7 +295,7 @@ class Conversation(unittest.TestCase):
     def test_complete_trip_with_itinerary_edit_and_budget(self):
         prompt = "Plan a complete trip from Delhi to Jaipur on 9 Jan 2027 for 3 nights, 1 adult, I love art"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["flight", "hotel", "activity"], origin="Delhi",
+                  calls(("update_brief", brief(prompt, scope=["flight", "hotel", "activity"], origin="Delhi",
                                               destination="Jaipur", departure_date="2027-01-09", nights=3, adults=1,
                                               interests="art"))),
                   calls(("search_travel", dict(services=["flight", "hotel", "activity"]))),
@@ -294,10 +321,10 @@ class Conversation(unittest.TestCase):
 
     def test_checkout_correction_replaces_nights(self):
         self.turn("hotel in Goa from 2027-01-09 for 3 nights, 2 adults",
-                  calls(("update_brief", brief(quote="hotel in Goa from 2027-01-09 for 3 nights, 2 adults", scope=["hotel"],
+                  calls(("update_brief", brief("hotel in Goa from 2027-01-09 for 3 nights, 2 adults", scope=["hotel"],
                                               destination="Goa", check_in="2027-01-09", nights=3, adults=2))), "Ok.")
         data = self.turn("actually check out on 2027-01-15",
-                         calls(("update_brief", brief(quote="check out on 2027-01-15", check_out="2027-01-15"))), "Ok.")
+                         calls(("update_brief", brief("check out on 2027-01-15", check_out="2027-01-15"))), "Ok.")
         self.assertEqual(data["trip_plan"]["issues"], [])
         self.assertNotIn("nights", data["trip_plan"]["brief"])
         self.assertEqual(data["trip_plan"]["brief"]["check_in"], "2027-01-09")
@@ -305,7 +332,7 @@ class Conversation(unittest.TestCase):
     def test_compare_dates_keeps_trip_length_and_choice_confirms_date(self):
         prompt = "return flight Delhi to Jaipur for 3 nights, 1 adult, cheapest of 9, 10 Jan 2027"
         data = self.turn(prompt,
-                         calls(("update_brief", brief(quote=prompt, scope=["flight"], origin="DEL", destination="JAI",
+                         calls(("update_brief", brief(prompt, scope=["flight"], origin="DEL", destination="JAI",
                                                      round_trip=True, nights=3, adults=1))),
                          calls(("search_travel", dict(services=["flight"],
                                                       departure_dates=["2027-01-09", "2027-01-10"]))),
@@ -323,12 +350,12 @@ class Conversation(unittest.TestCase):
     def test_international_airports(self):
         prompt = "flight from Mumbai to Bali on 2027-01-09, one way, 1 adult"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["flight"], origin="Mumbai", destination="Bali",
+                  calls(("update_brief", brief(prompt, scope=["flight"], origin="Mumbai", destination="Bali",
                                               departure_date="2027-01-09", round_trip=False, adults=1))),
                   calls(("search_travel", dict(services=["flight"]))), "Here are fares.")
         self.assertEqual({p["arrival_id"] for _, p in self.provider.calls}, {"DPS"})
         self.turn("make it London instead",
-                  calls(("update_brief", brief(quote="make it London", destination="London"))),
+                  calls(("update_brief", brief("make it London", destination="London"))),
                   calls(("search_travel", dict(services=["flight"]))), "Heathrow or Gatwick?")
         self.assertEqual(self.provider.calls, [])
         self.assertIn("LHR", self.reports[-1]["message"])
@@ -336,7 +363,7 @@ class Conversation(unittest.TestCase):
     def test_pace_change_reuses_places(self):
         prompt = "things to do in Jaipur for 3 days from 2027-01-09, 1 adult"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["activity"], destination="Jaipur",
+                  calls(("update_brief", brief(prompt, scope=["activity"], destination="Jaipur",
                                               check_in="2027-01-09", days=3, adults=1))),
                   calls(("search_travel", dict(services=["activity"]))),
                   calls(("plan_itinerary", dict(pace="packed"))), "Ready.")
@@ -349,14 +376,14 @@ class Conversation(unittest.TestCase):
     def test_partial_estimate_with_flight_and_stay(self):
         prompt = "flight and hotel Delhi to Jaipur 2027-01-09 for 3 nights, 2 adults, budget 60000"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["flight", "hotel"], origin="DEL", destination="Jaipur",
+                  calls(("update_brief", brief(prompt, scope=["flight", "hotel"], origin="DEL", destination="Jaipur",
                                               departure_date="2027-01-09", nights=3, adults=2, budget=60000))),
                   calls(("search_travel", dict(services=["flight", "hotel"]))),
                   calls(("estimate_budget", {})), "Is that for both of you?")
         self.assertEqual(self.services_called(), ["flight", "hotel"])
         self.assertIn("per person", self.reports[-1]["message"])
         data = self.turn("for both of us",
-                         calls(("update_brief", brief(quote="for both of us", budget_basis="group"))),
+                         calls(("update_brief", brief("for both of us", budget_basis="group"))),
                          calls(("estimate_budget", {})), "Within budget.")
         self.assertEqual(self.provider.calls, [])
         estimate = data["trip_plan"]["estimate"]
@@ -368,7 +395,7 @@ class Conversation(unittest.TestCase):
         self.provider.fault = "hotel"
         prompt = "flight and hotel Delhi to Jaipur 2027-01-09 for 3 nights, 1 adult"
         data = self.turn(prompt,
-                         calls(("update_brief", brief(quote=prompt, scope=["flight", "hotel"], origin="DEL",
+                         calls(("update_brief", brief(prompt, scope=["flight", "hotel"], origin="DEL",
                                                      destination="Jaipur", departure_date="2027-01-09", nights=3, adults=1))),
                          calls(("search_travel", dict(services=["flight", "hotel"]))), "Hotels failed.")
         services = data["trip_plan"]["services"]
@@ -377,7 +404,7 @@ class Conversation(unittest.TestCase):
 
     def test_sessions_are_isolated(self):
         self.turn("fly from Delhi to Jaipur",
-                  calls(("update_brief", brief(quote="fly from Delhi to Jaipur", origin="Delhi", destination="Jaipur",
+                  calls(("update_brief", brief("fly from Delhi to Jaipur", origin="Delhi", destination="Jaipur",
                                               scope=["flight"]))), "When?")
         self.thread = str(uuid4())
         self.assertIsNone(self.turn("hello", "Hi! Where to?")["trip_plan"])
@@ -385,7 +412,7 @@ class Conversation(unittest.TestCase):
     def test_wrong_destination_after_a_complete_plan(self):
         prompt = "Plan a complete trip from Delhi to Jaipur on 9 Jan 2027 for 3 nights, 2 adults, budget 60000 total"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["flight", "hotel", "activity"], origin="Delhi",
+                  calls(("update_brief", brief(prompt, scope=["flight", "hotel", "activity"], origin="Delhi",
                                               destination="Jaipur", country="India", departure_date="2027-01-09",
                                               nights=3, adults=2, budget=60000, budget_basis="group"))),
                   calls(("search_travel", dict(services=["flight", "hotel", "activity"]))),
@@ -395,7 +422,7 @@ class Conversation(unittest.TestCase):
 
         # Correct only the destination. The model reports the change but has not searched yet.
         data = self.turn("sorry, the destination was wrong, it should be Udaipur. everything else is the same",
-                         calls(("update_brief", brief(quote="it should be Udaipur", destination="Udaipur"))),
+                         calls(("update_brief", brief("it should be Udaipur", destination="Udaipur"))),
                          "Updated to Udaipur. Searching again.")
         plan = data["trip_plan"]
         saved = plan["brief"]
@@ -429,13 +456,13 @@ class Conversation(unittest.TestCase):
     def test_correction_resets_selection(self):
         prompt = "flight from Delhi to Jaipur on 2027-01-09 for 1 adult"
         self.turn(prompt,
-                  calls(("update_brief", brief(quote=prompt, scope=["flight"], origin="Delhi", destination="Jaipur",
+                  calls(("update_brief", brief(prompt, scope=["flight"], origin="Delhi", destination="Jaipur",
                                               departure_date="2027-01-09", adults=1))),
                   calls(("search_travel", dict(services=["flight"]))),
                   calls(("choose_option", dict(service="flight", position=2))),
                   "Chosen.")
         data = self.turn("sorry, make it 2027-01-10",
-                         calls(("update_brief", brief(quote="make it 2027-01-10", departure_date="2027-01-10"))),
+                         calls(("update_brief", brief("make it 2027-01-10", departure_date="2027-01-10"))),
                          "Updated. Shall I search again?")
         flight = data["trip_plan"]["services"]["flight"]
         self.assertTrue(flight["stale"])
@@ -443,60 +470,23 @@ class Conversation(unittest.TestCase):
 
     # ------------------------------------------------------------ hardening regressions
 
-    def test_every_fact_needs_its_own_quote(self):
-        data = self.turn("I want to go to Jaipur",
-                         calls(("update_brief", dict(quotes={"destination": "Jaipur"}, destination="Jaipur", adults=5,
-                                                     budget=100000))), "Ok.")
-        # The supported fact is kept; the unsupported ones are skipped, never asked about as wording.
-        saved = data["trip_plan"]["brief"]
-        self.assertEqual(saved.get("destination"), "Jaipur")
-        self.assertNotIn("adults", saved)
-        self.assertNotIn("budget", saved)
-        self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"adults", "budget"})
-        self.assertIn("Never ask the traveler to repeat", self.reports[0]["message"])
-        data = self.turn("me and my wife, around 60k",
-                         calls(("update_brief", dict(quotes={"adults": "me and my wife", "budget": "around 60k"},
-                                                     adults=2, budget=60000))), "Ok.")
-        self.assertEqual((data["trip_plan"]["brief"]["adults"], data["trip_plan"]["brief"]["budget"]), (2, 60000))
-        self.turn("budget is 60k", calls(("update_brief", dict(quotes={"budget": "60k"}, budget=6000))), "Ok.")
-        self.assertIn("not a number in its quote", self.reports[0]["message"])
-
-    def test_old_message_cannot_undo_a_correction(self):
-        self.turn("trip to Jaipur please", calls(("update_brief", brief("trip to Jaipur", destination="Jaipur"))), "Ok.")
-        self.turn("sorry, Udaipur not Jaipur", calls(("update_brief", brief("Udaipur not Jaipur", destination="Udaipur"))),
-                  "Ok.")
-        data = self.turn("what's the weather like?",
-                         calls(("update_brief", brief("trip to Jaipur", destination="Jaipur"))), "Sunny.")
-        self.assertIn("latest message", self.reports[0]["message"])
-        self.assertEqual(data["trip_plan"]["brief"]["destination"], "Udaipur")
-        # An older fact that was never saved may still be recorded from an earlier message.
-        data = self.turn("ok", calls(("update_brief", brief("trip to Jaipur", interests="Jaipur"))), "Ok.")
-        self.assertEqual(self.reports[0]["status"], "ok")
-
     def test_relative_dates_are_computed_by_code(self):
         data = self.turn("hotel in Goa, we arrive 4 days after new year and leave a week later, 2 of us",
                          calls(("update_brief", dict(
-                             quotes={"services": "hotel in Goa", "destination": "Goa", "adults": "2 of us",
-                                     "check_in": "4 days after new year", "check_out": "leave a week later"},
                              scope=["hotel"], destination="Goa", adults=2,
-                             check_in={"anchor": "2027-01-01", "unit": "days", "value": 4},
-                             check_out={"anchor": "check_in", "unit": "weeks", "value": 1}))), "Ok.")
+                             check_in={"reference": "2027-01-01", "unit": "days", "value": 4},
+                             check_out={"reference": "check_in", "unit": "weeks", "value": 1}))), "Ok.")
         saved = data["trip_plan"]["brief"]
         self.assertEqual((saved["check_in"], saved["check_out"]), ("2027-01-05", "2027-01-12"))
-        self.assertIn('Check-in Tue 05 Jan 2027, from "4 days after new year".', data["trip_plan"]["assumptions"])
+        self.assertIn("Check-in worked out as Tue 05 Jan 2027.", data["trip_plan"]["assumptions"])
         # The weekday after a Saturday (19 Dec 2026) is Friday 25 Dec; 2 means the one after.
         data = self.turn("actually next friday, the week after",
-                         calls(("update_brief", dict(quotes={"check_in": "next friday, the week after"},
-                                                     check_in={"unit": "friday", "value": 2}))), "Ok.")
+                         calls(("update_brief", dict(check_in={"unit": "friday", "value": 2}))), "Ok.")
         self.assertEqual(data["trip_plan"]["brief"]["check_in"], "2027-01-01")
-        # A relative phrase written as a calendar date is refused, and so is an unknown anchor.
-        self.turn("then next friday", calls(("update_brief", brief("next friday", check_in="2026-12-25"))), "Ok.")
-        self.assertIn("relative date", self.reports[0]["message"])
         self.turn("fly home 2 days after the flight out",
-                  calls(("update_brief", dict(quotes={"return_date": "2 days after the flight out"},
-                                              return_date={"anchor": "departure_date", "unit": "days", "value": 2}))),
+                  calls(("update_brief", dict(return_date={"reference": "departure_date", "unit": "days", "value": 2}))),
                   "Ok.")  # a hotel-only plan has no flight departure to count from
-        self.assertIn("not known yet", self.reports[0]["message"])
+        self.assertIn("not known yet", self.reports[0]["data"]["not_saved"]["return_date"])
 
     def test_reply_amounts_must_come_from_tools(self):
         prompt = "flights from Delhi to Jaipur on 9 jan 2027 for 2 adults"
@@ -508,6 +498,8 @@ class Conversation(unittest.TestCase):
                          "Here are the flights. Compare fares on the cards.")
         self.assertEqual(data["reply"], "Here are the flights. Compare fares on the cards.")
         self.assertIn("VOYAGER CHECK", self.model.invoke.call_args.args[0][-1].content)
+        # The rewrite sees the results already found, so it does not search again.
+        self.assertTrue(any(isinstance(m, ToolMessage) for m in self.model.invoke.call_args.args[0]))
         self.assertIn("₹1,234", self.model.invoke.call_args.args[0][-1].content)
 
         cheapest = data["trip_plan"]["services"]["flight"]["from_price"]
@@ -517,6 +509,17 @@ class Conversation(unittest.TestCase):
 
         data = self.turn("total?", "It's ₹99,999 all in.", "It's ₹99,999 all in, trust me.")
         self.assertIn("I couldn't match ₹99,999", data["reply"])
+
+    def test_options_named_in_the_reply_must_exist(self):
+        facts = dict(scope=["hotel"], destination="Jaipur", check_in="2027-01-09", nights=2, adults=2)
+        data = self.turn("hotel in jaipur 9 jan 2 nights", calls(("update_brief", facts),
+                                                                 ("search_travel", dict(services=["hotel"]))),
+                         "Pick **Hotel A** or **Hotel B**.", "I suggest **Garden**, it has Wi-Fi.")
+        self.assertEqual(data["reply"], "I suggest **Garden**, it has Wi-Fi.")
+        self.assertIn("Hotel A, Hotel B", self.model.invoke.call_args.args[0][-1].content)
+        # A made-up price near the real ones is caught as well.
+        data = self.turn("how much?", "**Garden** is ₹8,450 in total.", "**Garden** is ₹8,000 in total.")
+        self.assertEqual(data["reply"], "**Garden** is ₹8,000 in total.")
 
     def test_budgeted_full_trip_always_gets_an_estimate(self):
         prompt = "Plan a complete trip from Delhi to Jaipur on 9 Jan 2027 for 3 nights, 2 adults, budget 60000 total"
@@ -531,8 +534,7 @@ class Conversation(unittest.TestCase):
 
     def test_notes_outlive_the_recent_messages(self):
         self.turn("btw my wife hates early morning flights",
-                  calls(("update_brief", dict(quotes={"notes": "my wife hates early morning flights"},
-                                              notes=["Wife dislikes early morning flights"]))), "Noted!")
+                  calls(("update_brief", dict(notes=["Wife dislikes early morning flights"]))), "Noted!")
         for i in range(5):
             self.turn(f"question {i}", f"answer {i}")
         context = " ".join(m.content for m in self.context)
@@ -559,18 +561,13 @@ class Conversation(unittest.TestCase):
         # The hosted chat went to Delhi. Simulated stays and sights exist only around Jaipur, so the replay goes there.
         prompt = ("plan a complete trip from bhubaneshwar jaipur week. get the cheapest flights and best hotels and "
                   "complete trip should be under 40000 rupees. and only me")
-        # The model also tries two facts the traveler never stated. They are skipped, not asked about.
         data = self.turn(prompt, calls(("update_brief", dict(
-            quotes={"services": "plan a complete trip", "origin": "from bhubaneshwar", "destination": "jaipur",
-                    "days": "jaipur week", "budget": "under 40000 rupees", "currency": "40000 rupees",
-                    "adults": "only me"},
             scope=["flight", "hotel", "activity"], origin="Bhubaneshwar", destination="Jaipur", days=7, budget=40000,
             currency="INR", adults=1, budget_basis="group", budget_mode="flexible"))), "Which day do you want to fly?")
         plan = data["trip_plan"]
         self.assertEqual((plan["brief"]["origin"], plan["brief"]["budget"], plan["brief"]["adults"]),
                          ("Bhubaneshwar", 40000, 1))
-        self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"budget_basis", "budget_mode"})
-        self.assertEqual(plan["missing"], ["Which date do you want to fly?"])  # no city, check-in or currency questions
+        self.assertEqual(plan["missing"], ["Which date do you want to fly, or which days should I compare?"])  # no city, check-in or currency questions
 
         # "You find the cheapest day": compare dates instead of demanding one.
         data = self.turn("u find the date that has cheaper flight next week",
@@ -588,18 +585,3 @@ class Conversation(unittest.TestCase):
         plan = data["trip_plan"]
         self.assertEqual(plan["missing"], [])
         self.assertEqual(plan["estimate"]["kind"], "full")  # the budget comparison runs even if the model forgets
-
-    def test_one_way_flight_without_a_quote_for_direction(self):
-        prompt = "Find the cheapest one-way flights from Bhubaneswar to Delhi on 5 Jan 2027 for 1 adult, prices in rupees."
-        data = self.turn(prompt,
-                         calls(("update_brief", dict(
-                             quotes={"services": "Find the cheapest one-way flights", "origin": "from Bhubaneswar",
-                                     "destination": "to Delhi", "departure_date": "on 5 Jan 2027", "adults": "1 adult",
-                                     "currency": "prices in rupees"},
-                             scope=["flight"], origin="Bhubaneswar", destination="Delhi",
-                             departure_date="2027-01-05", adults=1, currency="INR", round_trip=False)),
-                               ("search_travel", dict(services=["flight"]))),
-                         "Here are the cheapest flights.")
-        self.assertEqual(self.services_called(), ["flight"])  # the search still runs
-        self.assertEqual(data["trip_plan"]["brief"]["journey"], "one way")
-        self.assertIn("round_trip", self.reports[0]["data"]["not_saved"])

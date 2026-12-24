@@ -127,7 +127,7 @@ A local run with real Groq showed: the model filed "only me" under quotes["trave
 5. Fall back to openai/gpt-oss-20b when the main model hits a Groq limit; name the limit and its reset time in the error; count model calls per message.
 6. Regression tests replay the model's real tool calls from the trace.
 
-## General redesign: check facts, not quote labels (design approved 24 Dec 2026)
+## General redesign: check facts, not quote labels (design approved 24 Dec 2026, replaced by the section below)
 
 Why: the model must copy the traveler's words under the right field name. gpt-oss-120b often mislabels them, so true facts are rejected and asked for again. Patching each mislabel does not scale.
 
@@ -146,3 +146,33 @@ Baseline, the 6-message local trace: first search at message 3, two repeated que
 6. **One number reader** that also accepts the space separators the model writes, used by saving and by the reply check.
 7. **Measure.** Extend evaluation/v5_simulate.py from 13 to about 30 chats and report messages to first search, repeated questions, wrong facts and false warnings. Run small batches within the Groq quota. Keep the redesign only if it beats the baseline with no increase in wrong facts.
 8. Rewrite the quote tests as fact tests, run the full suite, repeat the same 6-message trace, then ask before deploying.
+
+## The LLM judges, code fetches facts (approved 24 Dec 2026)
+
+**Hard rule from Partha:** code may grow to improve the prompt or the general system, never to add hardcoded attributes or rules for one kind of request. Test for any new code: would it still help with a request nobody has thought of yet?
+
+The first redesign attempt broke this rule. It grew voyager/ from 1,410 to 1,806 lines and its third real replay picked wrong dates and invented hotels. It is kept in a git stash and is not used.
+
+Flow: message -> the LLM updates the notes -> the LLM searches -> it reads the results -> it searches again with its own words if they are not good enough -> it decides and replies.
+
+1. **Prompt.** Rewrite it around goals and principles instead of separate cases.
+2. **Notes.** Delete the exact-words proof and the date-phrase patterns. The LLM reads the message. Code only does calendar arithmetic and reports every change as old -> new. The reply repeats the dates. The number of travelers no longer blocks a search: 1 adult is assumed and shown.
+3. **Results.** One existing setting decides how much the LLM reads. The demo keeps short previews (TOOL_RESULT_LIMIT=12, at most 6 rows per service) to stay inside Groq's limit. TOOL_RESULT_LIMIT=0 with TOOL_RESULT_CHARS=16000 shows every result.
+4. **Search again.** search_travel accepts the LLM's own search words for stays and things to do. The existing limits per message stay: 6 flight, 2 hotel and 2 activity lookups.
+5. **Real facts only.** One reply check: amounts and bold option names must come from saved results.
+6. **Dates stay put.** Choosing a flight on another day is refused once a day is saved. Comparing days uses each city's main airport.
+
+What depends on the LLM now: reading dates, counts and wishes correctly. A misread value is saved, so the reply must state it.
+
+Test: offline suite, then new messages that were not used in the design, with simulated searches. Report failures. Do not fix a failure with a rule for that message. Deploy only after approval.
+
+### Status, 24 Dec 2026
+
+Built and deployed on Partha's request for a trial, before the comparison with the previous version planned for 25 Dec 2026. If it loses, put a04ca42 back. 276 offline tests passed, 10 were skipped (PostgreSQL), and the main browser suite passed.
+
+Live check with unseen messages, the real gpt-oss-120b, simulated flights and saved real stays. No SerpApi searches were used.
+- First version, 11 messages in 9 chats judged by reading: 5 right, 6 wrong or failed in Groq. Failures: the priciest stay taken from a preview, a Thursday saved as Saturday after a rejected save lost the cities, a second city dropped silently, "I work US hours" read as flying from the US, "agle 3 din" read as three days from now, and one refused tool format.
+- General fixes after that: previews say they are partial, every date carries its weekday, compared dates can be relative, a rejected call says nothing was saved, the prompt states what the tools can do, one name for the reference date, fares say they cover everyone, and a rejected reply is rewritten with its results in view.
+- The rerun with GROQ_REASONING_EFFORT=medium judged only 2 new messages (1 right, 1 partly right) and cut off a third, which kept searching, before the daily limit of 100 requests ran out. The fixes above are therefore not proven live.
+
+Next: rerun the failed and the new messages when the quota returns, comparing low and medium reasoning. Known gap: a flight landing after midnight does not fit a stay that starts on the departure date, so the full estimate skips it.

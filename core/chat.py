@@ -29,15 +29,15 @@ class HotelQuotes:
         self.lock = Lock()
         self.quotes = {}
 
-    def __call__(self, trip, check_in, check_out, country=None):
-        key = (trip.destination.casefold(), (country or "").casefold(), check_in, check_out,
+    def __call__(self, trip, check_in, check_out, country=None, look_for=None):
+        key = (trip.destination.casefold(), (country or "").casefold(), look_for, check_in, check_out,
                trip.adults, tuple(trip.child_ages), trip.currency, refresh_fares.get())
         with self.lock:
             owner = key not in self.quotes
             future = self.quotes.setdefault(key, Future())
         if owner:
             try:
-                future.set_result(serp_hotel(trip, check_in, check_out, country=country))
+                future.set_result(serp_hotel(trip, check_in, check_out, country=country, look_for=look_for))
             except Exception as exc:
                 future.set_exception(exc)
                 with self.lock:

@@ -4,21 +4,22 @@ Select it with `VOYAGER_ENGINE=v5`. The traveler chats; one agent asks for what 
 
 ## Division of work
 
-The model interprets messages, chooses what to ask, which tools to call and writes the reply. Python keeps the confirmed facts, decides what is missing or contradictory, builds every provider request, checks dates and does the arithmetic.
+The model judges, code fetches facts. The model interprets messages in any language, chooses what to ask and search, reads the results, searches again in its own words when they do not fit, and writes the reply. Python keeps the trip notes, builds provider requests, does calendar and money arithmetic and checks that the reply only states real options and amounts.
+
+**Rule for changes:** do not add a field, branch or phrase pattern for one kind of request. Improve the prompt, the model or what the model can see. New code must also help with a request nobody has thought of yet.
 
 ## A turn
 
 1. The context holds the system prompt ([voyager/prompt.py](../voyager/prompt.py)), the last eight messages and a compact `TRIP_PLAN` summary: scope, confirmed brief, derived dates, results, selections and missing questions.
 2. The agent runs the existing bounded tool loop (`core/graph.py`): at most eight model rounds and twelve tool calls.
 3. Tools in [voyager/tools.py](../voyager/tools.py):
-   - `update_brief` saves stated facts and scope. Each field cites the traveler's own words in `quotes`. Changing a confirmed value needs words from the latest message, so an old message cannot undo a correction. A calendar date needs its day number in the quote, and a month or year written beside it must match. A day and month without a year means the next one. Phrases like "next Friday" arrive as an anchor, unit and value, and code does the arithmetic. Counts written as digits (budget, nights, days, rooms) must appear in the quote. Lasting wishes go in `notes`. A field without support is skipped and reported while the rest are saved, and the model must never ask the traveler for their wording.
-   - `search_travel` takes only service names. Requests are built from the brief, so dates, party and currency agree across services. Missing details stop it before any provider call. `departure_dates` compares flight dates without confirming one.
+   - `update_brief` saves what the model understood and reports each change as old -> new. Relative dates arrive as a reference, unit and value, and code does the arithmetic. A past date moves to its next occurrence. An unusable value is reported and the rest are saved. Any wish without a field goes in `notes`, in the traveler's words.
+   - `search_travel` builds requests from the notes, so dates, party and currency agree across services. Missing details stop it before any provider call. `departure_dates` compares any set of up to six flight dates, from each city's main airport, without confirming one. `look_for` carries the model's own search words for stays or things to do.
    - `query_results` and `present_results` filter and show saved quotes.
-   - `choose_option` locks a flight or stay. Choosing a flight from a date comparison confirms that date.
+   - `choose_option` locks a flight or stay. Choosing a flight from a date comparison confirms that date. Once a date is saved, a flight on another day is refused.
    - `plan_itinerary` builds the day plan around the chosen flight and stay. Skips, must-sees and pace reuse the saved places.
    - `estimate_budget` compares complete plans when flights, stays and places exist, otherwise totals the chosen or cheapest quotes.
-   - `resolve_dates` looks up a date to tell the traveler.
-4. After the loop, code checks the reply. Every money amount must match a tool result, a traveler's number, or a simple split, sum or difference of them, within 3% for rounding. Otherwise the model gets one rewrite. If an amount still fails, a caution is added. A budgeted complete trip always gets its plan comparison, even if the model skipped `estimate_budget`.
+4. After the loop, code checks the reply. Every money amount must match a tool result, a traveler's number, or a simple split or flight-plus-stay sum of them. A figure may differ only by its own rounding. Bold text is reserved for option names, and each must be an option that was found. Otherwise the model gets one rewrite with the same results in view. If a claim still fails, a caution is added. A budgeted complete trip always gets its plan comparison, even if the model skipped `estimate_budget`.
 5. The reply, cards and the updated plan return to the browser. New search results display even if the model forgets to present them.
 
 ## The Trip Plan
@@ -27,7 +28,7 @@ The model interprets messages, chooses what to ask, which tools to call and writ
 
 - **Flexible scope.** `missing()` only checks the services in scope. An airport code counts as the origin, and with flights the stay starts on the flight date, so only that date is asked. A flight-only chat never asks about hotels. Adding a hotel later reuses the same dates.
 - **Dependencies.** `DEPENDS` lists what each fact affects, such as destination → airport, country and itinerary edits. `ALTERNATIVES` lists ways to state the trip end (checkout, return date, nights, days). Stating one replaces the others.
-- **Assumptions.** Readings the traveler did not state outright, such as an assumed return flight, days read as nights, a computed relative date or a numeric date's day-month order, appear under "Please check" in the panel and in search results.
+- **Assumptions.** Readings the traveler did not state outright, such as an assumed return flight, days read as nights, one adult or a computed date, appear under "Please check" in the panel and in search results.
 - **Staleness.** Each result keeps the request it answered. A changed fact marks it stale, drops the selection and blocks itinerary or cost work until a new search. Pace and itinerary edits never search.
 - **Direction.** Flights asked together with a stay of known length are round trips. Adding a stay to a one-way search keeps it one way unless the traveler says otherwise.
 - **Currency.** INR for Indian origins. Otherwise the agent asks.
@@ -40,9 +41,10 @@ India keeps its directory with nearby-airport comparison, and former names such 
 
 ## Limits
 
-- The quote and date checks prove provenance, not interpretation. The model can still misread a message, for example counting "me, my wife and 3 friends" wrongly.
-- A month written in another language ("9 janvier") is not checked, only the day. "From 9 to 12 Jan" allows either day for the departure. The panel shows the saved dates.
-- The reply check covers money amounts only, not times or counts, and allows 3% for rounding.
+- Facts depend on the model reading the message correctly. A misread date, count or wish is saved, so replies state the dates and the panel shows the notes.
+- Per message: 6 flight, 2 stay and 2 things-to-do lookups, 8 model rounds and 12 tool calls. A compared return trip uses two lookups a day, so at most 3 days.
+- The model reads a preview, not every result. The demo default is at most 6 rows per service (`TOOL_RESULT_LIMIT=12` across a search). Set `TOOL_RESULT_LIMIT=0` and `TOOL_RESULT_CHARS=16000` to show every result. That needs a larger Groq token limit than the free 8,000 a minute.
+- The reply check covers money amounts and bold names, not times, counts or opinions.
 - Itinerary edits work by place name. Moving a place to a particular day is not supported.
 - Hotel quotes cover one room. Multi-room totals still need checking with the hotel.
 - The plan lives in the checkpoint, not its own table.
