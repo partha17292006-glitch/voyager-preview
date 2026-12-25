@@ -44,7 +44,7 @@ const placeFilters=[["All"],...placeSections,
     ["International","International trips","",p=>p.country!=="India"]];
 
 const pictograms={
-    plus:"M12 5v14M5 12h14", search:"M17 17l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0",
+    plus:"M12 5v14M5 12h14", home:"M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-6h4v6", search:"M17 17l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0",
     heart:"M20.8 5.8a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 22l7.8-7.4 1-1a5.5 5.5 0 0 0 0-7.8Z",
     panel:"M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16",
     compass:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16.6 7.4l-2.9 6.3-6.3 2.9 2.9-6.3Z",
@@ -57,6 +57,7 @@ const pictograms={
     route:"M8 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M21 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M8 18.5h8.5a3.25 3.25 0 0 0 0-6.5h-9a3.25 3.25 0 0 1 0-6.5H16",
     left:"M15 6l-6 6 6 6",right:"M9 6l6 6-6 6",send:"m21 3-7 18-4-8-8-4 19-6Zm0 0L10 13",
     chat:"M21 11.5a9 9 0 0 1-9 9c-1.5 0-3.2-.4-4.2-.95L3 21l1.35-4.8A9 9 0 1 1 21 11.5Z",
+    expand:"M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",shrink:"M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7",close:"M6 6l12 12M18 6 6 18",
     time:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2"
 };
 function glyph(name) {
@@ -77,28 +78,70 @@ const planModes={
     activity:["Three days in Kyoto for temples and street food…","Plan days","activity"]
 };
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
-function moveIndicator() {
-    const selected=document.querySelector('.planner-modes [aria-pressed="true"]');
-    if (!selected?.offsetWidth) return;
-    const line=document.querySelector(".mode-indicator");
-    line.style.width=selected.offsetWidth+"px";
-    line.style.transform="translateX("+selected.offsetLeft+"px)";
+let chatMove;
+/** The chat bubble on the home page. Inside a conversation the message box is part of the page. */
+function openChat(open) {
+    chatMove?.cancel();
+    const panel=document.getElementById("chat-panel");
+    panel.hidden=!open;
+    document.getElementById("chat-hint").hidden=open;
+    const bubble=document.getElementById("chat-bubble");
+    bubble.setAttribute("aria-expanded",String(open));
+    bubble.setAttribute("aria-label",open?"Close chat":"Plan by chatting");
+}
+const chatOpen=()=>document.getElementById("chat-bubble").getAttribute("aria-expanded")==="true";
+/** The window grows out of the round button and goes back into it. */
+function slideChat(open) {
+    if (open===chatOpen()) return;
+    openChat(open);
+    if (reducedMotion.matches) return;
+    const panel=document.getElementById("chat-panel");
+    panel.hidden=false;
+    chatMove=panel.animate([{opacity:0,transform:"scale(.08)"},{opacity:1,offset:.45},{opacity:1,transform:"none"}],
+        {duration:open?420:300,easing:open?"cubic-bezier(.2,.8,.2,1)":"cubic-bezier(.6,0,.8,.3)",direction:open?"normal":"reverse",fill:open?"none":"forwards"});
+    if (!open) chatMove.onfinish=()=>openChat(false);
+}
+// The chat opens as a window over the home page and fills the page only when the traveler asks. Kept for a reload of this tab.
+let fullChat=false;
+try { fullChat=sessionStorage.getItem("voyager-full-chat")==="1"; } catch { /* private mode */ }
+function setFullChat(full) {
+    fullChat=full;
+    try { sessionStorage.setItem("voyager-full-chat",full?"1":"0"); } catch { /* private mode */ }
+}
+function resizeChat(full) {
+    const change=()=>{
+        setFullChat(full);
+        openChat(!full);
+        render("reply");
+        elements.prompt.focus();
+    };
+    if (!document.startViewTransition || reducedMotion.matches) return change();
+    workspace.classList.add("chat-moving");  // the window and the full page glide into each other, see appearance.css
+    const move=document.startViewTransition(change);
+    move.ready.catch(()=>{});  // skipped, for example in a hidden tab: the size still changes
+    move.finished.finally(()=>workspace.classList.remove("chat-moving"));
 }
 function updatePlanner(trip) {
-    const home=!trip.messages.length;
-    if (home && trip.mode==="flight") trip.mode="trip"; // An old unsent Flights tab: that tab now opens /travel.
-    const mode=trip.mode||"trip";
-    const bar=document.getElementById("composer-area");
-    const host=home?document.getElementById("planner-slot"):workspace;
-    if (bar.parentElement!==host) host.append(bar);
-    elements.prompt.placeholder=home?planModes[mode][0]:"Ask a follow-up or change your plans…";
-    const label=home?planModes[mode][1]:"Send";
+    const started=trip.messages.length>0;
+    if (!started) trip.mode="trip"; // Older unsent trips can have a tab that is gone.
+    const byId=id=>document.getElementById(id);
+    workspace.classList.toggle("chat-full",fullChat);
+    byId("chat-dock").hidden=fullChat;
+    byId("chat-shrink").hidden=!fullChat;
+    byId("chat-intro").hidden=started;
+    // These two belong to the chat, so they show only when it fills the page.
+    if (!fullChat && !byId("flow-panel").hidden) byId("flow-close").click();
+    byId("flow-toggle").hidden=byId("edit-trip").hidden=!fullChat;
+    if (fullChat) byId("home").removeAttribute("aria-current");
+    else byId("home").setAttribute("aria-current","page");
+    const bar=byId("composer-area"), bars=fullChat?workspace:byId("chat-slot");
+    if (bar.parentElement!==bars) bars.append(bar);
+    const talk=elements.conversation, talks=fullChat?elements["conversation-scroll"]:byId("chat-scroll");
+    if (talk.parentElement!==talks) talks.append(talk);
+    elements.prompt.placeholder=started?"Ask a follow-up or change your plans…":planModes.trip[0];
+    const label=started?"Send":planModes.trip[1];
     elements.send.querySelector(".send-label").textContent=label;
     elements.send.setAttribute("aria-label",label);
-    for (const button of document.querySelectorAll(".planner-modes button")) {
-        button.setAttribute("aria-pressed",String(button.dataset.mode===mode));
-    }
-    if (home) moveIndicator();
 }
 
 function planPrompt(trip, text) {
@@ -266,46 +309,39 @@ function showPlace(place, back) {
     const list=create("ul","guide-list");
     for (const idea of place.ideas) list.append(create("li","",idea));
     const controls=create("div","guide-actions");
-    const start=(mode)=>{
-        document.getElementById("plan-dialog").close();
-        const spare=session.trips.find(t=>!t.remote && !t.messages.length && !t.draft);
-        const trip=spare || makeTrip();
-        if (!spare) session.trips.unshift(trip);
-        activate(trip);
-        trip.title=placeLabel(place);
-        trip.mode=mode;
-        const target=placeLabel(place);
-        const prompt={trip:"Plan a "+place.days+"-day trip to "+target+". I’d love to include "+place.ideas.join(", ")+".",
-            hotel:"I’d like to stay in "+target+" for "+(place.days-1)+" nights.",
-            flight:"I’m flying to "+target+".",activity:"Plan "+place.days+" days in "+target+" including "+place.ideas.join(", ")+"."};
-        elements.prompt.value=prompt[mode];
-        updatePlanner(trip); updateDraft();
-        elements.prompt.focus();
-        elements.prompt.scrollIntoView({block:"center"});
-    };
-    const mode=activeTrip().messages.length?"trip":activeTrip().mode||"trip";
-    const plan=action(mode==="trip"?"Plan "+place.days+" days in "+place.name:planModes[mode][1]+(mode==="flight"?" to ":" in ")+place.name,()=>start(mode));
+    const plan=action("Plan a trip to "+place.name,()=>{
+        setFullChat(false);  // "Back to home" then shows the home page
+        location.href="/plan#to="+encodeURIComponent(placeLabel(place));
+    });
     plan.classList.add("primary");
     controls.append(plan);
-    if (mode!=="trip") controls.append(action("Plan a full trip",()=>start("trip")));
     body.append(list,controls);
     refreshSaved();
 }
 function setupDiscovery() {
     const byId=id=>document.getElementById(id);
     for(const el of document.querySelectorAll("[data-symbol]")) el.prepend(glyph(el.dataset.symbol));
-    const indicatorObserver=new ResizeObserver(moveIndicator);
-    indicatorObserver.observe(document.querySelector(".planner-modes"));
-    for (const button of document.querySelectorAll(".planner-modes button,.planner-modes a")) indicatorObserver.observe(button);
-    for(const button of document.querySelectorAll(".planner-modes button")) button.onclick=()=>{
-        activeTrip().mode=button.dataset.mode;
-        updatePlanner(activeTrip());updateComposer(activeTrip());saveSession();elements.prompt.focus();
+    const close=()=>{slideChat(false);byId("chat-bubble").focus();};
+    byId("chat-bubble").onclick=()=>{
+        if (chatOpen()) return close();
+        slideChat(true);
+        elements.prompt.focus();
+    };
+    byId("chat-close").onclick=close;
+    byId("chat-expand").onclick=()=>resizeChat(true);
+    byId("chat-shrink").onclick=()=>resizeChat(false);
+    byId("chat-dock").addEventListener("keydown",event=>{ if (event.key==="Escape" && chatOpen()) close(); });
+    byId("home").onclick=()=>{
+        setFullChat(false);
+        openChat(false);
+        setDrawer(false,false);
+        render();
+        elements["conversation-scroll"].scrollTop=0;
     };
     byId("browse").onclick=byId("all-places").onclick=()=>showPlaces();
     byId("hero-place").onclick=()=>showPlace(places.find(p=>p.id==="amalfi"));
     byId("previous-places").onclick=()=>drawGallery(-1);
     byId("next-places").onclick=()=>drawGallery(1);
-    byId("preferences-open").onclick=()=>{setDrawer(false,false);editPreferences();};
     const search=byId("trip-search");
     search.oninput=renderTripList;
     byId("toggle-search").onclick=()=>{

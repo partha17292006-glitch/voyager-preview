@@ -332,6 +332,18 @@
         } catch { /* an unreadable draft starts an empty form */ }
     }
 
+    /** A place picked on the home page replaces the destination of an older form. The other answers stay. */
+    function chosenPlace() {
+        const place = (new URLSearchParams(location.hash.slice(1)).get("to") || "").trim().slice(0, 100);
+        if (!place) return;
+        $("destination").value = place;
+        $("destination_airport").value = "";
+        $("airports").open = Boolean(value("origin_airport"));
+        Object.assign(state, {runId: null, body: null});
+        saveDraft();
+        history.replaceState(null, "", location.pathname);
+    }
+
     function changedFromStart(control) {
         if (control.type === "checkbox") return control.checked !== control.defaultChecked;
         if (!control.options) return control.value !== control.defaultValue;
@@ -965,6 +977,7 @@
 
     buildBudgets();
     restoreDraft();
+    chosenPlace();
     childBoxes();
     openFilled();
     showLimits();

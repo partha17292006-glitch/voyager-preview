@@ -88,7 +88,7 @@ function setDrawer(open, restoreFocus = true) {
     elements["menu-button"].setAttribute("aria-label", visible ? "Close trips menu" : "Open trips menu");
     workspace.inert = visible;
     if (visible) {
-        elements["new-trip"].focus();
+        document.getElementById("home").focus();
     } else if (restoreFocus && mobileLayout.matches) {
         elements["menu-button"].focus();
     }
@@ -100,6 +100,9 @@ function activate(trip) {
     elements.prompt.value = trip.draft;
     setDrawer(false, false);
     saveSession();
+    setFullChat(trip.messages.length > 0);  // a past conversation opens in full, a new one in the chat window
+    if (fullChat) openChat(false);
+    else slideChat(true);
     render("reply");
     elements.prompt.focus();
 }
@@ -116,7 +119,7 @@ function renderTripList() {
     const entries = session.trips.filter(trip => (trip.remote || trip.messages.length || trip.draft) &&
         trip.title.toLowerCase().includes(query));
     if (!entries.length) {
-        const empty = create("p", "trip-empty", query ? "No matching trips." : "Start a trip to see it here.");
+        const empty = create("p", "trip-empty", query ? "No matching chats." : "Your chats will show here.");
         elements["trip-list"].replaceChildren(empty);
         if (olderTrips) elements["trip-list"].append(action("Load earlier trips", listEarlierTrips));
         return;
@@ -604,11 +607,11 @@ function render(scrollTo = "keep") {
     document.getElementById("edit-trip").disabled = pendingTrips.has(trip.id);
     const hasMessages = trip.messages.length > 0;
     updatePlanner(trip);
-    elements.welcome.hidden = hasMessages;
+    elements.welcome.hidden = fullChat;
     elements.conversation.hidden = !hasMessages;
-    elements["workspace-title"].textContent = hasMessages ? trip.title : "Trip planner";
-    elements["workspace-title"].title = hasMessages ? trip.title : "";
-    if (hasMessages) {
+    elements["workspace-title"].textContent = hasMessages && fullChat ? trip.title : "Trip planner";
+    elements["workspace-title"].title = hasMessages && fullChat ? trip.title : "";
+    if (fullChat) {
         elements["workspace-title"].setAttribute("role", "heading");
         elements["workspace-title"].setAttribute("aria-level", "1");
     } else {
@@ -635,7 +638,7 @@ function render(scrollTo = "keep") {
         elements["price-hint"].hidden = true;
     }
     updateComposer(trip);
-    const scroller = elements["conversation-scroll"];
+    const scroller = fullChat ? elements["conversation-scroll"] : document.getElementById("chat-scroll");
     const lastReply = elements.messages.lastElementChild;
     if (scrollTo === "reply" && !trip.failedRequest && lastReply?.classList.contains("assistant")) {
         scroller.scrollTop += lastReply.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;

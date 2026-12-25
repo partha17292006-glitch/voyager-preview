@@ -5,8 +5,8 @@
 body{letter-spacing:-.006em;-webkit-font-smoothing:antialiased}
 button{border:none;letter-spacing:inherit}
 button,input,select,textarea,.form-grid input,.form-grid select,.access input,.switches button{font-family:inherit}
-button,.planner-modes a{transition:background-color .16s,color .16s,box-shadow .16s,transform .16s}
-button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
+button{transition:background-color .16s,color .16s,box-shadow .16s,transform .16s}
+button:active:not(:disabled){transform:translateY(1px)}
 .glyph{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .brand{font-size:26px;font-weight:800;letter-spacing:-1.35px;gap:10px}
 .brand-period{color:var(--green)}
@@ -23,7 +23,7 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 .side-links button:hover,.trip-link:hover,.rail-button:hover,.recent-title button:hover,#logout:hover{background:#e6eeea;color:var(--green)}
 #saved-count{margin-left:auto;padding:2px 7px;color:var(--green);background:#dfede7;border-radius:8px;font-size:12px}
 .trip-navigation{margin-top:19px}
-.recent-title,.section-head,.gallery-actions,.account-box,.planner-modes,.guide-actions,.filter-row{display:flex;align-items:center}
+.recent-title,.section-head,.gallery-actions,.account-box,.guide-actions,.filter-row{display:flex;align-items:center}
 .recent-title,.section-head{justify-content:space-between}
 .recent-title{margin-bottom:8px}
 .recent-title h2{margin:0;font-size:11px;color:#637b73;letter-spacing:.11em;padding-left:10px}
@@ -56,8 +56,11 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 .rail-button{margin-left:-6px}
 .content-width,.flow-open .content-width{width:min(var(--width),calc(100% - 7cqw))}
 .conversation-scroll{scrollbar-gutter:auto;scrollbar-width:thin;scrollbar-color:#d3e1db transparent}
-#flow-toggle,.topbar #edit-trip{min-height:38px;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:8px 14px;font:600 13px "DM Sans",sans-serif}
-#flow-toggle{border:1px solid var(--border);color:#496059}
+#flow-toggle,#chat-shrink,.topbar #edit-trip{min-height:38px;display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:8px 14px;font:600 13px "DM Sans",sans-serif}
+#flow-toggle,#chat-shrink{border:1px solid var(--border);color:#496059}
+#chat-shrink{margin-left:0;background:none}
+#chat-shrink[hidden]{display:none}
+#chat-shrink+.details-button{margin-left:0}
 .topbar #edit-trip{border:1px solid #cfe6de;color:var(--green);background:#eaf5ef}
 .topbar #edit-trip:hover{background:#d7ede4}
 .topbar #edit-trip .glyph{width:16px;height:16px}
@@ -78,19 +81,50 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 #hero-place{position:absolute;top:21px;right:22px;display:flex;align-items:center;gap:6px;background:#001e206b;backdrop-filter:blur(10px);border:1px solid #ffffff50;color:white;font-size:12px;font-weight:500;padding:8px 12px;border-radius:30px}
 #hero-place:hover{background:#0d3939aa}
 #hero-place .glyph,.place-meta .glyph{width:14px;height:14px}
-#planner-slot{width:90%;position:relative;margin:-80px auto 0}
-#planner-slot .composer-area{padding:0;background:transparent;border:0}
-#planner-slot .composer{width:100%;background:#fff;border-radius:19px;padding:0 22px 15px;border:1px solid #dae5df;box-shadow:0 15px 34px -12px #16322724,0 3px 8px #13362708}
-.planner-modes{position:relative;gap:clamp(18px,3cqw,39px);border-bottom:1px solid var(--border)}
-.planner-modes button,.planner-modes a{text-decoration:none;background:none;display:flex;align-items:center;justify-content:center;gap:8px;min-height:59px;white-space:nowrap;position:relative;font-size:15px;font-weight:550;color:#526962;padding:0 3px}
-.planner-modes button[aria-pressed=true],.planner-modes button:hover,.planner-modes a:hover{color:var(--green)}
-.planner-modes button[aria-pressed=true]{font-weight:700}
-.mode-indicator{position:absolute;bottom:-1px;left:0;height:3px;background:var(--green);border-radius:3px;pointer-events:none}
-#planner-slot .composer-input{padding:14px 0 0;border:0;box-shadow:none;align-items:center;min-height:60px}
-#planner-slot .composer:focus-within{border-color:#61a090;box-shadow:0 10px 25px #122f2517,0 0 0 3px #60ab9020}
-#planner-slot #prompt{padding:10px 2px 5px;min-height:42px;font-size:16px}
 #prompt::placeholder{color:#637670}
-#planner-slot .composer-hints,.workspace>.composer-area .planner-modes{display:none}
+.plan-ways{width:90%;position:relative;margin:-64px auto 0;display:grid;grid-template-columns:1fr 1fr;background:#fff;border:1px solid #dae5df;border-radius:19px;box-shadow:0 15px 34px -12px #16322724,0 3px 8px #13362708}
+.plan-way{position:relative;display:flex;gap:14px;align-items:center;padding:24px;border-radius:18px}
+.plan-way+.plan-way{border-left:1px solid var(--border);border-radius:0 18px 18px 0}
+.plan-way:hover{background:var(--sidebar)}
+.plan-way:focus-within{outline:3px solid #60ab90;outline-offset:-3px}
+.way-icon{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:var(--sidebar);color:var(--green)}
+.plan-way a{font-size:17px;font-weight:700;color:var(--ink);text-decoration:none;outline:none}
+.plan-way a::after{content:"";position:absolute;inset:0}
+.plan-way p{margin:3px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+.way-go{margin-left:auto;flex:none;padding:10px 15px;border-radius:11px;background:var(--green);color:var(--canvas);font-size:14px;font-weight:650}
+.plan-way:hover .way-go{background:var(--green-dark)}
+.side-links [aria-current]{background:var(--mint,#e7f3ed);color:var(--green);font-weight:650;border-radius:10px}
+#flow-toggle[hidden],.topbar #edit-trip[hidden]{display:none}
+@container planner (max-width:830px){.plan-way{flex-wrap:wrap}.plan-way>div{flex:1;min-width:0}.way-go{margin:0;width:100%;text-align:center}}
+.welcome{padding-bottom:96px}
+.chat-dock{position:absolute;right:24px;bottom:24px;z-index:1;display:flex;align-items:center;gap:10px}
+.chat-dock[hidden],.chat-dock [hidden]{display:none}
+.chat-bubble{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:#fff;box-shadow:0 8px 22px #07362e40}
+.chat-bubble:hover{background:var(--green-dark)}
+.travel-chat{width:37px;height:37px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.travel-chat .fly{fill:currentColor;stroke:none}
+.chat-bubble .fly{transition:transform .35s var(--ease)}
+.chat-bubble:hover .fly{transform:translate(1.2px,-1.2px)}
+.chat-head .travel-chat{width:28px;height:28px;color:var(--green);margin-right:6px}
+.chat-hint{padding:9px 14px;border-radius:14px;background:#fff;border:1px solid #dae5df;box-shadow:0 5px 16px #13362718;font-size:14px;font-weight:600;color:var(--ink)}
+.chat-panel{container:planner/inline-size;position:absolute;right:0;bottom:74px;transform-origin:calc(100% - 30px) calc(100% + 44px);width:min(440px,calc(100cqw - 32px));height:min(620px,calc(100dvh - 180px));display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #dae5df;border-radius:19px;box-shadow:0 18px 44px -10px #16322738}
+.chat-head{display:flex;align-items:center;gap:4px;padding:12px 12px 12px 20px;border-bottom:1px solid var(--border)}
+.chat-head h2{flex:1;margin:0;font-size:18px}
+.chat-head button{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:none;color:var(--muted)}
+.chat-head button:hover{background:var(--sidebar);color:var(--green)}
+.chat-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.chat-intro{margin:20px;font-size:15px;line-height:1.55;color:var(--muted)}
+.chat-scroll .conversation{width:auto;margin:0 16px;padding-block:18px}
+.chat-panel .composer-area{padding:12px;background:transparent;border-top:1px solid var(--border)}
+.chat-panel .composer{width:100%}
+.chat-panel .composer-hints,.chat-panel .send-label{display:none}
+.chat-panel #prompt{font-size:16px}
+@media(max-width:640px){
+    .plan-ways{width:94%;margin-top:-50px;grid-template-columns:1fr}
+    .plan-way{padding:16px}
+    .plan-way+.plan-way{border-left:0;border-top:1px solid var(--border);border-radius:0 0 18px 18px}
+    .chat-dock{right:16px;bottom:max(16px,env(safe-area-inset-bottom))}
+}
 .send-button{border-radius:11px;min-width:92px;font-size:14px;gap:9px;height:43px;flex:none;padding-inline:18px}
 .send-button:disabled{opacity:1;color:#deeee9;background:#356d60}
 .send-button .glyph{width:17px;height:17px;order:2}
@@ -149,7 +183,6 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 .guide-list{padding-left:20px}
 .guide-list li{padding-bottom:4px}
 .guide-list li::marker{color:var(--green)}
-.preference-grid{margin:18px 0 0}
 .form-grid label{font-weight:600}
 .form-grid input,.form-grid select{font-size:14px}
 #trip-form .details-button,#save-profile{width:100%;min-height:45px;border-radius:11px}
@@ -229,7 +262,6 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
     .content-width,.flow-open .content-width{width:calc(100% - 44px)}
     .hero h1{font-size:clamp(42px,7.3cqw,57px)}
     .hero-content{padding:60px 6% 108px}
-    #planner-slot{width:92%}
     .destination-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
     .open-place{height:36cqw}
 }
@@ -237,9 +269,9 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
     .content-width,.flow-open .content-width{width:calc(100% - 32px)}
     .topbar-inner{min-height:62px;gap:8px}
     .workspace-title{font-size:15px}
-    #flow-toggle,.topbar #edit-trip{font-size:12px;min-height:35px;gap:5px;padding:7px 10px}
-    #flow-toggle span{display:none}
-    #flow-toggle{width:35px;padding:7px;justify-content:center}
+    #flow-toggle,#chat-shrink,.topbar #edit-trip{font-size:12px;min-height:35px;gap:5px;padding:7px 10px}
+    #flow-toggle span,#chat-shrink span{display:none}
+    #flow-toggle,#chat-shrink{width:35px;padding:7px;justify-content:center}
     .topbar #edit-trip .glyph{width:14px;height:14px}
     .hero{min-height:253px;align-items:center;border-radius:18px}
     #hero-place{font-size:10px;top:13px;right:12px;padding:6px 9px}
@@ -247,13 +279,6 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
     .hero h1{font-size:clamp(31px,9.9cqw,51px);margin-bottom:18px}
     .hero p{font-size:15px;max-width:280px;text-wrap:balance}
     .hero::after{background:linear-gradient(100deg,#062a30ca,#062a305e 70%,#062a3010)}
-    #planner-slot{width:94%;margin-top:-64px}
-    #planner-slot .composer{padding:0 12px 11px;border-radius:15px}
-    .planner-modes{gap:0;justify-content:space-between}
-    .planner-modes button,.planner-modes a{flex-direction:column;gap:3px;padding:0 4px;min-height:61px;font-size:12px}
-    .planner-modes .glyph{width:18px;height:18px}
-    #planner-slot #prompt{font-size:16px;padding:6px 0 4px;min-height:60px;line-height:1.45}
-    #planner-slot .composer-input{align-items:center;padding-top:9px;gap:8px}
     .send-label{display:none}
     .send-button{width:42px;min-width:42px;padding:0;border-radius:12px}
     .inspiration{margin-top:29px}
@@ -301,12 +326,10 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
     .hero-content h1,.login-caption h2{animation:rise .46s var(--ease) backwards}
     .hero-content p,.login-caption p{animation:rise .44s var(--ease) .075s backwards}
     .pen-line path{stroke-dasharray:1;animation:write-line .62s var(--ease) .28s backwards}
-    #planner-slot .composer,.access-box{animation:rise .4s var(--ease) .1s backwards}
-    .planner-modes .mode-indicator{transition:transform .32s var(--ease),width .32s var(--ease)}
-    .planner-modes .glyph,.send-button .glyph,.gallery-actions .glyph,.new-trip .glyph,.place-label{
+    .plan-ways,.access-box{animation:rise .4s var(--ease) .1s backwards}
+    .send-button .glyph,.gallery-actions .glyph,.place-label{
         transition:transform .3s var(--ease)
     }
-    .planner-modes [aria-pressed=true] .glyph{transform:translateY(-1px)}
     .composer,.composer-input{transition:box-shadow .22s,border-color .22s}
     .inspiration{animation:rise .44s var(--ease) .16s backwards}
     #plan-dialog[open],#trip-dialog[open],.message.arriving,#recovery:not([hidden]){animation:rise .28s var(--ease)}
@@ -320,8 +343,7 @@ button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 @media(prefers-reduced-motion:no-preference) and (hover:hover){
     .open-place:hover .place-label,.open-place:focus-visible .place-label{transform:translateY(-5px)}
     .send-button:enabled:hover .glyph{transform:translate(2px,-2px)}
-    .new-trip:hover .glyph{transform:rotate(90deg)}
     #next-places:hover .glyph{transform:translateX(2px)}
     #previous-places:hover .glyph{transform:translateX(-2px)}
-    .new-trip:hover,.access-submit:hover,.action-button.primary:hover{box-shadow:0 5px 16px #073d3428}
+    .access-submit:hover,.action-button.primary:hover{box-shadow:0 5px 16px #073d3428}
 }

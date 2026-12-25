@@ -39,20 +39,18 @@
                     <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
                 </button>
             </div>
-            <button class="new-trip" id="new-trip" type="button" data-symbol="plus">New trip</button>
+            <button class="new-trip" id="new-trip" type="button" data-symbol="chat">New AI chat</button>
             <div class="side-links">
+                <button type="button" id="home" data-symbol="home">Home</button>
                 <button type="button" id="browse" data-symbol="compass">Discover</button>
-                <form action="/plan" style="display:grid"><button type="submit" data-symbol="map">Plan my trip</button></form>
-                <form action="/travel" style="display:grid"><button type="submit" data-symbol="route">Route planner</button></form>
                 <button type="button" id="library-open" data-symbol="heart">Saved <span id="saved-count" hidden></span></button>
-                <button type="button" id="preferences-open" data-symbol="sliders">Travel preferences</button>
             </div>
             <nav class="trip-navigation" aria-labelledby="trip-list-heading">
                 <div class="recent-title">
-                    <h2 id="trip-list-heading">Recent trips</h2>
-                    <button id="toggle-search" type="button" aria-label="Search trips" aria-expanded="false" aria-controls="trip-search" data-symbol="search"></button>
+                    <h2 id="trip-list-heading">Recent chats</h2>
+                    <button id="toggle-search" type="button" aria-label="Search chats" aria-expanded="false" aria-controls="trip-search" data-symbol="search"></button>
                 </div>
-                <input id="trip-search" type="search" aria-label="Filter recent trips" placeholder="Search trip titles" hidden>
+                <input id="trip-search" type="search" aria-label="Filter recent chats" placeholder="Search chat titles" hidden>
                 <div class="trip-list" id="trip-list"></div>
             </nav>
             <p class="sidebar-note" id="storage-note" role="status">Trip history is saved in this tab.</p>
@@ -77,6 +75,7 @@
                         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="1" width="6" height="5" rx="1.5"/><path d="M10 6v4M4 14v-4h12v4"/><rect x="1" y="14" width="6" height="5" rx="1.5"/><rect x="13" y="14" width="6" height="5" rx="1.5"/></svg>
                         <span>Live workflow</span>
                     </button>
+                    <button id="chat-shrink" data-symbol="shrink" class="details-button" type="button" aria-label="Shrink chat to a small window" hidden><span>Small chat</span></button>
                     <button id="edit-trip" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
                 </div>
             </header>
@@ -87,14 +86,19 @@
                         <img class="hero-image" src="/assets/amalfi-coast.webp" width="1774" height="887" alt="" fetchpriority="high">
                         <div class="hero-content">
                             <h1 id="welcome-title">Where to <em>next?<svg class="pen-line" viewBox="0 0 200 16" aria-hidden="true" focusable="false"><path pathLength="1" d="M3 13 Q72 -2 195 6 Q164 6 139 11"/></svg></em></h1>
-                            <p>Start with a destination, a budget, or just an idea.</p>
+                            <p>Plan the whole trip, or just find the best way there.</p>
                         </div>
                         <button type="button" id="hero-place" data-symbol="pin">Amalfi Coast, Italy</button>
                     </section>
-                    <div id="planner-slot"></div>
+                    <nav class="plan-ways" id="plan-ways" aria-label="What to plan">
+                        <div class="plan-way"><span class="way-icon" data-symbol="map"></span>
+                            <div><a href="/plan">Plan my trip</a><p>A full day-by-day plan within your budget.</p></div><span class="way-go" aria-hidden="true">Start planning</span></div>
+                        <div class="plan-way"><span class="way-icon" data-symbol="route"></span>
+                            <div><a href="/travel">Route planner</a><p>Cab, train and flight routes, cheapest first.</p></div><span class="way-go" aria-hidden="true">Find routes</span></div>
+                    </nav>
                     <section class="inspiration" aria-labelledby="suggestions-title">
                         <div class="section-head">
-                            <h2 id="suggestions-title">Trip inspiration</h2>
+                            <h2 id="suggestions-title">Need ideas?</h2>
                             <div class="gallery-actions">
                                 <button type="button" id="all-places">View all</button>
                                 <button type="button" id="previous-places" data-symbol="left" aria-label="Previous destinations"></button>
@@ -114,13 +118,6 @@
 
             <div class="composer-area" id="composer-area">
                 <form class="composer content-width" id="composer">
-                    <div class="planner-modes" role="group" aria-label="What to plan">
-                        <span class="mode-indicator" aria-hidden="true"></span>
-                        <button type="button" data-mode="trip" data-symbol="map" aria-pressed="true">Full trip</button>
-                        <a href="/travel" data-symbol="route">Route planner</a>
-                        <button type="button" data-mode="hotel" data-symbol="bed" aria-pressed="false">Stays</button>
-                        <button type="button" data-mode="activity" data-symbol="pin" aria-pressed="false">Itinerary</button>
-                    </div>
                     <div class="composer-input">
                         <label class="visually-hidden" for="prompt">Describe your trip</label>
                         <textarea id="prompt" disabled rows="1" maxlength="4000" placeholder="Describe the trip you have in mind…" required></textarea>
@@ -131,6 +128,22 @@
                         <span class="price-hint" id="price-hint" hidden>Prices and availability can change.</span>
                     </div>
                 </form>
+            </div>
+            <div class="chat-dock" id="chat-dock">
+                <section class="chat-panel" id="chat-panel" aria-labelledby="chat-title" hidden>
+                    <header class="chat-head">
+                        <svg class="travel-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 11.5a9.5 9.5 0 0 1-9.5 9.5c-1.6 0-3.2-.4-4.5-1.05L2.6 21.4l1.4-4.8A9.5 9.5 0 1 1 21.5 11.5Z"/><g class="fly"><path transform="translate(12 11.6) rotate(45) scale(.5) translate(-11.5 -12)" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></g></svg>
+                        <h2 id="chat-title">Plan by chatting</h2>
+                        <button type="button" id="chat-expand" data-symbol="expand" aria-label="Open chat in full screen" title="Full screen"></button>
+                        <button type="button" id="chat-close" data-symbol="close" aria-label="Close chat" title="Close"></button>
+                    </header>
+                    <div class="chat-scroll" id="chat-scroll">
+                        <p class="chat-intro" id="chat-intro">Tell me where, when and your budget. I can look for flights and stays and plan your days.</p>
+                    </div>
+                    <div id="chat-slot"></div>
+                </section>
+                <span class="chat-hint" id="chat-hint">Prefer chatting? Plan with AI here</span>
+                <button type="button" class="chat-bubble" id="chat-bubble" aria-label="Plan by chatting" aria-expanded="false" aria-controls="chat-panel"><svg class="travel-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 11.5a9.5 9.5 0 0 1-9.5 9.5c-1.6 0-3.2-.4-4.5-1.05L2.6 21.4l1.4-4.8A9.5 9.5 0 1 1 21.5 11.5Z"/><g class="fly"><path transform="translate(12 11.6) rotate(45) scale(.5) translate(-11.5 -12)" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></g></svg></button>
             </div>
             <div id="messages-notice" role="status" hidden></div>
         </main>

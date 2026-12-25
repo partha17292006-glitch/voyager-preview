@@ -49,37 +49,6 @@ function workspacePage(title) {
     return body;
 }
 
-function editPreferences() {
-    const body=workspacePage("Travel preferences");
-    const settings=create("form","form-grid preference-grid");
-    const defaults=readLibrary().preferences||{};
-    body.append(create("p","day-note","These defaults apply to new trip forms. You can change them for each search."),settings);
-    for (const key of profileFields) {
-        const label=fields[key].closest("label").cloneNode(true);
-        label.hidden=false;
-        const control=label.querySelector("input,select");
-        control.disabled=false;
-        if (control.tagName==="SELECT") control.value=(control.querySelector("[selected]")||control.options[0]).value;
-        else control.value=control.defaultValue;
-        if (defaults[key]!=null) control.value=Array.isArray(defaults[key])?defaults[key].join(", "):defaults[key];
-        settings.append(label);
-    }
-    const save=create("button","action-button primary","Save preferences");
-    save.type="submit";
-    const status=create("p","day-note wide");
-    status.setAttribute("role","status");
-    settings.append(save,status);
-    settings.onsubmit=async event=>{
-        event.preventDefault();
-        const library=readLibrary();
-        library.preferences=Object.fromEntries(new FormData(settings));
-        library.preferences.hotel_requirements=splitList(library.preferences.hotel_requirements);
-        save.disabled=true;
-        await saveLibrary(library,status,"Preferences saved.");
-        save.disabled=false;
-    };
-}
-
 function setupWorkspace() {
     const modal = document.getElementById("plan-dialog");
     document.getElementById("plan-close").onclick = () => modal.close();

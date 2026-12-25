@@ -96,14 +96,17 @@ html[data-theme="dark"] .trip-delete:hover,html[data-theme="dark"] .trip-delete:
 html[data-theme="dark"] .avatar{background:#1d2c26;color:#b0e1ce}
 html[data-theme="dark"] .profile-text button{color:#8da89f}
 html[data-theme="dark"] .conversation-scroll{scrollbar-color:#27302c transparent}
-html[data-theme="dark"] #flow-toggle{color:#a0b7b0}
+html[data-theme="dark"] #flow-toggle,html[data-theme="dark"] #chat-shrink{color:#a0b7b0}
 html[data-theme="dark"] .topbar #edit-trip{border:1px solid #1f302a;background:#181f1c}
 html[data-theme="dark"] .topbar #edit-trip:hover{background:#1a2a24}
 html[data-theme="dark"] .pen-line{stroke:#422e05}
-html[data-theme="dark"] #planner-slot .composer{background:#141414;border:1px solid #242c28;box-shadow:0 15px 34px -12px #00000048,0 3px 8px #00000010}
-html[data-theme="dark"] .planner-modes button,html[data-theme="dark"] .planner-modes a{color:#96aca5}
-html[data-theme="dark"] #planner-slot .composer:focus-within{border-color:#498072;box-shadow:0 10px 25px #0000002e,0 0 0 3px #2e7b6220}
 html[data-theme="dark"] #prompt::placeholder{color:#899b95}
+html[data-theme="dark"] .plan-ways{background:#141414;border:1px solid #242c28;box-shadow:0 15px 34px -12px #00000048,0 3px 8px #00000010}
+html[data-theme="dark"] .plan-way:focus-within{outline:3px solid #377a63}
+html[data-theme="dark"] .side-links [aria-current]{background:var(--mint,#19211e)}
+html[data-theme="dark"] .chat-bubble{color:#141414;box-shadow:0 8px 22px #00000080}
+html[data-theme="dark"] .chat-hint{background:#141414;border:1px solid #242c28;box-shadow:0 5px 16px #00000030}
+html[data-theme="dark"] .chat-panel{background:#141414;border:1px solid #242c28;box-shadow:0 18px 44px -10px #00000070}
 html[data-theme="dark"] .send-button:disabled{color:#1b2623;background:#82b5a8}
 html[data-theme="dark"] .send-button:not(:disabled){box-shadow:0 4px 10px #00000044}
 html[data-theme="dark"] .gallery-actions button:not(#all-places){border:1px solid #282f2d;color:#b5dbcf}
@@ -130,7 +133,7 @@ html[data-theme="dark"] #intro{color:#96ada5}
 html[data-theme="dark"] #submit:disabled{background:#89ada5}
 html[data-theme="dark"] #submit:disabled::after{border:2px solid #14141478;border-top-color:#141414}
 html[data-theme="dark"] .usage-grid span{color:#98aea4}
-@media(prefers-reduced-motion:no-preference) and (hover:hover){html[data-theme="dark"] .new-trip:hover,html[data-theme="dark"] .access-submit:hover,html[data-theme="dark"] .action-button.primary:hover{box-shadow:0 5px 16px #00000050}}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){html[data-theme="dark"] .access-submit:hover,html[data-theme="dark"] .action-button.primary:hover{box-shadow:0 5px 16px #00000050}}
 /* tripplan.css */
 html[data-theme="dark"] #trip-plan{background:#151615}
 html[data-theme="dark"] .plan-alert{color:#e69e78}

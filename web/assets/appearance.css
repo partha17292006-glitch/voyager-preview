@@ -29,9 +29,15 @@ html[data-theme="dark"] .theme-toggle:hover{background:#1f2724;color:#d9efe7}
    voyager.css switches this on for every page. A browser that does not know it simply opens the page. */
 @media(prefers-reduced-motion:no-preference){
     .hero,.plan-main[data-view="form"] .plan-hero{view-transition-name:photo}
-    #planner-slot .composer,.plan-main[data-view="form"] .search-card{view-transition-name:journey-card}
+    .plan-ways,.plan-main[data-view="form"] .search-card{view-transition-name:journey-card}
     .brand{view-transition-name:brand}
     ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.7s;animation-timing-function:cubic-bezier(.5,0,.15,1)}
     ::view-transition-old(photo),::view-transition-new(photo){height:100%;object-fit:cover}
     ::view-transition-group(photo){border-radius:22px;overflow:clip}
+    .chat-moving .hero,.chat-moving .plan-ways{view-transition-name:none}
+    .chat-moving .chat-panel,.chat-moving.chat-full{view-transition-name:chat-window}
+    ::view-transition-group(chat-window){animation-duration:.5s;background:var(--canvas);box-shadow:0 18px 44px -10px #16322738;border-radius:19px;overflow:clip}
+    ::view-transition-old(chat-window),::view-transition-new(chat-window){height:100%;object-fit:none;object-position:top}
+    ::view-transition-old(chat-window){animation-duration:.15s}
+    ::view-transition-new(chat-window){animation-duration:.28s;animation-delay:.2s}
 }
