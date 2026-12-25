@@ -24,3 +24,14 @@ html[data-theme="dark"] .theme-toggle:hover{background:#1f2724;color:#d9efe7}
 }
 @media(max-width:800px){.rail-resizer{display:none}}
 @media(prefers-reduced-motion:reduce){.app,.sidebar{transition:none!important}}
+
+/* Moving between the home page, Plan my trip and Route planner: the photo and the form glide to their new place and the rest fades.
+   voyager.css switches this on for every page. A browser that does not know it simply opens the page. */
+@media(prefers-reduced-motion:no-preference){
+    .hero,.plan-main[data-view="form"] .plan-hero{view-transition-name:photo}
+    #planner-slot .composer,.plan-main[data-view="form"] .search-card{view-transition-name:journey-card}
+    .brand{view-transition-name:brand}
+    ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.7s;animation-timing-function:cubic-bezier(.5,0,.15,1)}
+    ::view-transition-old(photo),::view-transition-new(photo){height:100%;object-fit:cover}
+    ::view-transition-group(photo){border-radius:22px;overflow:clip}
+}

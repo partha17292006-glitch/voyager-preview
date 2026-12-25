@@ -101,7 +101,7 @@ html[data-theme="dark"] .topbar #edit-trip{border:1px solid #1f302a;background:#
 html[data-theme="dark"] .topbar #edit-trip:hover{background:#1a2a24}
 html[data-theme="dark"] .pen-line{stroke:#422e05}
 html[data-theme="dark"] #planner-slot .composer{background:#141414;border:1px solid #242c28;box-shadow:0 15px 34px -12px #00000048,0 3px 8px #00000010}
-html[data-theme="dark"] .planner-modes button{color:#96aca5}
+html[data-theme="dark"] .planner-modes button,html[data-theme="dark"] .planner-modes a{color:#96aca5}
 html[data-theme="dark"] #planner-slot .composer:focus-within{border-color:#498072;box-shadow:0 10px 25px #0000002e,0 0 0 3px #2e7b6220}
 html[data-theme="dark"] #prompt::placeholder{color:#899b95}
 html[data-theme="dark"] .send-button:disabled{color:#1b2623;background:#82b5a8}

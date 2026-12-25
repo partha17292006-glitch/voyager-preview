@@ -5,8 +5,8 @@
 body{letter-spacing:-.006em;-webkit-font-smoothing:antialiased}
 button{border:none;letter-spacing:inherit}
 button,input,select,textarea,.form-grid input,.form-grid select,.access input,.switches button{font-family:inherit}
-button{transition:background-color .16s,color .16s,box-shadow .16s,transform .16s}
-button:active:not(:disabled){transform:translateY(1px)}
+button,.planner-modes a{transition:background-color .16s,color .16s,box-shadow .16s,transform .16s}
+button:active:not(:disabled),.planner-modes a:active{transform:translateY(1px)}
 .glyph{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .brand{font-size:26px;font-weight:800;letter-spacing:-1.35px;gap:10px}
 .brand-period{color:var(--green)}
@@ -82,8 +82,8 @@ button:active:not(:disabled){transform:translateY(1px)}
 #planner-slot .composer-area{padding:0;background:transparent;border:0}
 #planner-slot .composer{width:100%;background:#fff;border-radius:19px;padding:0 22px 15px;border:1px solid #dae5df;box-shadow:0 15px 34px -12px #16322724,0 3px 8px #13362708}
 .planner-modes{position:relative;gap:clamp(18px,3cqw,39px);border-bottom:1px solid var(--border)}
-.planner-modes button{background:none;display:flex;align-items:center;justify-content:center;gap:8px;min-height:59px;white-space:nowrap;position:relative;font-size:15px;font-weight:550;color:#526962;padding:0 3px}
-.planner-modes button[aria-pressed=true],.planner-modes button:hover{color:var(--green)}
+.planner-modes button,.planner-modes a{text-decoration:none;background:none;display:flex;align-items:center;justify-content:center;gap:8px;min-height:59px;white-space:nowrap;position:relative;font-size:15px;font-weight:550;color:#526962;padding:0 3px}
+.planner-modes button[aria-pressed=true],.planner-modes button:hover,.planner-modes a:hover{color:var(--green)}
 .planner-modes button[aria-pressed=true]{font-weight:700}
 .mode-indicator{position:absolute;bottom:-1px;left:0;height:3px;background:var(--green);border-radius:3px;pointer-events:none}
 #planner-slot .composer-input{padding:14px 0 0;border:0;box-shadow:none;align-items:center;min-height:60px}
@@ -250,7 +250,7 @@ button:active:not(:disabled){transform:translateY(1px)}
     #planner-slot{width:94%;margin-top:-64px}
     #planner-slot .composer{padding:0 12px 11px;border-radius:15px}
     .planner-modes{gap:0;justify-content:space-between}
-    .planner-modes button{flex-direction:column;gap:3px;padding:0 4px;min-height:61px;font-size:12px}
+    .planner-modes button,.planner-modes a{flex-direction:column;gap:3px;padding:0 4px;min-height:61px;font-size:12px}
     .planner-modes .glyph{width:18px;height:18px}
     #planner-slot #prompt{font-size:16px;padding:6px 0 4px;min-height:60px;line-height:1.45}
     #planner-slot .composer-input{align-items:center;padding-top:9px;gap:8px}
@@ -297,6 +297,7 @@ button:active:not(:disabled){transform:translateY(1px)}
 @keyframes rotate{to{transform:rotate(360deg)}}
 @keyframes toast{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:no-preference){
+    @view-transition{navigation:auto}
     .hero-content h1,.login-caption h2{animation:rise .46s var(--ease) backwards}
     .hero-content p,.login-caption p{animation:rise .44s var(--ease) .075s backwards}
     .pen-line path{stroke-dasharray:1;animation:write-line .62s var(--ease) .28s backwards}

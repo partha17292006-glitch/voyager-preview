@@ -54,6 +54,7 @@ const pictograms={
     plane:"m20 7-5 5 1 8-2 1-4-7-4 3-1 3-2-2-2-2 3-1 3-4-6-4 1-2 8 1 5-4q3-2 5-1 2 2 0 6Z",
     bed:"M3 19v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 16h18M5 11V6q0-2 2-2h10q2 0 2 2v5M12 7v4",
     pin:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    route:"M8 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M21 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M8 18.5h8.5a3.25 3.25 0 0 0 0-6.5h-9a3.25 3.25 0 0 1 0-6.5H16",
     left:"M15 6l-6 6 6 6",right:"M9 6l6 6-6 6",send:"m21 3-7 18-4-8-8-4 19-6Zm0 0L10 13",
     chat:"M21 11.5a9 9 0 0 1-9 9c-1.5 0-3.2-.4-4.2-.95L3 21l1.35-4.8A9 9 0 1 1 21 11.5Z",
     time:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2"
@@ -84,7 +85,9 @@ function moveIndicator() {
     line.style.transform="translateX("+selected.offsetLeft+"px)";
 }
 function updatePlanner(trip) {
-    const home=!trip.messages.length, mode=trip.mode||"trip";
+    const home=!trip.messages.length;
+    if (home && trip.mode==="flight") trip.mode="trip"; // An old unsent Flights tab: that tab now opens /travel.
+    const mode=trip.mode||"trip";
     const bar=document.getElementById("composer-area");
     const host=home?document.getElementById("planner-slot"):workspace;
     if (bar.parentElement!==host) host.append(bar);
@@ -293,7 +296,7 @@ function setupDiscovery() {
     for(const el of document.querySelectorAll("[data-symbol]")) el.prepend(glyph(el.dataset.symbol));
     const indicatorObserver=new ResizeObserver(moveIndicator);
     indicatorObserver.observe(document.querySelector(".planner-modes"));
-    for (const button of document.querySelectorAll(".planner-modes button")) indicatorObserver.observe(button);
+    for (const button of document.querySelectorAll(".planner-modes button,.planner-modes a")) indicatorObserver.observe(button);
     for(const button of document.querySelectorAll(".planner-modes button")) button.onclick=()=>{
         activeTrip().mode=button.dataset.mode;
         updatePlanner(activeTrip());updateComposer(activeTrip());saveSession();elements.prompt.focus();

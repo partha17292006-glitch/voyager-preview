@@ -90,14 +90,14 @@ def cache_key(kind, params):
     return hashlib.sha256(json.dumps([kind, params], sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _search(service, kind, params, call, cache, fresh, used):
+def _search(service, kind, params, call, cache, fresh, used, limit=UNCOUNTED):
     """One cached provider call. `used` is what the run has already spent, for optional searches."""
     key = cache_key(kind, params)
     if not fresh and (hit := cache.get(key)):
         return Found(hit[0], 0, hit[1])
     if used >= OPTIONAL_LIMIT:
         return Found([], skipped=True)
-    limit = OPTIONAL_LIMIT - used if used else UNCOUNTED
+    limit = OPTIONAL_LIMIT - used if used else limit
     # fresh must also bypass the provider layer's own short cache.
     tokens = [(searches_left, searches_left.set(limit)), (refresh_fares, refresh_fares.set(fresh)),
               (oldest_fare, oldest_fare.set(None))]
@@ -106,7 +106,7 @@ def _search(service, kind, params, call, cache, fresh, used):
         requests = limit - searches_left.get()
         quoted = oldest_fare.get() or datetime.fromtimestamp(time.time(), UTC)
     except ProviderError as exc:
-        if not searches_left.get():
+        if used and not searches_left.get():
             return Found([], limit, skipped=True)
         exc.service, exc.requests = service, limit - searches_left.get()
         raise
@@ -125,13 +125,13 @@ def in_window(moment, window):
     return start <= hour < end
 
 
-def _flights(service, origin, destination, day, window, trip, cache, fresh):
+def flights(service, origin, destination, day, window, trip, cache, fresh, limit=UNCOUNTED):
     one_way = trip.model_copy(update={"departure_date": day, "return_date": None, "trip_type": "one_way",
                                       "flight_max_price": None})  # the cheapest price must stay known
     params = one_way.model_dump(include={"adults", "child_ages", "currency", "cabin", "nonstop"})
     params.update(origin=origin, destination=destination, day=day)
     found = _search(service, "flight", params,
-                    lambda: serp_flight(origin, destination, one_way, None)[0], cache, fresh, 0)
+                    lambda: serp_flight(origin, destination, one_way, None)[0], cache, fresh, 0, limit)
     if window:
         kept = [option for option in found.options if in_window(option.departure, window)]
         found.removed, found.options = len(found.options) - len(kept), kept
@@ -139,12 +139,12 @@ def _flights(service, origin, destination, day, window, trip, cache, fresh):
 
 
 def outbound(form, route, trip, cache, fresh=False):
-    return _flights("outbound flights", route.origin_code, route.destination_code, form.leave,
+    return flights("outbound flights", route.origin_code, route.destination_code, form.leave,
                     form.leave_window, trip, cache, fresh)
 
 
 def returning(form, route, trip, cache, fresh=False):
-    return _flights("return flights", route.destination_code, route.origin_code, form.back,
+    return flights("return flights", route.destination_code, route.origin_code, form.back,
                     form.back_window, trip, cache, fresh)
 
 

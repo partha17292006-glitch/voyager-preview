@@ -43,6 +43,7 @@
             <div class="side-links">
                 <button type="button" id="browse" data-symbol="compass">Discover</button>
                 <form action="/plan" style="display:grid"><button type="submit" data-symbol="map">Plan my trip</button></form>
+                <form action="/travel" style="display:grid"><button type="submit" data-symbol="route">Route planner</button></form>
                 <button type="button" id="library-open" data-symbol="heart">Saved <span id="saved-count" hidden></span></button>
                 <button type="button" id="preferences-open" data-symbol="sliders">Travel preferences</button>
             </div>
@@ -116,7 +117,7 @@
                     <div class="planner-modes" role="group" aria-label="What to plan">
                         <span class="mode-indicator" aria-hidden="true"></span>
                         <button type="button" data-mode="trip" data-symbol="map" aria-pressed="true">Full trip</button>
-                        <button type="button" data-mode="flight" data-symbol="plane" aria-pressed="false">Flights</button>
+                        <a href="/travel" data-symbol="route">Route planner</a>
                         <button type="button" data-mode="hotel" data-symbol="bed" aria-pressed="false">Stays</button>
                         <button type="button" data-mode="activity" data-symbol="pin" aria-pressed="false">Itinerary</button>
                     </div>

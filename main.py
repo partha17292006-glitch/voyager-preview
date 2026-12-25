@@ -38,6 +38,7 @@ from config.model_errors import AUTH_ERRORS, BAD_REQUESTS, CONNECTION_ERRORS, RA
 from schemas.planner import ChatRequest, ChatResponse, TripPlan
 from itinerary_pdf import render_pdf
 from trip_agent.api import add_plan_routes
+from travel.api import add_travel_routes
 
 bearer = HTTPBearer(auto_error=False)
 session_key_format = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -133,6 +134,8 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if not path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-store"
+        elif path.endswith((".css", ".js")):  # ask for a newer file each time, or a new page can run with old styles
+            response.headers["Cache-Control"] = "no-cache"
         return response
     app.mount("/assets", StaticFiles(directory=web_directory / "assets"), name="assets")
 
@@ -227,6 +230,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         return run()
 
     add_plan_routes(app, live_turn)
+    add_travel_routes(app, live_turn)
     return app
 
 

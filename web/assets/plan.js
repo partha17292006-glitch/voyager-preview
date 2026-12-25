@@ -1,7 +1,7 @@
 "use strict";
 // Plan My Trip. All data is inserted as text, never as HTML.
 (() => {
-    const accountId = document.documentElement.dataset.account;
+    const {accountId, el, add, api, stored, store, rupees, localDate, when, link} = window.Voyager;
     const WAIT_MS = 200000;
     const BUDGETS = [
         ["total", "Total for the trip", "Flights, hotel and itinerary together."],
@@ -18,18 +18,6 @@
     const form = $("plan-form");
     const state = {runId: null, body: null, checked: null, busy: false};
 
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text !== undefined && text !== null) node.textContent = text;
-        return node;
-    }
-
-    function add(parent, ...children) {
-        parent.append(...children.filter(Boolean));
-        return parent;
-    }
-
     function button(text, className, handler) {
         const node = el("button", className, text);
         node.type = "button";
@@ -41,61 +29,9 @@
         return items.length ? add(el("ul", className), ...items.map(item => el("li", "", item))) : null;
     }
 
-    // ---- Who is asking -------------------------------------------------------------------
-
-    function newToken() {
-        const bytes = crypto.getRandomValues(new Uint8Array(32));
-        return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-    }
-
-    const stored = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
-    const store = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* private mode */ } };
-
-    function sessionToken() {
-        let token = stored("voyager-plan-token");
-        if (!token) {
-            try { token = JSON.parse(stored("voyager-session-v1"))?.token; } catch { /* unreadable chat session */ }
-            token ||= newToken();
-            store("voyager-plan-token", token);
-        }
-        return token;
-    }
-
-    const token = accountId ? null : sessionToken();
-
-    function api(path, body, signal) {
-        const headers = {"Content-Type": "application/json"};
-        if (accountId) {
-            headers["X-Voyager"] = "1";
-            headers["X-Voyager-Account"] = accountId;
-        } else headers.Authorization = "Bearer " + token;
-        const options = {headers, signal};
-        if (body !== undefined) Object.assign(options, {method: "POST", body: JSON.stringify(body)});
-        return fetch(path, options);
-    }
-
     // ---- Money and dates -----------------------------------------------------------------
 
-    // The same text as trip_agent.form.rupees: two decimals only when there are paise.
-    function rupees(minor) {
-        return "₹" + (minor / 100).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}).replace(/\.00$/, "");
-    }
-
     const range = (low, high) => low === high ? rupees(high) : rupees(low) + " to " + rupees(high);
-
-    // Flight and visit times are local, so they are shown as written, with no time zone change.
-    function localDate(text) {
-        const [, y, m, d, hour, minute] = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(text) || [];
-        return y ? new Date(Date.UTC(y, m - 1, d, hour || 0, minute || 0)) : null;
-    }
-
-    function when(text, time = true) {
-        const date = localDate(text || "");
-        if (!date) return "";
-        const options = {weekday: "short", day: "numeric", month: "short", timeZone: "UTC"};
-        if (time) Object.assign(options, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
-        return date.toLocaleString("en-GB", options);
-    }
 
     const moment = value => new Date(value).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
 
@@ -674,15 +610,6 @@
     }
 
     // ---- Results -------------------------------------------------------------------------
-
-    function link(url, text) {
-        let parsed;
-        try { parsed = new URL(url); } catch { return null; }
-        if (!["http:", "https:"].includes(parsed.protocol)) return null;
-        const node = el("a", "source-link", text);
-        Object.assign(node, {href: parsed.href, target: "_blank", rel: "noopener noreferrer"});
-        return node;
-    }
 
     const section = (title, ...children) => add(el("section", "plan-detail"), el("h4", "", title), ...children);
 
