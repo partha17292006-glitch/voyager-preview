@@ -201,3 +201,8 @@ def food(trip, words, cache, fresh=False, used=0):
 
 def day_trips(trip, cache, fresh=False, used=0):
     return _maps("day trips", "day trips", "day trips from " + trip.destination, "activity", trip, cache, fresh, used)
+
+
+def interest(trip, words, cache, used=0):
+    """One search for places that match the traveler's own words. Always optional."""
+    return _maps("places", "interest", f"{words} in {trip.destination}", "activity", trip, cache, False, used)

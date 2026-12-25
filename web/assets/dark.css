@@ -99,10 +99,9 @@ html[data-theme="dark"] .conversation-scroll{scrollbar-color:#27302c transparent
 html[data-theme="dark"] #flow-toggle,html[data-theme="dark"] #chat-shrink{color:#a0b7b0}
 html[data-theme="dark"] .topbar #edit-trip{border:1px solid #1f302a;background:#181f1c}
 html[data-theme="dark"] .topbar #edit-trip:hover{background:#1a2a24}
-html[data-theme="dark"] .pen-line{stroke:#422e05}
 html[data-theme="dark"] #prompt::placeholder{color:#899b95}
 html[data-theme="dark"] .plan-ways{background:#141414;border:1px solid #242c28;box-shadow:0 15px 34px -12px #00000048,0 3px 8px #00000010}
-html[data-theme="dark"] .plan-way:focus-within{outline:3px solid #377a63}
+html[data-theme="dark"] .plan-way:has(:focus-visible){outline:3px solid #377a63}
 html[data-theme="dark"] .side-links [aria-current]{background:var(--mint,#19211e)}
 html[data-theme="dark"] .chat-bubble{color:#141414;box-shadow:0 8px 22px #00000080}
 html[data-theme="dark"] .chat-hint{background:#141414;border:1px solid #242c28;box-shadow:0 5px 16px #00000030}

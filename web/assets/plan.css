@@ -7,8 +7,8 @@ body { line-height: 1.5; }
 .back-link { margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; font-weight: 650; }
 .plan-top .theme-toggle { margin-left: 0; width: 40px; height: 40px; }
 .plan-main { padding-block: 24px 48px; overflow-wrap: anywhere; }
-.plan-main h1 { font: 530 clamp(32px, 5vw, 44px)/1.15 var(--display); letter-spacing: -.035em; margin: 0 0 10px; }
-.plan-main h2 { font: 530 clamp(23px, 3vw, 28px)/1.25 var(--display); letter-spacing: -.03em; margin: 8px 0 12px; }
+.plan-main h1 { font: 650 clamp(32px, 5vw, 44px)/1.15 "DM Sans",sans-serif; letter-spacing: -.035em; margin: 0 0 10px; }
+.plan-main h2 { font: 650 clamp(23px, 3vw, 28px)/1.25 "DM Sans",sans-serif; letter-spacing: -.03em; margin: 8px 0 12px; }
 .plan-main h3 { font-size: 18px; margin: 0; }
 .plan-main h4 { font-size: 15px; margin: 0 0 8px; }
 .plan-main h5 { font-size: 14px; margin: 0; }
@@ -180,7 +180,7 @@ fieldset.card > legend .tag { margin-left: -4px; }
 .trip-day[open] > summary::after { content: "\2212"; }
 .trip-day > summary > * { grid-column: 1; min-width: 0; }
 .day-when { font-size: 13px; font-weight: 650; }
-.plan-main .day-title { font: 530 21px/1.3 var(--display); letter-spacing: -.02em; margin: 2px 0; }
+.plan-main .day-title { font: 650 21px/1.3 "DM Sans",sans-serif; letter-spacing: -.02em; margin: 2px 0; }
 .day-sums { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; font-weight: 400; }
 .day-cost { font-variant-numeric: tabular-nums; }
 .plan-main .day-calm { margin: 14px 0 4px; font-size: 15px; }

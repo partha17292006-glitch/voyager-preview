@@ -39,6 +39,7 @@ from schemas.planner import ChatRequest, ChatResponse, TripPlan
 from itinerary_pdf import render_pdf
 from trip_agent.api import add_plan_routes
 from travel.api import add_travel_routes
+from finders.web import add_finder_routes
 
 bearer = HTTPBearer(auto_error=False)
 session_key_format = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -231,6 +232,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
 
     add_plan_routes(app, live_turn)
     add_travel_routes(app, live_turn)
+    add_finder_routes(app, live_turn)
     return app
 
 
