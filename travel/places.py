@@ -54,6 +54,8 @@ def find_places(typed: str) -> list[Place]:
     found = list(places.values())
     # The service can miss a city, or know only its namesakes elsewhere.
     known = offline(typed) if not found or city_key(typed) else []
+    # A school or college in the city is not the city, so the name must match too.
     missing = [city for city in known if not any(
-        distance((city.lat, city.lon), (place.lat, place.lon)) <= KNOWN_CITY_KM for place in found)]
+        city_key(place.label.split(",")[0]) == city_key(typed)
+        and distance((city.lat, city.lon), (place.lat, place.lon)) <= KNOWN_CITY_KM for place in found)]
     return (missing + found)[:PLACE_MATCHES]
