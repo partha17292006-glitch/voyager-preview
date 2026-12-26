@@ -39,10 +39,11 @@ def unique_options(options: list, limit: int) -> list:
 
 
 def run_worker(section: Section, worker, work: dict) -> dict:
+    reason = None
     try:
         return worker(work).model_dump(mode="json")
     except ProviderError as exc:
-        provider, retryable = str(exc), exc.retryable
+        provider, retryable, reason = str(exc), exc.retryable, getattr(exc, "message", None)
     except (*CONNECTION_ERRORS, TimeoutError):
         provider, retryable = "search or model provider", True
     except STATUS_ERRORS as exc:
@@ -51,7 +52,7 @@ def run_worker(section: Section, worker, work: dict) -> dict:
     except (OutputParserException, ValidationError):
         provider, retryable = "model response", True
     logger.warning("%s worker failed via %s", section, provider)
-    message = f"The {SECTION_NAMES[section]} lookup is temporarily unavailable." if retryable else (
+    message = reason or f"The {SECTION_NAMES[section]} lookup is temporarily unavailable." if retryable else (
         f"The {SECTION_NAMES[section]} provider could not complete this search."
     )
     return SectionResult(

@@ -38,6 +38,7 @@ from config.model_errors import AUTH_ERRORS, BAD_REQUESTS, CONNECTION_ERRORS, RA
 from schemas.planner import ChatRequest, ChatResponse, TripPlan
 from itinerary_pdf import render_pdf
 from trip_agent.api import add_plan_routes
+from trips.api import router as trips_router
 from travel.api import add_travel_routes
 from finders.web import add_finder_routes
 
@@ -106,6 +107,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(users.router)
+    app.include_router(trips_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation(request, exc):

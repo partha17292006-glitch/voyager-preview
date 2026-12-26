@@ -1,7 +1,7 @@
 import hashlib
 import json
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from threading import Lock
 import os
 import time
@@ -19,6 +19,7 @@ searches_left = ContextVar("searches_left", default=None)
 _cache_lock = Lock()
 _flight_cache = {}
 
+QUOTA_SECONDS = 300
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -27,6 +28,34 @@ class ProviderError(Exception):
         super().__init__(provider)
         self.retryable = retryable
         self.status = status  # the HTTP status, when the service answered
+
+
+class SearchesFinished(ProviderError):
+    """The month's web searches are used up. `message` is written for travelers."""
+    def __init__(self, renews=None):
+        super().__init__("SerpApi search limit", retryable=False, status=429)
+        when = f" They renew on {renews.day} {renews:%B}." if renews else " Please try again later."
+        self.message = "Our free searches for this month are finished." + when
+
+
+_quota = {}  # the key's digest -> (checked, searches left, renewal date)
+
+
+def check_searches_left(key):
+    """Stop before a search when none are left. The check is free, and a check that fails never blocks a search."""
+    name = hashlib.sha256(key.encode()).hexdigest()
+    checked, left, renews = _quota.get(name, (None, None, None))
+    if checked is None or time.monotonic() - checked >= QUOTA_SECONDS:
+        left = renews = None
+        try:
+            account = requests.get("https://serpapi.com/account.json", params={"api_key": key}, timeout=(3, 5)).json()
+            left = number(account.get("total_searches_left"))
+            renews = date.fromisoformat(text(account.get("plan_renewal_date"))[:10])
+        except Exception:  # an unread answer leaves `left` unknown
+            pass
+        _quota[name] = (time.monotonic(), left, renews)
+    if left is not None and left < 1:
+        raise SearchesFinished(renews)
 
 
 def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
@@ -110,6 +139,7 @@ def serp_search(params: dict) -> dict:
                 workflow.event(None, "Cached fares", "reused", kind="cache",
                                origin=params.get("departure_id"), destination=params.get("arrival_id"))
                 return cached[1]
+    check_searches_left(key)
     payload = request_json(
         "SerpApi", "GET", "https://serpapi.com/search.json", params={**params, "api_key": key}
     )

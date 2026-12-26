@@ -64,6 +64,11 @@
 - After you approve, I save this to `PLAN.md` and start with Stage 0, then Stage 1.
 - To save your usage I build it myself without helper agents, unless you want them.
 
+## Progress
+- **26 December 2026, Stage 0 done.** `check_searches_left` in `providers/provider.py` asks SerpApi's free account page, at most every 5 minutes.
+- **26 December 2026, Stage 1 done on this computer, not published.** Pages `web/trips.html` and `web/trip.html`, code in `trips/`, tables in `memory/migrations/005_trips.sql`. Tests: `test_my_trips.py`, `test_searches_left.py`, `trips_browser.cjs`.
+- **Extra limit:** 120 saves a minute for each person. Not yet run on PostgreSQL.
+
 ---
 
 # Voyager 5: a chat agent that builds your complete trip plan with you
