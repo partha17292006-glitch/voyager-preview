@@ -147,6 +147,10 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             status["accounts"] = "ready" if app.state.ready else "setup_required"
         return status
 
+    @app.get("/privacy", include_in_schema=False)
+    def privacy():
+        return FileResponse(web_directory / "privacy.html", media_type="text/html")
+
     @app.get("/", include_in_schema=False)
     def web_frontend(request: Request):
         if not app.state.accounts:

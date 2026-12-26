@@ -51,29 +51,10 @@ async function openRemote(trip, earlier=false) {
 }
 
 async function showAccount(profile) {
-    const body=workspacePage(profile.owner?"Manage access":"Your account");
+    const body=workspacePage(profile.owner?"Manage users":"Your account");
     const note=create("p","day-note","Signed in as "+profile.username);
     body.append(note);
     if (!profile.owner) return;
-    body.append(create("h3","","Private preview"));
-    const code=create("p","day-note","Each invitation works once and expires after 24 hours.");
-    const createInvite=action("Create invite",async () => {
-        createInvite.disabled=true;
-        try {
-            const invite=await accountApi("/invites","POST");
-            code.className="invite-code";
-            code.textContent=invite.code;
-        } catch(error) { code.textContent=error.message; }
-        finally { createInvite.disabled=false; }
-    });
-    createInvite.classList.add("primary");
-    body.append(createInvite, action("Cancel unused invites",async () => {
-        if (!confirm("Cancel all unused invitation codes?")) return;
-        try {
-            await accountApi("/invites","DELETE");
-            code.textContent="Unused invitations canceled.";
-        } catch(error) { code.textContent=error.message; }
-    }),code);
     try {
         const {members,usage}=await accountApi("/members");
         if (!body.contains(note)) return;
@@ -85,7 +66,7 @@ async function showAccount(profile) {
         }
         body.append(create("h3","","Usage · last 24 hours"),stats);
         body.append(create("h3","","Members"));
-        if (!members.length) body.append(create("p","day-note","Invite your first traveler to get started."));
+        if (!members.length) body.append(create("p","day-note","No one else has signed up yet."));
         for (const member of members) {
             const row=create("div","member-line");
             row.append(create("span","",member.name),action(member.enabled?"Disable":"Enable",async () => {
@@ -128,7 +109,7 @@ async function loadAccount() {
         accountLibrary={versions:[],...profile.library};
         libraryRevision=profile.revision;
         const link=document.querySelector("#account-open");
-        link.textContent=profile.owner?"Manage access":"My account";
+        link.textContent=profile.owner?"Manage users":"My account";
         link.onclick=()=>showAccount(profile);
         document.getElementById("profile-name").textContent=profile.username;
         document.getElementById("avatar").textContent=profile.username.slice(0,1).toUpperCase();

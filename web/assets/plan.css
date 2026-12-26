@@ -236,3 +236,5 @@ fieldset.card > legend .tag { margin-left: -4px; }
     .plan-main .trip-day > summary { margin-inline: -11px; padding-inline: 11px; }
     .stop { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+.log-out { background: none; border: 0; color: inherit; font: 600 15px "DM Sans", sans-serif; padding: 10px 6px; cursor: pointer; }
+.log-out:hover { text-decoration: underline; }

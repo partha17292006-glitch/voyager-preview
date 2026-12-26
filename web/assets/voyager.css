@@ -248,6 +248,15 @@ button:active:not(:disabled){transform:translateY(1px)}
 .password-field input{padding-right:69px}
 #reveal{background:none;position:absolute;top:0;right:4px;bottom:0;font-size:13px;font-weight:650;color:var(--green);padding:0 10px}
 .access-submit{border-radius:12px}
+.google-button{display:flex;align-items:center;justify-content:center;gap:11px;min-height:48px;border:1px solid var(--border);border-radius:12px;color:var(--ink);font-weight:650;text-decoration:none}
+.privacy-link{margin:22px 0 0;font-size:13px}
+.privacy-link a{color:var(--muted)}
+.google-button:hover{background:var(--sidebar)}
+.google-button svg{width:20px;height:20px}
+.access .or{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:13px;color:var(--muted)}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--border)}
+#google-row[hidden],.access label[hidden]{display:none}
+.account-box #logout{display:flex;align-items:center;gap:6px;width:auto;padding:0 8px;font-size:13px;font-weight:600}
 .usage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,45%),1fr));gap:10px}
 .usage-grid>div{background:var(--sidebar);padding:16px 14px;border-radius:14px;display:grid;gap:4px}
 .usage-grid strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--green);overflow-wrap:anywhere}
