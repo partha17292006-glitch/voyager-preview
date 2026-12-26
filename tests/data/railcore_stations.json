@@ -1,0 +1,100 @@
+{
+  "status": 200,
+  "captured": "2026-12-25T05:17:34.604544+00:00",
+  "request": {
+    "url": "https://ir.railcore.tech/v1/stations/search",
+    "params": {
+      "q": "Darjeeling",
+      "limit": 5
+    }
+  },
+  "body": {
+    "success": true,
+    "data": {
+      "results": [
+        {
+          "station_code": "DJ",
+          "station_name": "DARJEELING",
+          "display_name": "Darjeeling",
+          "city": "Darjeeling",
+          "state": "West Bengal",
+          "country": "IN",
+          "latitude": 27.03815,
+          "longitude": 88.26333,
+          "aliases": [],
+          "is_major": false,
+          "confidence": 0.95
+        },
+        {
+          "station_code": "DJRZ",
+          "station_name": "TO DARJEELING",
+          "display_name": "To Darjeeling",
+          "city": "To Darjeeling",
+          "state": null,
+          "country": "IN",
+          "latitude": 27.037851,
+          "longitude": 88.263354,
+          "aliases": [],
+          "is_major": false,
+          "confidence": 0.88
+        },
+        {
+          "station_code": "DBG",
+          "station_name": "DARBHANGA JN.",
+          "display_name": "Darbhanga Junction",
+          "city": "Darbhanga",
+          "state": "Bihar",
+          "country": "IN",
+          "latitude": 26.15709,
+          "longitude": 85.90757,
+          "aliases": [],
+          "is_major": false,
+          "confidence": 0.5890000000000001
+        },
+        {
+          "station_code": "DYD",
+          "station_name": "DARYABAD",
+          "display_name": "Daryabad",
+          "city": "Daryabad",
+          "state": "Uttar Pradesh",
+          "country": "IN",
+          "latitude": 26.8613,
+          "longitude": 81.55011,
+          "aliases": [],
+          "is_major": false,
+          "confidence": 0.5890000000000001
+        },
+        {
+          "station_code": "DARA",
+          "station_name": "DARA",
+          "display_name": "Dara",
+          "city": "Kota",
+          "state": "Rajasthan",
+          "country": "IN",
+          "latitude": 24.83261,
+          "longitude": 76.00578,
+          "aliases": [],
+          "is_major": false,
+          "confidence": 0.5890000000000001
+        }
+      ],
+      "query": "Darjeeling",
+      "limit": 5,
+      "enriched": false
+    },
+    "meta": {
+      "api_version": "v1",
+      "request_id": "req_01MANT43ZTECYNWR3WPRTNG5V7",
+      "trace_id": "trc_01MANT43ZVSA3J742561VJCT3P",
+      "timestamp": "2026-12-25T10:47:34.668+05:30",
+      "freshness": {
+        "mode": "live",
+        "retrieved_at": "2026-12-25T05:17:34.668Z"
+      }
+    }
+  },
+  "limits": {
+    "X-RailCore-RateLimit-Remaining": "59",
+    "X-RailCore-RateLimit-Day-Remaining": "99"
+  }
+}

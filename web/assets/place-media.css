@@ -1,0 +1,129 @@
+/* Keep the space for a photo stable while it loads. The enclosing card can be
+   much narrower than the window, for example alongside the workflow panel. */
+.with-photo.with-photo {
+    display: flow-root;
+    container-type: inline-size;
+    overflow-wrap: anywhere;
+}
+.with-photo > button.place-photo {
+    display: block;
+    position: relative;
+    float: inline-start;
+    width: min(28%, 154px);
+    aspect-ratio: 4 / 3;
+    padding: 0;
+    margin: 2px 18px 8px 0;
+    background: var(--sage);
+    border: 0;
+    border-radius: 13px;
+    overflow: hidden;
+    cursor: zoom-in;
+    color: white;
+}
+.with-photo.stay-photo > button.place-photo {
+    width: min(34%, 236px);
+    aspect-ratio: 7 / 5;
+}
+.place-photo .place-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    display: block;
+}
+.place-photo.loaded .place-image { opacity: 1; }
+.place-badge {
+    position: absolute;
+    bottom: 7px;
+    right: 7px;
+    color: white;
+    background: #071f1cd9;
+    border: 1px solid #ffffff40;
+    padding: 3px 7px;
+    border-radius: 16px;
+    font: 600 12px/1.25 "DM Sans", sans-serif;
+}
+.place-links, .place-controls, .place-gallery-head, .place-gallery-foot {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+}
+.place-links .source-link {
+    font: 650 14px/1.3 "DM Sans", sans-serif;
+    min-height: 40px;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    color: var(--green);
+    text-decoration: none;
+}
+.place-links .source-link::after { content: "↗"; font-size: 13px; }
+.place-links .source-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.place-gallery {
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    color: var(--ink);
+    background: var(--surface);
+    width: min(850px, 94vw);
+    max-height: 94dvh;
+    overscroll-behavior: contain;
+    box-shadow: 0 18px 90px #02171442;
+}
+.place-gallery::backdrop { background: #021714bc; }
+.place-gallery-head, .place-gallery-foot { padding: 12px 20px; justify-content: space-between; }
+.place-gallery-title { flex: 1; min-width: 0; }
+.place-credit { font-size: 13px; color: var(--muted); }
+.place-gallery-head h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: 620 clamp(18px, 3vw, 24px)/1.25 "DM Sans",sans-serif;
+    letter-spacing: -.025em;
+}
+.place-gallery button {
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    padding: 0;
+    color: var(--ink);
+    background: var(--sidebar);
+    cursor: pointer;
+    font: 400 26px/1 sans-serif;
+}
+.place-gallery button:hover { background: var(--sage); }
+.place-photo:focus-visible, .place-gallery button:focus-visible, .place-links a:focus-visible {
+    outline: 3px solid var(--green);
+    outline-offset: 2px;
+}
+.place-frame {
+    background: #101615;
+    display: grid;
+    place-items: center;
+    color: white;
+    height: min(60dvh, 550px);
+}
+.place-frame .place-image { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.place-counter { font: 600 14px/1.25 "DM Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.result-table .with-photo > button.place-photo { width: 96px; margin: 0 0 6px; float: none; }
+.result-table .with-photo { min-width: 112px; }
+@container (max-width: 450px) {
+    .with-photo.with-photo > button.place-photo {
+        float: none;
+        width: 100%;
+        aspect-ratio: 2 / 1;
+        margin: 0 0 12px;
+    }
+}
+@media (max-width: 550px) {
+    .place-gallery { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 19px 19px 0 0; }
+    .place-gallery-foot { justify-content: center; gap: 8px 20px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+    .place-frame { height: 47dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .place-photo .place-image { transition: opacity .2s ease-out, transform .3s ease-out; }
+    .place-photo:hover .place-image { transform: scale(1.045); }
+    .place-gallery[open] { animation: place-open .18s ease-out; }
+    @keyframes place-open { from { opacity: 0; transform: translateY(10px); } }
+}

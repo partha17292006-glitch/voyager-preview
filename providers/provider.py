@@ -23,14 +23,16 @@ TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
 
 
 class ProviderError(Exception):
-    def __init__(self, provider: str, *, retryable: bool):
+    def __init__(self, provider: str, *, retryable: bool, status: int | None = None):
         super().__init__(provider)
         self.retryable = retryable
+        self.status = status  # the HTTP status, when the service answered
 
 
 def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
     engine = kwargs.get("params", {}).get("engine")
     read_timeout = 20 if engine in {"google_maps", "google_hotels"} else 8
+    status = None
     for attempt in range(2):
         limits = turn_limits.current.get()
         timeout = (3, read_timeout)
@@ -40,8 +42,9 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
         remaining = searches_left.get()
         if provider == "SerpApi" and remaining is not None:
             if remaining <= 0:
-                raise ProviderError("SerpApi search limit", retryable=True)
+                raise ProviderError("SerpApi search limit", retryable=True, status=status)
             searches_left.set(remaining - 1)
+        status = None
         retryable = False
         retry_after = None
         customer = current.get()
@@ -53,6 +56,7 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
         try:
             with workflow.provider(provider, attempt+1, kwargs.get("params", {})) as output:
                 response = requests.request(method, url, timeout=timeout, **kwargs)
+                status = response.status_code
                 retryable = response.status_code in TRANSIENT_STATUS
                 retry_after = response.headers.get("Retry-After")
                 output.update(http_status=response.status_code, status="failed")
@@ -67,10 +71,10 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
         except (requests.RequestException, ValueError):
             pass
         if not retryable or attempt == 1:
-            raise ProviderError(provider, retryable=retryable)
+            raise ProviderError(provider, retryable=retryable, status=status)
         # Let the user retry later if the provider asks for a longer delay.
         if retry_after and retry_after not in {"0", "1"}:
-            raise ProviderError(provider, retryable=True)
+            raise ProviderError(provider, retryable=True, status=status)
         delay = 1 if retry_after == "1" else 0.25
         if limits and limits.remaining() <= delay:
             raise TimeoutError("Provider retry deadline")

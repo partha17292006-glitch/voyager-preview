@@ -185,7 +185,21 @@ class FlightOption(Option):
     duration_minutes: int | None = None
 
 
+class PlacePhoto(BaseModel):
+    thumbnail: str
+    original: str | None = None
+
+
+class PlaceMedia(BaseModel):
+    """Provider evidence for one place. Only used by the UI."""
+    photos: list[PlacePhoto] = Field(default_factory=list, max_length=5)
+    website_url: str | None = None
+    source_url: str | None = None
+    maps_url: str
+
+
 class PlaceOption(Option):
+    media: PlaceMedia | None = None
     coordinates: tuple[float, float] | None = None
     reviews: int | None = None
 
@@ -281,6 +295,7 @@ class TripPlan(BaseModel):
     hotel: HotelOption
     days: list[DayPlan]
     places: dict[str, str]
+    place_media: dict[str, PlaceMedia] = Field(default_factory=dict)
     coordinates: dict[str, tuple[float, float]] = Field(default_factory=dict)
     expenses: list[Expense]
     quoted_minor: int

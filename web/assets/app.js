@@ -88,7 +88,7 @@ function setDrawer(open, restoreFocus = true) {
     elements["menu-button"].setAttribute("aria-label", visible ? "Close trips menu" : "Open trips menu");
     workspace.inert = visible;
     if (visible) {
-        elements["new-trip"].focus();
+        document.getElementById("home").focus();
     } else if (restoreFocus && mobileLayout.matches) {
         elements["menu-button"].focus();
     }
@@ -100,6 +100,9 @@ function activate(trip) {
     elements.prompt.value = trip.draft;
     setDrawer(false, false);
     saveSession();
+    setFullChat(trip.messages.length > 0);  // a past conversation opens in full, a new one in the chat window
+    if (fullChat) openChat(false);
+    else slideChat(true);
     render("reply");
     elements.prompt.focus();
 }
@@ -116,7 +119,7 @@ function renderTripList() {
     const entries = session.trips.filter(trip => (trip.remote || trip.messages.length || trip.draft) &&
         trip.title.toLowerCase().includes(query));
     if (!entries.length) {
-        const empty = create("p", "trip-empty", query ? "No matching trips." : "Start a trip to see it here.");
+        const empty = create("p", "trip-empty", query ? "No matching chats." : "Your chats will show here.");
         elements["trip-list"].replaceChildren(empty);
         if (olderTrips) elements["trip-list"].append(action("Load earlier trips", listEarlierTrips));
         return;
@@ -264,6 +267,9 @@ function renderOption(option, trip, canSelect = false, headingLevel = "h3") {
     }
 
     const actions = optionActions(option, trip, canSelect);
+    if (option.kind !== "flight") {
+        PlaceView.attach(card, option, option.kind === "hotel" ? "View hotel" : "View place", actions);
+    }
     if (actions.childElementCount) card.append(actions);
     return card;
 }
@@ -289,7 +295,7 @@ function optionActions(option, trip, canSelect) {
             requestTurn(trip, {thread_id: trip.id, turn_id: crypto.randomUUID(), select_flight_id: option.id});
         }, pendingTrips.has(trip.id)));
     }
-    const source = safeSource(option.source_url);
+    const source = option.kind === "flight" && safeSource(option.source_url);
     if (source) {
         const link = create("a", "source-link", "View source ↗");
         link.href = source;
@@ -320,6 +326,8 @@ function resultTable(result, trip, selectable) {
         if (result.options.some(o => o.return_departure)) fields.push(["Return", o => o.return_departure ? localTime(o.return_departure) : "—"]);
         if (result.options.some(o => o.quoted_at)) fields.push(["Quoted", o => o.quoted_at ? new Date(o.quoted_at).toLocaleString() : "—"]);
     } else {
+        fields[0][1] = (o, i) => PlaceView.attach(create("div", "table-place", (i + 1) + ". " + o.title),
+            o, o.kind === "hotel" ? "View hotel" : "View place");
         fields.push(["Rating", o => o.rating == null ? "Unknown" : o.rating + " / 5"]);
         if (result.section === "hotel") fields.push(["Taxes", o => o.tax_inclusive ? "Included" : "Unconfirmed"]);
     }
@@ -471,7 +479,7 @@ function renderComparison(comparison, budget, trip, latest, request) {
             create("p", "day-note", localTime(flight.departure) + " → " + localTime(flight.arrival)));
         if (flight.return_departure) card.append(create("p", "day-note", "Return " + localTime(flight.return_departure)
             + (flight.return_arrival ? " → " + localTime(flight.return_arrival) : "")));
-        card.append(create("p", "plan-route", plan.hotel.title));
+        card.append(PlaceView.attach(create("div", "plan-route", plan.hotel.title), plan.hotel, "View hotel"));
         const facts = [Object.keys(plan.places).length + " visits"];
         if (plan.travel_minutes != null) facts.push(Math.floor(plan.travel_minutes / 60) + "h " + plan.travel_minutes % 60 + "m total travel");
         card.append(create("p", "day-note", facts.join(" · ")), create("p", "plan-reason", plan.reason));
@@ -494,17 +502,17 @@ function renderComparison(comparison, budget, trip, latest, request) {
             for (const note of day.notes) days.append(create("p", "day-note", note));
             if (!day.visits.length) days.append(create("p", "day-note", "Free time"));
             for (const v of day.visits) {
-                days.append(create("p", "day-note", v.start + "–" + v.end + " · " + plan.places[v.activity_id] +
-                    (v.provisional ? " · Verify" : "")));
+                const title = plan.places[v.activity_id];
+                days.append(PlaceView.attach(create("div", "day-note", v.start + "–" + v.end + " · " + title +
+                    (v.provisional ? " · Verify" : "")), {title, media: plan.place_media?.[v.activity_id]}));
             }
         }
         card.append(costs, days);
         for (const note of plan.warnings) card.append(create("p", "day-note", note));
         const links = create("div", "option-actions");
-        for (const [name, item] of [["Flight", flight], ["Hotel", plan.hotel]]) {
-            const href = safeSource(item.source_url);
-            if (!href) continue;
-            const link = create("a", "source-link", name + " ↗");
+        const href = safeSource(flight.source_url);
+        if (href) {
+            const link = create("a", "source-link", "Flight ↗");
             link.href = href;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
@@ -604,11 +612,11 @@ function render(scrollTo = "keep") {
     document.getElementById("edit-trip").disabled = pendingTrips.has(trip.id);
     const hasMessages = trip.messages.length > 0;
     updatePlanner(trip);
-    elements.welcome.hidden = hasMessages;
+    elements.welcome.hidden = fullChat;
     elements.conversation.hidden = !hasMessages;
-    elements["workspace-title"].textContent = hasMessages ? trip.title : "Trip planner";
-    elements["workspace-title"].title = hasMessages ? trip.title : "";
-    if (hasMessages) {
+    elements["workspace-title"].textContent = hasMessages && fullChat ? trip.title : "Trip planner";
+    elements["workspace-title"].title = hasMessages && fullChat ? trip.title : "";
+    if (fullChat) {
         elements["workspace-title"].setAttribute("role", "heading");
         elements["workspace-title"].setAttribute("aria-level", "1");
     } else {
@@ -635,7 +643,7 @@ function render(scrollTo = "keep") {
         elements["price-hint"].hidden = true;
     }
     updateComposer(trip);
-    const scroller = elements["conversation-scroll"];
+    const scroller = fullChat ? elements["conversation-scroll"] : document.getElementById("chat-scroll");
     const lastReply = elements.messages.lastElementChild;
     if (scrollTo === "reply" && !trip.failedRequest && lastReply?.classList.contains("assistant")) {
         scroller.scrollTop += lastReply.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;

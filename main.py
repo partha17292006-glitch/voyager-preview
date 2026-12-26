@@ -37,6 +37,9 @@ from config.models import make_model, provider_name
 from config.model_errors import AUTH_ERRORS, BAD_REQUESTS, CONNECTION_ERRORS, RATE_LIMITS, STATUS_ERRORS, insufficient_quota, limit_message
 from schemas.planner import ChatRequest, ChatResponse, TripPlan
 from itinerary_pdf import render_pdf
+from trip_agent.api import add_plan_routes
+from travel.api import add_travel_routes
+from finders.web import add_finder_routes
 
 bearer = HTTPBearer(auto_error=False)
 session_key_format = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -71,6 +74,7 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         chat_model = model if model is not None else make_model(agent=mode != "legacy")
         if chat_model is not None and app.state.accounts:
             chat_model = MeteredModel(chat_model)
+        app.state.model = chat_model
         app.state.chat_enabled = chat_model is not None
         if mode not in ("legacy", "classic", "agent", "planner", "specialists", "v5"):
             raise ValueError("Unknown VOYAGER_ENGINE")
@@ -131,6 +135,8 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if not path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-store"
+        elif path.endswith((".css", ".js")):  # ask for a newer file each time, or a new page can run with old styles
+            response.headers["Cache-Control"] = "no-cache"
         return response
     app.mount("/assets", StaticFiles(directory=web_directory / "assets"), name="assets")
 
@@ -140,6 +146,10 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         if app.state.accounts:
             status["accounts"] = "ready" if app.state.ready else "setup_required"
         return status
+
+    @app.get("/privacy", include_in_schema=False)
+    def privacy():
+        return FileResponse(web_directory / "privacy.html", media_type="text/html")
 
     @app.get("/", include_in_schema=False)
     def web_frontend(request: Request):
@@ -224,6 +234,9 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                 media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
         return run()
 
+    add_plan_routes(app, live_turn)
+    add_travel_routes(app, live_turn)
+    add_finder_routes(app, live_turn)
     return app
 
 

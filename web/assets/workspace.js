@@ -49,37 +49,6 @@ function workspacePage(title) {
     return body;
 }
 
-function editPreferences() {
-    const body=workspacePage("Travel preferences");
-    const settings=create("form","form-grid preference-grid");
-    const defaults=readLibrary().preferences||{};
-    body.append(create("p","day-note","These defaults apply to new trip forms. You can change them for each search."),settings);
-    for (const key of profileFields) {
-        const label=fields[key].closest("label").cloneNode(true);
-        label.hidden=false;
-        const control=label.querySelector("input,select");
-        control.disabled=false;
-        if (control.tagName==="SELECT") control.value=(control.querySelector("[selected]")||control.options[0]).value;
-        else control.value=control.defaultValue;
-        if (defaults[key]!=null) control.value=Array.isArray(defaults[key])?defaults[key].join(", "):defaults[key];
-        settings.append(label);
-    }
-    const save=create("button","action-button primary","Save preferences");
-    save.type="submit";
-    const status=create("p","day-note wide");
-    status.setAttribute("role","status");
-    settings.append(save,status);
-    settings.onsubmit=async event=>{
-        event.preventDefault();
-        const library=readLibrary();
-        library.preferences=Object.fromEntries(new FormData(settings));
-        library.preferences.hotel_requirements=splitList(library.preferences.hotel_requirements);
-        save.disabled=true;
-        await saveLibrary(library,status,"Preferences saved.");
-        save.disabled=false;
-    };
-}
-
 function setupWorkspace() {
     const modal = document.getElementById("plan-dialog");
     document.getElementById("plan-close").onclick = () => modal.close();
@@ -211,7 +180,9 @@ function openPlan(item) {
         cost.append(entry);
     }
     if (plan.unknowns.length) cost.append(create("p","plan-warning","Unpriced · "+plan.unknowns.join(", ")));
-    body.append(cost,create("h3","",plan.hotel.title),create("p","day-note",plan.flight.title+" · "+
+    const stay = create("div");
+    stay.append(create("h3","",plan.hotel.title));
+    body.append(cost,PlaceView.attach(stay, plan.hotel, "View hotel"),create("p","day-note",plan.flight.title+" · "+
         localTime(plan.flight.departure)+" → "+localTime(plan.flight.arrival)));
     if (plan.flight.return_departure) body.append(create("p","day-note","Return · "+localTime(plan.flight.return_departure)));
     const tabs=create("div","day-controls");
@@ -227,7 +198,7 @@ function openPlan(item) {
             const stop=create("article","timeline-stop");
             stop.append(create("span","visit-time",v.start+" – "+v.end),create("strong","",(i+1)+". "+plan.places[v.activity_id]),
                 create("p","day-note",v.travel_minutes+" min transfer · "+(v.hours || "Hours unconfirmed")));
-            timeline.append(stop);
+            timeline.append(PlaceView.attach(stop, {title: plan.places[v.activity_id], media: plan.place_media?.[v.activity_id]}));
         }
         if (day.visits.length) timeline.append(create("p","day-note",day.return_minutes+" min back · Local travel "+money(day.local_cost == null ? null : day.local_cost*100)));
         dayMap(mapBox,plan,day);

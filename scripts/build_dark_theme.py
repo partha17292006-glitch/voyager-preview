@@ -20,7 +20,7 @@ COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b")
 SHADOWS = ("box-shadow", "text-shadow")
 BACKGROUNDS = ("background", "background-color", "background-image")
 # Photos and map tiles keep their colours, so text drawn on a photo keeps its light colour.
-ON_PHOTO = re.compile(r"hero|open-place|place-label|\.coast|place-photo|map-number")
+ON_PHOTO = re.compile(r"hero|open-place|place-label|\.coast|place-photo|map-number|pen-line")
 
 # Lightness in OKLab: white becomes the dark page (0.19), the darkest ink becomes light text (0.94).
 PAGE, INK, INK_IN = 0.19, 0.94, 0.30

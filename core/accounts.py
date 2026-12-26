@@ -1,8 +1,9 @@
-"""Invite-only accounts. The browser never chooses its owner or a server session ID."""
+"""Accounts with open sign-up. The browser never chooses its owner or a server session ID."""
 import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from threading import BoundedSemaphore
@@ -11,9 +12,11 @@ from uuid import UUID, uuid4
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from typing import Annotated
 
+from core import google
 from core.capacity import Customer, DAY, charge, serialize
 from memory.storage import transaction
 
@@ -42,7 +45,7 @@ def resolve(request):
             JOIN voyager_users u ON u.id=s.account
             WHERE s.digest=? AND s.expires>? AND u.enabled=1""", (sid, int(time.time()))).fetchone()
     if row:
-        return Customer(db, row[0], sid), row[1], bool(row[2])
+        return Customer(db, row[0], sid, limited=not row[2]), row[1], bool(row[2])
 
 
 def signed_in(request: Request):
@@ -66,9 +69,18 @@ def planner_user(request: Request):
     return signed_in(request)[0]
 
 
+USERNAME = re.compile(r"[a-zA-Z0-9_.-]{3,40}")
+NAME_HELP = "Choose a username of 3 to 40 letters, numbers, dots, dashes or underscores."
+
+
+def has_owner(q):
+    return bool(q.execute("SELECT 1 FROM voyager_users WHERE owner=1").fetchone())
+
+
 class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    username: str = Field(min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_.-]+$")
+    username: str = Field(min_length=3, max_length=254)  # when logging in, also an email address
+    email: str = Field(default="", max_length=254)
     password: SecretStr = Field(min_length=1, max_length=256)
     code: SecretStr = Field(default=SecretStr(""), max_length=256)
 
@@ -81,23 +93,51 @@ def login_attempt(request, name):
     charge(db, "login", digest(name), [(digest(name), 300, 10)])
 
 
+def create_user(q, name, password_hash, recovery, owner=False, email=None, google=None):
+    uid = str(uuid4())
+    if not q.execute("""INSERT INTO voyager_users(id,name,password_hash,recovery_hash,owner,created,email,google)
+          VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+          (uid, name, password_hash, digest(recovery), int(owner), int(time.time()), email, google)).rowcount:
+        raise HTTPException(409, "That username or email is already taken. Log in, or choose another one.")
+    return uid
+
+
+def start_session(q, uid):
+    """The new cookie value. Only its digest is stored."""
+    now, token = int(time.time()), secrets.token_urlsafe(32)
+    q.execute("DELETE FROM voyager_sessions WHERE expires<=?", (now,))
+    q.execute("INSERT INTO voyager_sessions VALUES (?,?,?)", (digest(token), uid, now+7*DAY))
+    return token
+
+
+def give_cookie(request, response, name, value, seconds):
+    response.set_cookie(name, value, max_age=seconds, httponly=True, secure=request.app.state.secure,
+                        samesite="lax", path="/")
+
+
 @router.post("/access/{action}")
 def access(action: str, body: Credentials, request: Request, response: Response):
     if action not in {"signup", "login", "recover"}:
         raise HTTPException(404)
     db = request.app.state.db
-    name = body.username.lower()
+    name, email = body.username.strip().lower(), body.email.strip().lower()
     password, code = body.password.get_secret_value(), body.code.get_secret_value()
     login_attempt(request, name)
-    invalid = HTTPException(401, "Check your username, password or access code.")
+    invalid = HTTPException(401, "Check your username, email, password or recovery code.")
     if action != "login" and len(password) < 12:
         raise HTTPException(422, "Choose a password with at least 12 characters.")
+    if action == "signup":
+        if not USERNAME.fullmatch(name):
+            raise HTTPException(422, NAME_HELP)
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise HTTPException(422, "Enter your email address, such as name@example.com.")
     if not password_slots.acquire(timeout=2):
         raise HTTPException(429, "Please try again shortly.")
     try:
         with transaction(db, write=False) as q:
-            user = q.execute("SELECT id,password_hash,recovery_hash FROM voyager_users WHERE name=? AND enabled=1",
-                             (name,)).fetchone()
+            # A username has no @, so one box can take either.
+            user = q.execute("SELECT id,password_hash FROM voyager_users WHERE (name=? OR email=?) AND enabled=1",
+                             (name, name)).fetchone()
         if action == "login":
             try:
                 hasher.verify(user[1] if user else dummy, password)
@@ -109,26 +149,17 @@ def access(action: str, body: Credentials, request: Request, response: Response)
             new_hash = hasher.hash(password)
     finally:
         password_slots.release()
-    now = int(time.time())
-    token = secrets.token_urlsafe(32)
     recovery = secrets.token_urlsafe(24) if action != "login" else None
     with transaction(db) as q:
         serialize(q, 79365145)
-        q.execute("DELETE FROM voyager_sessions WHERE expires<=?", (now,))
         if action == "signup":
             configured = os.getenv("VOYAGER_OWNER_CODE", "")
-            first = not q.execute("SELECT 1 FROM voyager_users WHERE owner=1").fetchone()
-            if first:
-                if len(configured) < 32 or not hmac.compare_digest(digest(code), digest(configured)):
-                    raise invalid
-            elif not q.execute("DELETE FROM voyager_invites WHERE digest=? AND expires>?",
-                               (digest(code), now)).rowcount:
+            first = not has_owner(q)
+            if first and not code:
+                raise HTTPException(403, "This site is new. Enter the owner code to create the first account.")
+            if first and (len(configured) < 32 or not hmac.compare_digest(digest(code), digest(configured))):
                 raise invalid
-            uid = str(uuid4())
-            if not q.execute("""INSERT INTO voyager_users(id,name,password_hash,recovery_hash,owner,created)
-                  VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING""",
-                  (uid, name, new_hash, digest(recovery), int(first), now)).rowcount:
-                raise HTTPException(409, "Choose another username.")
+            uid = create_user(q, name, new_hash, recovery, owner=first, email=email)
         else:
             if not user:
                 raise invalid
@@ -142,10 +173,87 @@ def access(action: str, body: Credentials, request: Request, response: Response)
             elif not q.execute("SELECT 1 FROM voyager_users WHERE id=? AND password_hash=? AND enabled=1",
                                (uid, user[1])).fetchone():
                 raise invalid
-        q.execute("INSERT INTO voyager_sessions VALUES (?,?,?)", (digest(token), uid, now+7*DAY))
-    response.set_cookie(cookie(request), token, max_age=7*DAY, httponly=True, secure=request.app.state.secure,
-                        samesite="lax", path="/")
+        token = start_session(q, uid)
+    give_cookie(request, response, cookie(request), token, 7*DAY)
     return {"recovery_code": recovery}
+
+
+@router.get("/options")
+def options():
+    return {"google": google.keys() is not None}
+
+
+@router.get("/google")
+def google_start(request: Request):
+    if not google.keys():
+        raise HTTPException(404)
+    address, remember = google.begin(google.callback_url(request))
+    response = RedirectResponse(address, 303)
+    give_cookie(request, response, cookie(request) + "-google", remember, 600)
+    return response
+
+
+@router.get("/google/callback")
+def google_back(request: Request, state: str = "", code: str = ""):
+    """Known person: signed in. New person: they choose a username next."""
+    flow = cookie(request) + "-google"
+
+    def back(address):
+        response = RedirectResponse(address, 303)
+        response.delete_cookie(flow, path="/", secure=request.app.state.secure, httponly=True, samesite="lax")
+        return response
+
+    if not google.keys():
+        raise HTTPException(404)
+    login_attempt(request, "google " + (request.client.host if request.client else "unknown"))
+    try:
+        person = google.finish(google.callback_url(request), request.cookies.get(flow, ""), state, code)
+    except google.GoogleError:
+        return back("/?google=failed")
+    with transaction(request.app.state.db) as q:
+        user = q.execute("SELECT id,enabled FROM voyager_users WHERE google=?", (person,)).fetchone()
+        if user and not user[1]:
+            return back("/?google=off")
+        if user:
+            response = back("/")
+            give_cookie(request, response, cookie(request), start_session(q, user[0]), 7*DAY)
+            return response
+        now, token = int(time.time()), secrets.token_urlsafe(32)
+        q.execute("DELETE FROM voyager_google WHERE expires<=?", (now,))
+        q.execute("INSERT INTO voyager_google VALUES (?,?,?)", (digest(token), person, now+900))
+    response = back("/?google=new")
+    give_cookie(request, response, cookie(request) + "-join", token, 900)
+    return response
+
+
+class NewName(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(max_length=254)
+
+
+@router.post("/google/join")
+def google_join(body: NewName, request: Request, response: Response):
+    name = body.username.strip().lower()
+    login_attempt(request, name)
+    if not USERNAME.fullmatch(name):
+        raise HTTPException(422, NAME_HELP)
+    ticket = digest(request.cookies.get(cookie(request) + "-join", ""))
+    with transaction(request.app.state.db) as q:
+        serialize(q, 79365145)
+        found = q.execute("SELECT google FROM voyager_google WHERE digest=? AND expires>?",
+                          (ticket, int(time.time()))).fetchone()
+        if not found:
+            raise HTTPException(401, "This took too long. Please choose Continue with Google again.")
+        if not has_owner(q):
+            raise HTTPException(403, "The owner must create the first account with the owner code.")
+        # No password or recovery code can match these, so only Google opens this account.
+        uid = create_user(q, name, dummy, secrets.token_urlsafe(32), google=found[0])
+        q.execute("DELETE FROM voyager_google WHERE digest=?", (ticket,))
+        token = start_session(q, uid)
+    response.delete_cookie(cookie(request) + "-join", path="/", secure=request.app.state.secure, httponly=True,
+                           samesite="lax")
+    give_cookie(request, response, cookie(request), token, 7*DAY)
+    return {"recovery_code": None}
 
 
 @router.post("/logout")
@@ -155,23 +263,6 @@ def logout(request: Request, response: Response, identity=Depends(signed_in)):
         q.execute("DELETE FROM voyager_sessions WHERE digest=?", (user.session,))
     response.delete_cookie(cookie(request), path="/", secure=request.app.state.secure, httponly=True, samesite="lax")
     return {"ok": True}
-
-
-@router.post("/invites")
-def invite(user=Depends(owner)):
-    code = secrets.token_urlsafe(24)
-    now = int(time.time())
-    with transaction(user.db) as q:
-        q.execute("DELETE FROM voyager_invites WHERE expires<=?", (now,))
-        q.execute("INSERT INTO voyager_invites VALUES (?,?)", (digest(code), now+DAY))
-    return {"code": code}
-
-
-@router.delete("/invites")
-def cancel_invites(user=Depends(owner)):
-    with transaction(user.db) as q:
-        removed = q.execute("DELETE FROM voyager_invites").rowcount
-    return {"removed": removed}
 
 
 @router.get("/members")

@@ -8,14 +8,16 @@ const trip = {
     reply:"Here are the results.", retryable_sections:["hotel"],
     sections:[
         {section:"activity",status:"ok",options:[{id:"a",kind:"activity",title:"Example Park",
-            currency:"USD",source_url:"https://example.com/park",details:[]}],
+            currency:"USD",source_url:"https://example.com/park",details:[],
+            media:{photos:[{thumbnail:"https://lh3.googleusercontent.com/park"}]}}],
             days:[{day:1,activity_ids:["a"]}]},
         {section:"flight",status:"ok",historical:true,options:[{
             id:"archived",kind:"flight",title:"Fixture Air",currency:"INR",price:4200,
             cabin:"business",quoted_at:"2026-12-19T10:00:00Z",numbers:["FX2"],stops:0,
             departure:"2027-01-09T07:00:00",arrival:"2027-01-09T09:00:00",details:[]}]},
         {section:"hotel",display_format:"table",status:"ok",options:[{id:"h",kind:"hotel",
-            title:"Garden hotel",currency:"INR",price:3500,tax_inclusive:true,details:[]}]},
+            title:"Garden hotel",currency:"INR",price:3500,tax_inclusive:true,details:[],
+            media:{website_url:"https://hotel.example.org", photos:[{thumbnail:"https://lh3.googleusercontent.com/hotel"}]}}]},
         {section:"activity",display_format:"comparison",status:"ok",options:["Gallery","Town hall"].map(title =>
             ({id:title,kind:"activity",title,currency:"INR",details:[],rating:4.5}))},
         {section:"hotel",status:"error",message:"Hotel lookup unavailable.",options:[]}
@@ -32,6 +34,7 @@ async function run() {
         await page.route("**/*", async route => {
             const req = route.request();
             const url = new URL(req.url());
+            if (url.host === "lh3.googleusercontent.com") return route.fulfill({path:path.resolve(__dirname,"../web/assets/places/agra.webp")});
             if (url.host !== "localhost") return route.abort();
             if (url.pathname === "/chat/stream") {
                 const payload = req.postDataJSON();
@@ -67,6 +70,7 @@ async function run() {
                 return route.fulfill({contentType:"application/x-ndjson",body:frames.map((frame,i) =>
                     JSON.stringify({...frame,seq:i+1,elapsed_ms:i,turn_id:payload.turn_id})+"\n").join("")});
             }
+            if (["/travel","/plan"].includes(url.pathname)) return route.fulfill({contentType:"text/html",body:"<!doctype html><title>Route planner</title><link rel=\"stylesheet\" href=\"/assets/voyager.css\">"});
             const root = path.resolve(__dirname,"../web");
             const file = path.resolve(root,url.pathname === "/" ? "index.html" : url.pathname.slice(1));
             if (!file.startsWith(root+path.sep) || !fs.existsSync(file)) return route.abort();
@@ -122,8 +126,15 @@ async function run() {
         assert.deepEqual(await page.locator(".compact strong").allTextContents(),
             ["Kyoto","Jaipur","Varanasi","Istanbul","Udaipur","Bangkok","Puri","Agra","Venice"]);
         await page.locator(".compact .open-place").first().click();
-        await page.getByRole("button",{name:"Plan 4 days in Kyoto"}).click();
-        assert.match(await page.inputValue("#prompt"),/Kyoto, Japan/);
+        // A place opens the trip form with that place, not the chat.
+        await page.getByRole("button",{name:"Plan a trip to Kyoto"}).click();
+        await page.waitForURL("http://localhost/plan#to="+encodeURIComponent("Kyoto, Japan"));
+        await page.goBack();
+        await page.locator("#chat-bubble").waitFor();
+        assert.equal(await page.locator("#flow-toggle").isVisible() || await page.locator("#edit-trip").isVisible(),false,"chat tools only in full chat");
+        await page.click("#new-trip");
+        await page.fill("#prompt","Kyoto for the Gion lanes");
+        await page.evaluate(()=>{activeTrip().title="Kyoto, Japan";saveSession();render();});
         await page.click("#new-trip");
         await page.click("#toggle-search");
         await page.fill("#trip-search","kYOto");
@@ -131,21 +142,67 @@ async function run() {
         assert.match(await page.inputValue("#prompt"),/Gion|Arashiyama/);
         await page.click("#toggle-search");
         assert.equal(requests.length,0);
-        for (const mode of ["flight","activity","hotel"]) {
-            await page.click('.planner-modes [data-mode="'+mode+'"]');
-            await page.waitForFunction(()=>{
-                const tab=document.querySelector('.planner-modes [aria-pressed="true"]').getBoundingClientRect();
-                const line=document.querySelector(".mode-indicator").getBoundingClientRect();
-                return Math.abs(tab.left-line.left)<1 && Math.abs(tab.width-line.width)<1;
-            });
-            assert.match(await page.inputValue("#prompt"),/Kyoto/);
-            await page.click("#edit-trip");
-            assert.equal(await page.inputValue('#trip-form [name="scope"]'),mode);
-            await page.click("#close-trip");
+        // The home page offers the two planners as links, and the chat in a round button at the bottom right.
+        await page.addInitScript(()=>addEventListener("pagereveal",event=>{window.glided=Boolean(event.viewTransition);}));
+        const ways = page.locator(".plan-ways a");
+        assert.deepEqual(await ways.evaluateAll(els=>els.map(el=>[el.textContent,el.getAttribute("href")])),
+            [["Plan my trip","/plan"],["Route planner","/travel"],["Hotels","/hotels"],["Itinerary","/itinerary"]]);
+        await page.click("#chat-close");
+        for (const open of [()=>ways.nth(1).click(), ()=>ways.nth(1).press("Enter")]) {
+            await open();
+            await page.waitForURL("http://localhost/travel");
+            await page.waitForFunction(()=>window.glided!==undefined);  // set at the first paint, after load
+            assert.equal(await page.evaluate(()=>window.glided),true,"the page change is animated");
+            await page.goBack();
+            await page.locator("#chat-bubble").waitFor();
         }
-        await page.click('.planner-modes [data-mode="trip"]');
+        // An unsent trip saved with a tab that is gone comes back as a full trip.
+        await page.evaluate(()=>{activeTrip().mode="hotel";saveSession();});
+        await page.reload();
+        assert.equal(await page.evaluate(()=>activeTrip().mode),"trip");
+        assert.equal(await page.locator("#prompt").isVisible(),false);
+        assert.match(await page.innerText("#chat-hint"),/chatting/);
+        for (const width of [320,390,1280]) {
+            await page.setViewportSize({width,height:700});
+            await page.click("#chat-bubble");
+            await page.waitForFunction(()=>!document.getElementById("chat-panel").getAnimations().length);
+            const seen = await page.evaluate(()=>{
+                const box=id=>document.getElementById(id).getBoundingClientRect(), panel=box("chat-panel"), bubble=box("chat-bubble");
+                return {page:document.documentElement.scrollWidth>innerWidth, inside:panel.left>=0 && panel.top>=0 && bubble.right<=innerWidth && bubble.bottom<=innerHeight,
+                    round:bubble.width===bubble.height, corner:innerWidth-bubble.right<=24 && innerHeight-bubble.bottom<=24, clear:panel.bottom<=bubble.top,
+                    focus:document.activeElement.id};
+            });
+            assert.deepEqual(seen,{page:false,inside:true,round:true,corner:true,clear:true,focus:"prompt"},"Chat at "+width+"px");
+            await page.keyboard.press("Escape");
+            await page.locator("#chat-panel").waitFor({state:"hidden"});
+        }
+        await page.click("#chat-bubble");
         await page.fill("#prompt","Find flights and hotels");
         await page.click("#send");
+        // The first message stays in the window. Only the expand button makes the chat fill the page.
+        await page.locator("#chat-scroll .message.user").waitFor();
+        const size = await page.locator("#chat-panel").boundingBox();
+        assert(size.width>=400 && size.width<=480 && size.height>=450 && size.height<=640,JSON.stringify(size));
+        assert(await page.locator("#welcome").isVisible());
+        await page.click("#chat-expand");
+        assert.equal(await page.evaluate(()=>workspace.classList.contains("chat-moving")),true,"expanding is animated");
+        await page.waitForFunction(()=>!workspace.classList.contains("chat-moving"));
+        assert.equal(await page.locator("#welcome").isVisible(),false);
+        assert.equal(await page.locator("#chat-dock").isVisible(),false);
+        await page.locator("#conversation-scroll .message.user").waitFor();
+        await page.click("#chat-shrink");
+        await page.locator("#chat-scroll .message.user").waitFor();
+        await page.waitForFunction(()=>!workspace.classList.contains("chat-moving"));
+        await page.click("#chat-expand");
+        await page.waitForFunction(()=>!workspace.classList.contains("chat-moving"));
+        await page.click("#flow-toggle");
+        await page.click("#home");
+        assert.equal(await page.locator("#welcome").isVisible(),true);
+        assert.equal(await page.locator("#flow-panel").isVisible(),false,"Home closes the workflow");
+        assert.equal(await page.getAttribute("#home","aria-current"),"page");
+        await page.click("#chat-bubble");
+        await page.locator("#chat-scroll .message.user").waitFor();
+        await page.click("#chat-expand");
         const retry = page.getByRole("button",{name:"Retry request"});
         await retry.waitFor();
         await page.reload();
@@ -164,6 +221,9 @@ async function run() {
         assert.match(await archived.innerText(), /FX2/);
         assert.equal(await archived.locator("button").count(), 0);
         assert.equal(await page.locator(".result-table").count(), 2);
+        assert.equal(await page.locator(".day-plan .place-photo").count(), 1);
+        assert.equal(await page.locator(".result-table .place-photo").count(), 1);
+        assert.equal(await page.locator(".result-table .place-links a").getAttribute("href"), "https://hotel.example.org/");
         assert.match(await page.locator(".result-table").first().innerText(), /Garden hotel/);
         assert.equal(await page.locator(".result-table").last().locator("tr").first().locator("th").count(), 3);
         await page.click("#flow-toggle");
@@ -249,17 +309,17 @@ async function run() {
         await page.emulateMedia({reducedMotion:"reduce"});
         await page.click("#menu-button");
         await page.click("#new-trip");
+        await page.click("#chat-close");
         await page.click("#next-places");
         await page.click("#previous-places");
         assert.equal(await page.locator("#welcome").evaluate(el=>el.getAnimations({subtree:true}).length),0);
         assert.equal(await page.locator(".pen-line path").evaluate(el=>getComputedStyle(el).animationName),"none");
-        await page.click('[data-mode="flight"]');
-        await page.locator("#destinations .open-place").first().click();
-        await page.getByRole("button",{name:"Find flights to Kyoto"}).click();
+        await page.click("#chat-bubble");
+        await page.fill("#prompt","Plan a 4-day trip to Kyoto");
         assert.equal(requests.length,6);
         await page.click("#send");
         await page.waitForSelector(".assistant-copy");
-        assert.match(requests[6].payload.prompt,/^Find flights\n.*Kyoto/);
+        assert.match(requests[6].payload.prompt,/^Plan a 4-day trip to Kyoto/);
         await page.fill("#prompt","What about Friday?");
         await page.click("#send");
         await page.waitForFunction(()=>document.querySelectorAll(".assistant-copy").length===2);
@@ -283,7 +343,7 @@ async function run() {
         for (const [width, height] of [[1920,950],[1583,770],[1440,800],[1366,680],[1100,700],[1099,700],[801,700],[768,900],[375,700],[320,600]]) {
             await page.setViewportSize({width,height});
             for (const open of [false,true]) {
-                if (open) await page.click("#flow-toggle");
+                if (open) { await page.evaluate(()=>{setFullChat(true);render("end");}); await page.click("#flow-toggle"); }
                 const spill = await page.evaluate(() => {
                     const box = el => el.getBoundingClientRect();
                     const chat = document.querySelector(".workspace"), panel = document.getElementById("flow-panel");
@@ -300,9 +360,12 @@ async function run() {
                         parseFloat(getComputedStyle(el.querySelector("strong")).fontSize) <= 13]);
                     assert.deepEqual(node,["0px",true],"Gallery styles must not reach workflow cards");
                     await page.click("#flow-close");
+                    await page.evaluate(()=>{setFullChat(false);openChat(true);render("end");});
                 }
             }
         }
+        await page.setViewportSize({width:1583,height:770});
+        await page.click("#chat-expand");
         const planOpen = value => page.waitForFunction(v => document.getElementById("trip-plan").open === v,value);
         await page.setViewportSize({width:1583,height:770});
         await page.evaluate(() => { document.getElementById("trip-plan").open = true; });

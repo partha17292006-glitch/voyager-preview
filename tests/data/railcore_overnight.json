@@ -1,0 +1,472 @@
+{
+  "status": 200,
+  "captured": "2026-12-25T05:17:36.322541+00:00",
+  "request": {
+    "url": "https://ir.railcore.tech/v1/routes/trains",
+    "params": {
+      "from": "NDLS",
+      "to": "NJP",
+      "date": "2027-02-12",
+      "quota": "GN",
+      "match": "city",
+      "trains": "reserved"
+    }
+  },
+  "body": {
+    "success": true,
+    "data": {
+      "from_station_code": "NDLS",
+      "to_station_code": "NJP",
+      "journey_date": "2027-02-12",
+      "quota": "GN",
+      "trains": [
+        {
+          "train_number": "15910",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "AVADH ASSAM EXP",
+          "extended_train_name": "Avadh Assam Express",
+          "departure_time": "07:22",
+          "arrival_time": "16:40",
+          "duration_minutes": 1998,
+          "distance_km": 1532,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "RLWL 1/WL 1",
+              "fare": 4215,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T13:53:26.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "RLWL 9/WL 9",
+              "fare": 680,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T12:07:10.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "RLWL 6/WL 5",
+              "fare": 1755,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T14:14:10.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "RLWL 1/WL 1",
+              "fare": 2510,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T14:14:09.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "15484",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "SGUJ",
+          "to_station_name": "Siliguri Junction",
+          "train_name": "MAHANANDA EXP",
+          "extended_train_name": "Sikkim Mahananda Express",
+          "departure_time": "07:35",
+          "arrival_time": "14:35",
+          "duration_minutes": 1860,
+          "distance_km": 1502,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 4170,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:26:54.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 670,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T22:15:24.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 1630,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T22:07:20.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 1735,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:29:42.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 2480,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T14:14:09.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12506",
+          "from_station_code": "ANVT",
+          "from_station_name": "Delhi Anand Vihar Terminus",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "NORTH EAST EXP",
+          "extended_train_name": "North East Express",
+          "departure_time": "07:40",
+          "arrival_time": "07:45",
+          "duration_minutes": 1445,
+          "distance_km": 1454,
+          "train_type": "SF",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 4185,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T18:54:42.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 700,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:37:55.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 1760,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:25:30.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 2500,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T21:38:01.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "20504",
+          "from_station_code": "NDLS",
+          "from_station_name": "New Delhi",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "DBRG RAJDHANI",
+          "extended_train_name": "Dibrugarh Rajdhani Express",
+          "departure_time": "11:25",
+          "arrival_time": "11:25",
+          "duration_minutes": 1440,
+          "distance_km": 1556,
+          "train_type": "RAJDHANI",
+          "classes": [
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "FRI",
+            "SAT"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0001",
+              "fare": 5725,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:06:17.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0146",
+              "fare": 3430,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:50:19.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "RAC",
+              "text": "RAC  12/RAC  12",
+              "fare": 4635,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:54:48.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12424",
+          "from_station_code": "NDLS",
+          "from_station_name": "New Delhi",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "DBRT RAJDHANI",
+          "extended_train_name": "Dibrugarh Rajdhani Express",
+          "departure_time": "16:20",
+          "arrival_time": "12:30",
+          "duration_minutes": 1210,
+          "distance_km": 1467,
+          "train_type": "RAJDHANI",
+          "classes": [
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "PQWL7/WL7",
+              "fare": 5300,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:07:13.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "PQWL49/WL44",
+              "fare": 3140,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:49:42.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "PQWL16/WL12",
+              "fare": 4285,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:49:45.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "15657",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "BRAHMPUTRA MAIL",
+          "extended_train_name": "Brahmaputra Mail",
+          "departure_time": "23:40",
+          "arrival_time": "03:35",
+          "duration_minutes": 1675,
+          "distance_km": 1626,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "PQWL 1/WL 1",
+              "fare": 4400,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T10:47:24.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "PQWL 26/WL 24",
+              "fare": 710,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T21:23:18.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "PQWL 34/WL 30",
+              "fare": 1830,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T22:35:21.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "PQWL 6/WL 6",
+              "fare": 2620,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T14:12:37.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "15622",
+          "from_station_code": "ANVT",
+          "from_station_name": "Delhi Anand Vihar Terminus",
+          "to_station_code": "NJP",
+          "to_station_name": "New Jalpaiguri",
+          "train_name": "ANVT KYQ EXP",
+          "extended_train_name": "Kamakhya Weekly Express",
+          "departure_time": "23:45",
+          "arrival_time": "05:00",
+          "duration_minutes": 1755,
+          "distance_km": 1425,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "FRI"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 4025,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T09:46:35.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 650,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T22:13:49.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 1680,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T14:06:13.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "TRAIN_CANCELLED",
+              "text": "TRAIN CANCELLED",
+              "fare": 2400,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T14:06:15.001+05:30"
+            }
+          ]
+        }
+      ],
+      "matched_by": "city"
+    },
+    "meta": {
+      "api_version": "v1",
+      "request_id": "req_01MANT45DTSB1N3VFR2VBBR9JM",
+      "trace_id": "trc_01MANT45DT01Q5SY1VRPZFWJJQ",
+      "timestamp": "2026-12-25T10:47:36.380+05:30",
+      "freshness": {
+        "mode": "live",
+        "retrieved_at": "2026-12-25T05:17:36.380Z"
+      }
+    }
+  },
+  "limits": {
+    "X-RailCore-RateLimit-Remaining": "57",
+    "X-RailCore-RateLimit-Day-Remaining": "97"
+  }
+}

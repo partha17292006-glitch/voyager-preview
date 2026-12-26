@@ -1,0 +1,1224 @@
+{
+  "status": 200,
+  "captured": "2026-12-25T05:17:35.417062+00:00",
+  "request": {
+    "url": "https://ir.railcore.tech/v1/routes/trains",
+    "params": {
+      "from": "NDLS",
+      "to": "JP",
+      "date": "2027-01-08",
+      "quota": "GN",
+      "match": "city",
+      "trains": "reserved"
+    }
+  },
+  "body": {
+    "success": true,
+    "data": {
+      "from_station_code": "NDLS",
+      "to_station_code": "JP",
+      "journey_date": "2027-01-08",
+      "quota": "GN",
+      "trains": [
+        {
+          "train_number": "19702",
+          "from_station_code": "DEC",
+          "from_station_name": "Delhi Cantt",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "SAINIK EXPRESS",
+          "extended_train_name": "Sainik Express",
+          "departure_time": "00:07",
+          "arrival_time": "08:30",
+          "duration_minutes": 503,
+          "distance_km": 393,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-9",
+              "fare": 1600,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:37.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-15",
+              "fare": 965,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:06:30.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-104",
+              "fare": 685,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:47:07.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "RAC",
+              "text": "GNWL 6/RAC 61",
+              "fare": 260,
+              "confidence": "medium",
+              "last_updated_at": "2026-12-25T00:20:35.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12414",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "GALTADHAM POOJA",
+          "extended_train_name": "Galta Dham Pooja SF Express",
+          "departure_time": "04:15",
+          "arrival_time": "09:35",
+          "duration_minutes": 320,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "RLWL 1/WL 1",
+              "fare": 1405,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T16:00:39.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-4",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:01.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-10",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:05.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-8",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:01.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-8",
+              "fare": 250,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:15:10.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "15314",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "CORBET PRK LINK",
+          "extended_train_name": "Jaisalmer CORBET PRK LINK",
+          "departure_time": "04:30",
+          "arrival_time": "10:00",
+          "duration_minutes": 330,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "GNWL 10/WL 9",
+              "fare": 805,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:58.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-4",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:10:00.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-16",
+              "fare": 220,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T21:31:01.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "15014",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "RANIKHET EXP",
+          "extended_train_name": "Ranikhet Express",
+          "departure_time": "04:30",
+          "arrival_time": "10:05",
+          "duration_minutes": 335,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-1",
+              "fare": 1330,
+              "confidence": "low",
+              "last_updated_at": "2026-12-20T11:20:12.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-3",
+              "fare": 805,
+              "confidence": "low",
+              "last_updated_at": "2026-12-21T09:13:33.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "RLWL 7/WL 7",
+              "fare": 575,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T13:42:42.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-39",
+              "fare": 220,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T21:22:32.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12015",
+          "from_station_code": "NDLS",
+          "from_station_name": "New Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "AJMER SHATABDI",
+          "extended_train_name": "Daurai Shatabdi Express",
+          "departure_time": "06:10",
+          "arrival_time": "10:40",
+          "duration_minutes": 270,
+          "distance_km": 309,
+          "train_type": "SHATABDI",
+          "classes": [
+            "CC",
+            "EC"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "EC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0048",
+              "fare": 1390,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:56.001+05:30"
+            },
+            {
+              "class_code": "CC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0822",
+              "fare": 755,
+              "confidence": "medium",
+              "last_updated_at": "2026-12-25T03:00:20.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "14662",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "SHALIMAR MALANI",
+          "extended_train_name": "Shalimar Malani Express",
+          "departure_time": "11:00",
+          "arrival_time": "17:35",
+          "duration_minutes": 395,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-7",
+              "fare": 1330,
+              "confidence": "medium",
+              "last_updated_at": "2026-12-25T02:43:38.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-15",
+              "fare": 805,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:41:11.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-94",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:48:51.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-110",
+              "fare": 220,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:40:13.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "14321",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "BE BHUJ EXPRESS",
+          "extended_train_name": "Ala Hazrat Express",
+          "departure_time": "11:50",
+          "arrival_time": "17:50",
+          "duration_minutes": 360,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A"
+          ],
+          "running_days": [
+            "MON",
+            "WED",
+            "FRI",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "RLWL 3/WL 3",
+              "fare": 805,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:03:46.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "RLWL 18/WL 4",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:03:46.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-23",
+              "fare": 220,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T20:52:01.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "20914",
+          "from_station_code": "DEE",
+          "from_station_name": "Delhi Sarai Rohilla",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "RAJKOT EXPRESS",
+          "extended_train_name": "Rajkot Weekly SF Express",
+          "departure_time": "13:20",
+          "arrival_time": "18:15",
+          "duration_minutes": 295,
+          "distance_km": 303,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "FRI"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-6",
+              "fare": 1405,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:03:25.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-2",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:02:45.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-7",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:33:54.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-17",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T07:30:38.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-21",
+              "fare": 250,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:46:21.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12916",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "ASHRAM EXPRESS",
+          "extended_train_name": "Ashram Express",
+          "departure_time": "14:55",
+          "arrival_time": "20:15",
+          "duration_minutes": 320,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-6",
+              "fare": 1405,
+              "confidence": "low",
+              "last_updated_at": "2026-12-23T17:15:09.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-16",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:06.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-39",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:02.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-13",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:04.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-4",
+              "fare": 250,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:33:01.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "26482",
+          "from_station_code": "DEC",
+          "from_station_name": "Delhi Cantt",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "VANDE BHARAT EXP",
+          "extended_train_name": "Jodhpur Vande Bharat Express",
+          "departure_time": "15:10",
+          "arrival_time": "19:00",
+          "duration_minutes": 230,
+          "distance_km": 294,
+          "train_type": "VANDE_BHARAT",
+          "classes": [
+            "CC",
+            "EC"
+          ],
+          "running_days": [
+            "MON",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "EC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0038",
+              "fare": 1610,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:46:28.001+05:30"
+            },
+            {
+              "class_code": "CC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-1072",
+              "fare": 835,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:39.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "20488",
+          "from_station_code": "DEE",
+          "from_station_name": "Delhi Sarai Rohilla",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "MALANI EXPRESS",
+          "extended_train_name": "Malani SF Express",
+          "departure_time": "15:50",
+          "arrival_time": "20:45",
+          "duration_minutes": 295,
+          "distance_km": 303,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "TUE",
+            "FRI"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-13",
+              "fare": 1405,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T08:33:09.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-3",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T08:53:23.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-121",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T08:53:27.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-83",
+              "fare": 250,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:14:36.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "19404",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "DLI BHUJ EXPRESS",
+          "extended_train_name": "Delhi - Bhuj Express",
+          "departure_time": "16:40",
+          "arrival_time": "23:25",
+          "duration_minutes": 405,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-4",
+              "fare": 805,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:12.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-65",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:10.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-123",
+              "fare": 220,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T08:22:33.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12986",
+          "from_station_code": "DEE",
+          "from_station_name": "Delhi Sarai Rohilla",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "JP DOUBLE DCKER",
+          "extended_train_name": "Jaipur AC Double Decker Express",
+          "departure_time": "17:25",
+          "arrival_time": "22:00",
+          "duration_minutes": 275,
+          "distance_km": 303,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "CC",
+            "EC"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "EC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0100",
+              "fare": 1215,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:01.001+05:30"
+            },
+            {
+              "class_code": "CC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-1457",
+              "fare": 515,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T08:43:58.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12249",
+          "from_station_code": "DEC",
+          "from_station_name": "Delhi Cantt",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "SWARN NAGARI EX",
+          "extended_train_name": "Swarn Nagari Express",
+          "departure_time": "17:59",
+          "arrival_time": "22:30",
+          "duration_minutes": 271,
+          "distance_km": 294,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-9",
+              "fare": 1270,
+              "confidence": "low",
+              "last_updated_at": "2026-12-22T18:58:01.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-10",
+              "fare": 770,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:07:55.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-54",
+              "fare": 565,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:07:50.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "GNWL 27/WL 4",
+              "fare": 240,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:14:48.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "20978",
+          "from_station_code": "DEC",
+          "from_station_name": "Delhi Cantt",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "VANDEBHARAT EXP",
+          "extended_train_name": "Ajmer Vande Bharat Express",
+          "departure_time": "18:28",
+          "arrival_time": "22:05",
+          "duration_minutes": 217,
+          "distance_km": 294,
+          "train_type": "VANDE_BHARAT",
+          "classes": [
+            "CC",
+            "EC"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "EC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0014",
+              "fare": 1855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:14.001+05:30"
+            },
+            {
+              "class_code": "CC",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0387",
+              "fare": 1060,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:16.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "12958",
+          "from_station_code": "NDLS",
+          "from_station_name": "New Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "SWRAN J RAJDHANI",
+          "extended_train_name": "Swarna Jayanti Rajdhani Express",
+          "departure_time": "19:55",
+          "arrival_time": "23:45",
+          "duration_minutes": 230,
+          "distance_km": 309,
+          "train_type": "RAJDHANI",
+          "classes": [
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": true,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0004",
+              "fare": 1840,
+              "confidence": "low",
+              "last_updated_at": "2026-12-22T19:03:28.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0013",
+              "fare": 1495,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:55.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-0024",
+              "fare": 1135,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:32:48.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "22492",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "MANDORE EXPRESS",
+          "extended_train_name": "Mandore Superfast Express",
+          "departure_time": "21:20",
+          "arrival_time": "02:25",
+          "duration_minutes": 305,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "PQWL 1/WL 1",
+              "fare": 1405,
+              "confidence": "medium",
+              "last_updated_at": "2026-12-25T01:29:51.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "PQWL 7/WL 2",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:08:19.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "PQWL 9/WL 8",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:08:16.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "NOT_AVAILABLE",
+              "text": "NOT AVAILABLE",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:08:21.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "PQWL 30/WL 17",
+              "fare": 250,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T20:36:03.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "22463",
+          "from_station_code": "DEE",
+          "from_station_name": "Delhi Sarai Rohilla",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "RJSTHN S KRANTI",
+          "extended_train_name": "Bikaner Rajasthan Sampark Kranti Express",
+          "departure_time": "21:25",
+          "arrival_time": "01:30",
+          "duration_minutes": 245,
+          "distance_km": 303,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3A",
+            "2A"
+          ],
+          "running_days": [
+            "FRI",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "2A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-11",
+              "fare": 855,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:13:27.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-242",
+              "fare": 620,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:12:13.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "AVAILABLE",
+              "text": "AVAILABLE-159",
+              "fare": 250,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:44:51.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "19032",
+          "from_station_code": "DLI",
+          "from_station_name": "Old Delhi",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "YOGA EXPRESS",
+          "extended_train_name": "Yoga Express",
+          "departure_time": "22:25",
+          "arrival_time": "03:25",
+          "duration_minutes": 300,
+          "distance_km": 308,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A",
+            "1A"
+          ],
+          "running_days": [
+            "MON",
+            "TUE",
+            "WED",
+            "THU",
+            "FRI",
+            "SAT",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "1A",
+              "status": "WAITLIST",
+              "text": "RLWL 5/WL 4",
+              "fare": 1330,
+              "confidence": "medium",
+              "last_updated_at": "2026-12-25T01:30:02.001+05:30"
+            },
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "RLWL 13/WL 11",
+              "fare": 805,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:41.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "RLWL 42/WL 33",
+              "fare": 575,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:50.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "WAITLIST",
+              "text": "RLWL 15/WL 13",
+              "fare": 530,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:05:42.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "RLWL 65/WL 56",
+              "fare": 220,
+              "confidence": "low",
+              "last_updated_at": "2026-12-24T10:53:44.001+05:30"
+            }
+          ]
+        },
+        {
+          "train_number": "19610",
+          "from_station_code": "DSA",
+          "from_station_name": "Shahdara",
+          "to_station_code": "JP",
+          "to_station_name": "Jaipur Junction",
+          "train_name": "UDAIPUR EXPRESS",
+          "extended_train_name": "Udaipur City Express",
+          "departure_time": "23:41",
+          "arrival_time": "06:10",
+          "duration_minutes": 389,
+          "distance_km": 314,
+          "train_type": "MAIL_EXPRESS",
+          "classes": [
+            "SL",
+            "3E",
+            "3A",
+            "2A"
+          ],
+          "running_days": [
+            "TUE",
+            "FRI",
+            "SUN"
+          ],
+          "has_pantry": false,
+          "availability_summary": [
+            {
+              "class_code": "2A",
+              "status": "WAITLIST",
+              "text": "GNWL 20/WL 17",
+              "fare": 825,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:14.001+05:30"
+            },
+            {
+              "class_code": "3A",
+              "status": "WAITLIST",
+              "text": "GNWL 43/WL 26",
+              "fare": 585,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:14.001+05:30"
+            },
+            {
+              "class_code": "3E",
+              "status": "WAITLIST",
+              "text": "GNWL 22/WL 18",
+              "fare": 540,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T09:09:16.001+05:30"
+            },
+            {
+              "class_code": "SL",
+              "status": "WAITLIST",
+              "text": "GNWL 62/WL 44",
+              "fare": 225,
+              "confidence": "high",
+              "last_updated_at": "2026-12-25T10:45:40.001+05:30"
+            }
+          ]
+        }
+      ],
+      "matched_by": "city"
+    },
+    "meta": {
+      "api_version": "v1",
+      "request_id": "req_01MANT44JG5F0Q31NXKRD2Z6R4",
+      "trace_id": "trc_01MANT44JG0DY5HVBMWB7H0Z00",
+      "timestamp": "2026-12-25T10:47:35.483+05:30",
+      "freshness": {
+        "mode": "live",
+        "retrieved_at": "2026-12-25T05:17:35.483Z"
+      }
+    }
+  },
+  "limits": {
+    "X-RailCore-RateLimit-Remaining": "58",
+    "X-RailCore-RateLimit-Day-Remaining": "98"
+  }
+}

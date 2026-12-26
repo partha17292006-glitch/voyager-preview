@@ -1,0 +1,75 @@
+{
+  "status": 200,
+  "captured": "2026-12-25T05:17:37.541628+00:00",
+  "request": {
+    "url": "https://api.geoapify.com/v1/geocode/search",
+    "params": {
+      "text": "Mall Road, Darjeeling",
+      "filter": "countrycode:in",
+      "format": "json",
+      "limit": 5
+    }
+  },
+  "body": {
+    "results": [
+      {
+        "datasource": {
+          "sourcename": "openstreetmap",
+          "attribution": "© OpenStreetMap contributors",
+          "license": "Open Database License",
+          "url": "https://www.openstreetmap.org/copyright"
+        },
+        "name": "Mall Road",
+        "country": "India",
+        "country_code": "in",
+        "state": "West Bengal",
+        "county": "Darjeeling Pulbazar",
+        "state_district": "Darjeeling",
+        "city": "Darjeeling",
+        "postcode": "734101",
+        "street": "Mall Road",
+        "iso3166_2": "IN-WB",
+        "lon": 88.2683531,
+        "lat": 27.0484207,
+        "state_code": "WB",
+        "result_type": "street",
+        "formatted": "Mall Road, Darjeeling - 734101, WB, India",
+        "address_line1": "Mall Road",
+        "address_line2": "Darjeeling - 734101, WB, India",
+        "timezone": {
+          "name": "Asia/Kolkata",
+          "offset_STD": "+05:30",
+          "offset_DST": "+05:30",
+          "offset_STD_seconds": 19800,
+          "offset_DST_seconds": 19800,
+          "abbreviation_STD": "IST",
+          "abbreviation_DST": "IST"
+        },
+        "plus_code": "7MVC27X9+98",
+        "rank": {
+          "importance": 0.053394539559014235,
+          "popularity": 0.8013218512103535,
+          "confidence": 1,
+          "confidence_city_level": 1,
+          "confidence_street_level": 1,
+          "match_type": "full_match"
+        },
+        "place_id": "51ef117bb22c115640590ef38a4c650c3b40f00102f90175fbca1400000000c002049203094d616c6c20526f6164",
+        "bbox": {
+          "lon1": 88.2652887,
+          "lat1": 27.0450364,
+          "lon2": 88.2689368,
+          "lat2": 27.0497721
+        }
+      }
+    ],
+    "query": {
+      "text": "Mall Road, Darjeeling",
+      "parsed": {
+        "street": "mall road",
+        "city": "darjeeling",
+        "expected_type": "street"
+      }
+    }
+  }
+}

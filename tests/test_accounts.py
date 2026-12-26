@@ -61,7 +61,8 @@ class Accounts(unittest.TestCase):
             yield c
 
     def access(self,c,name,code="",action="signup",pw=None,status=200):
-        r=c.post("/account/access/"+action,json={"username":name,"password":pw or self.pw,"code":code})
+        r=c.post("/account/access/"+action,json={"username":name,"password":pw or self.pw,"code":code,
+            "email":name+"@example.com" if action=="signup" else ""})
         self.assertEqual(status,r.status_code,r.text[:100] if not r.is_success else "unexpected success")
         if status==200:
             self.assertIn("HttpOnly",r.headers["set-cookie"])
@@ -84,7 +85,7 @@ class Accounts(unittest.TestCase):
             self.assertNotIn(self.pw,invalid.text)
             self.access(c,"alice","wrong",status=401)
             recovery=self.access(c,"alice",self.owner)
-            self.access(c,"bob",self.owner,status=401)
+            self.access(c,"alice",status=409)
             cookie=c.cookies.get("voyager_local")
             self.assertEqual(c.post("/account/logout").status_code,200)
             self.assertEqual(c.get("/account/workspace").status_code,401)
@@ -106,10 +107,8 @@ class Accounts(unittest.TestCase):
     def test_access_control_disable_and_revoke(self):
         with self.running() as c:
             self.access(c,"jules",self.owner)
-            code=c.post("/account/invites").json()["code"]
-            self.access(c,"rory",code)
-            self.access(c,"other",code,status=401)
-            self.assertEqual(c.post("/account/invites").status_code,403)
+            self.assertEqual(c.post("/account/invites").status_code,404)
+            self.access(c,"rory")
             self.assertEqual(c.get("/account/members").status_code,403)
             member=c.headers["x-voyager-account"]
             self.access(c,"jules",action="login")
@@ -122,7 +121,6 @@ class Accounts(unittest.TestCase):
     def test_restart_isolation_replay_delete(self):
         with self.running() as c:
             self.access(c,"alice",self.owner)
-            invite=c.post("/account/invites").json()["code"]
             msg=self.payload("alice-only")
             result=c.post("/chat/stream",json=msg)
             self.assertEqual(json.loads(result.text.splitlines()[-1])["type"],"result",result.text[-200:])
@@ -135,7 +133,7 @@ class Accounts(unittest.TestCase):
             self.assertEqual(c.put("/account/library",json=lib).status_code,409)
             self.assertEqual(c.get("/account/members").json()["usage"]["model"],1)
         with self.running() as c:
-            self.access(c,"bob",invite)
+            self.access(c,"bob")
             self.assertEqual(c.get("/account/trips/"+self.trip).status_code,404)
             self.assertEqual(c.get("/account/workspace").json()["library"],{})
             other=c.post("/chat",json={**msg,"prompt":"bob-only"}).json()["reply"]
@@ -218,7 +216,7 @@ class Accounts(unittest.TestCase):
                 return {"Cookie":"; ".join(k+"="+v for k,v in c.cookies.items()),
                         "X-Voyager-Account":c.headers["X-Voyager-Account"]}
             alice=credentials()
-            self.access(c,"bob",c.post("/account/invites").json()["code"])
+            self.access(c,"bob")
             bob=credentials()
             common=self.payload("same ids")
             def send(headers,text):
@@ -236,13 +234,9 @@ class Accounts(unittest.TestCase):
             self.assertNotIn("first-only",c.get("/account/trips/"+self.trip).text)
             self.assertNotIn("second-only",c.get("/account/trips/"+self.trip,headers=alice).text)
 
-    def test_auth_failures_limited_and_invites_expire(self):
+    def test_auth_failures_limited(self):
         with self.running() as c:
             self.access(c,"alice",self.owner)
-            invitation=c.post("/account/invites").json()["code"]
-            with transaction(c.app.state.db) as q:
-                q.execute("UPDATE voyager_invites SET expires=0")
-            self.access(c,"bob",invitation,status=401)
             for _ in range(10):
                 self.access(c,"unknown",action="login",status=401)
             self.access(c,"unknown",action="login",status=429)
@@ -256,13 +250,13 @@ class Accounts(unittest.TestCase):
         with patch.dict(os.environ, {"VOYAGER_ACCOUNTS": "off", "RENDER": "true"}), \
                 TestClient(create_app(model=Echo(), database=":memory:")) as c:
             self.assertEqual(c.get("/health").json()["accounts"], "setup_required")
-            self.assertIn("Private preview", c.get("/").text)
+            self.assertIn("Almost ready", c.get("/").text)
 
     def test_locked_render_without_database(self):
         with patch.dict(os.environ,{"RENDER":"true"}),self.running() as c:
             self.assertEqual(c.get("/health").json()["accounts"],"setup_required")
             self.assertEqual(c.post("/chat",json=self.payload("hello")).status_code,503)
-            self.assertIn("Private preview",c.get("/").text)
+            self.assertIn("Almost ready",c.get("/").text)
 
 
 @unittest.skipUnless(os.getenv("TEST_PG_URL"),"requires isolated PostgreSQL")

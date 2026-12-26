@@ -108,6 +108,7 @@ def ledger(trip, flight, hotel, days, places, calendar_days):
         id=option_id("plan", flight.id, hotel.id, *(k for d in days for k in d.activity_ids)),
         flight=flight, hotel=hotel, days=days, party=party, currency=trip.currency,
         places={k: places[k].title for d in days for k in d.activity_ids},
+        place_media={k: places[k].media for d in days for k in d.activity_ids if places[k].media},
         coordinates={k: places[k].coordinates for d in days for k in d.activity_ids if places[k].coordinates},
         expenses=rows, quoted_minor=quoted, low_minor=low + reserve_low, high_minor=high,
         over_target_minor=max(0, high - target.target_minor) if target else 0,

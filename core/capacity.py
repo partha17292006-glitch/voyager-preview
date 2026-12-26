@@ -61,10 +61,14 @@ class Customer:
     db: object
     account: str
     session: str
+    limited: bool = False  # everyone but the owner shares the few web searches
+    spent: bool = False
 
     def provider(self, name):
         model = name == "model"
         prefix = "MODEL" if model else "SEARCH"
+        if self.spent and name == "SerpApi":
+            raise busy("You have used your free searches for today. Please try again tomorrow.", DAY)
         charge(self.db, name, self.account, [
             (None, 60, setting(prefix+"_RPM", UNLIMITED)),
             (None, DAY, setting(prefix+"_DAILY", UNLIMITED)),
@@ -79,8 +83,15 @@ class Customer:
             (self.account, DAY, setting("USER_MODEL_TPD", UNLIMITED) if not used else UNLIMITED),
         ], amount=used)
 
+    def web_searches(self):
+        """Searches in the last day. Checked when a run starts, so a started plan is never cut in half."""
+        with transaction(self.db, write=False) as q:
+            return q.execute("SELECT COALESCE(SUM(amount),0) FROM voyager_usage WHERE bucket=? AND actor=? AND at>?",
+                             ("SerpApi", self.account, int(time.time())-DAY)).fetchone()[0]
+
     @contextmanager
     def slot(self, emit=None):
+        self.spent = self.limited and self.web_searches() >= setting("USER_SERPAPI_DAILY", 5)
         # One outstanding request per account, even across multiple worker processes.
         ticket = secrets.token_hex(16)
         capacity = setting("ACTIVE_TURNS", 1)
