@@ -1,7 +1,7 @@
 "use strict";
 // Itinerary page. Provider text is added as text only, and links only when https.
 (() => {
-    const {el, add, when, link} = window.Voyager;
+    const {el, add, when} = window.Voyager;
     const {$, value, list, start} = window.Finder;
     const interests = () => ["interest_1", "interest_2"].map(value).filter(Boolean);
     const length = request => (Date.parse(request.last_day) - Date.parse(request.first_day)) / 86400000 + 1;
@@ -26,14 +26,13 @@
     }
 
     function visit(stop) {
-        const url = String(stop.url || "");
         const hours = stop.hours ? "Hours that day: " + stop.hours + (stop.hours_unknown ? " (check first)" : "")
             : "Hours unknown, check first";
-        return add(el("li"), el("h4", "", `${stop.start} to ${stop.end} · ${stop.title}`),
+        const entry = add(el("li"), el("h4", "", `${stop.start} to ${stop.end} · ${stop.title}`),
             el("p", "hint", `${Number(stop.travel_minutes)} min travel before` + (stop.estimated ? " (estimated)" : "")),
             el("p", stop.hours_unknown ? "check-hours" : "", hours),
-            typeof stop.rating === "number" ? el("p", "", `Rated ${stop.rating} out of 5`) : null,
-            url.startsWith("https://") ? link(url, "See this place") : null);
+            typeof stop.rating === "number" ? el("p", "", `Rated ${stop.rating} out of 5`) : null);
+        return PlaceView.attach(entry, stop);
     }
 
     function card(day) {

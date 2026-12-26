@@ -680,16 +680,19 @@
         const facts = [stay.rating == null ? null : "Rated " + stay.rating + " out of 5",
             rupees(card.hotel_minor) + " for the whole stay",
             stay.tax_inclusive ? "Taxes included" : "Taxes not included, so the final bill may be higher"];
-        return section("Hotel", el("h5", "", stay.title), el("p", "", facts.filter(Boolean).join(" · ")),
-            stay.amenities.length ? el("p", "option-meta", stay.amenities.join(", ")) : null,
-            link(stay.source_url, "View hotel"));
+        const details = add(el("div"), el("h5", "", stay.title), el("p", "", facts.filter(Boolean).join(" · ")),
+            stay.amenities.length ? el("p", "option-meta", stay.amenities.join(", ")) : null);
+        return section("Hotel", PlaceView.attach(details, stay, "View hotel"));
     }
 
     function dayPlan(card) {
         const days = card.trip.days.map(day => {
-            const visits = day.visits.map(visit => add(el("li"),
-                el("span", "visit-time", `${visit.start} to ${visit.end}`),
-                el("span", "", card.trip.places[visit.activity_id] || "Visit")));
+            const visits = day.visits.map(visit => {
+                const title = card.trip.places[visit.activity_id] || "Visit";
+                const entry = add(el("li"), el("span", "visit-time", `${visit.start} to ${visit.end}`),
+                    el("span", "", title));
+                return PlaceView.attach(entry, {title, media: card.trip.place_media?.[visit.activity_id]});
+            });
             return add(el("div", "day"),
                 el("h5", "", day.on_date ? when(day.on_date, false) : "Day " + day.day),
                 visits.length ? add(el("ul", "visits"), ...visits) : el("p", "option-meta", "Free time"),
@@ -740,13 +743,13 @@
             ? add(el("p", className), el("span", "stop-label", label + " "), el("span", "", text)) : null;
         return add(el("li", meal ? "stop meal" : "stop"),
             el("p", "stop-time", `${stop.start} to ${stop.end}${finishOf(stop) > DAY ? " (next day)" : ""}`),
-            add(el("div", "stop-body"),
+            PlaceView.attach(add(el("div", "stop-body"),
                 travel ? el("p", "stop-travel", travel) : null,
                 add(el("p", "stop-name"), el("strong", "", stop.name)),
                 facts.some(Boolean) ? el("p", "stop-facts", facts.filter(Boolean).join(" · ")) : null,
                 note("stop-about", "From Google:", stop.about),
                 note("stop-why", "Why for you:", stop.why),
-                note("stop-hours", "Hours that day:", stop.hours)));
+                note("stop-hours", "Hours that day:", stop.hours)), {title: stop.name, media: stop.media}));
     }
 
     function dayCard(day, party, open) {
@@ -818,7 +821,10 @@
         trigger.disabled = true;
         status.textContent = "Making your PDF…";
         try {
-            const response = await api("/plan/pdf", card);
+            // The text PDF doesn't need image URLs, especially on long trips.
+            const printable = JSON.parse(JSON.stringify(card, (key, value) =>
+                key === "media" || key === "place_media" ? undefined : value));
+            const response = await api("/plan/pdf", printable);
             if (!response.ok) {
                 status.textContent = problemText(await httpFailure(response));
                 return;
@@ -877,7 +883,11 @@
 
     function foundList(title, items) {
         return items.length ? add(el("details", "card"), el("summary", "", `${title} (${items.length})`),
-            add(el("ul", "found"), ...items.map(([text, url]) => add(el("li"), el("span", "", text), link(url, "View"))))) : null;
+            add(el("ul", "found"), ...items.map(([text, url, option]) => {
+                const row = add(el("li"), el("span", "", text));
+                return option ? PlaceView.attach(row, option, option.kind === "hotel" ? "View hotel" : "View place")
+                    : add(row, link(url, "View"));
+            }))) : null;
     }
 
     function found(results) {
@@ -887,8 +897,8 @@
             + `${stopText(option.stops)} · ${price(option)}`, option.source_url];
         return [foundList("Flights going", results.outbound.map(flight)),
             foundList("Flights coming back", results.returning.map(flight)),
-            foundList("Hotels", results.hotels.map(o => [`${o.title} · ${price(o)}`, o.source_url])),
-            foundList("Places", results.places.map(o => [o.title, o.source_url]))].filter(Boolean);
+            foundList("Hotels", results.hotels.map(o => [`${o.title} · ${price(o)}`, o.source_url, o])),
+            foundList("Places", results.places.map(o => [o.title, o.source_url, o]))].filter(Boolean);
     }
 
     class BadAnswer extends Error {}

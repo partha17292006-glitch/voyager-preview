@@ -643,6 +643,7 @@ def _trip_day(plan, day, flight, stay, count, made_by, why):
                          else _ticket(option, trip))
             stop = stop.model_copy(update={
                 "id": option.id, "travel_minutes": travel, "travel_assumed": assumed, "about": _about(option),
+                "media": option.media,
                 "why": why.get(option.id), "hours": raw, "price": option.price_text, "rating": option.rating,
                 "low_minor": low, "high_minor": high})
             near = option.title

@@ -1,7 +1,6 @@
-from urllib.parse import urlencode
-
 from schemas.planner import ActivityOption, Trip
-from providers.provider import coordinates, mapping, number, objects, option_id, serp_search, text, web_url
+from providers.place_media import place_media
+from providers.provider import coordinates, mapping, number, objects, option_id, serp_search, text
 
 
 def serp_activity(trip: Trip, *, focus: str | None = None) -> list[ActivityOption]:
@@ -28,9 +27,7 @@ def serp_activity(trip: Trip, *, focus: str | None = None) -> list[ActivityOptio
                 continue
             if not name:
                 continue
-            url = web_url(sight.get("link"))
-            if not url:
-                url = "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": f"{name} {trip.destination}"})
+            media = place_media(sight, name, trip.destination)
             reviews = number(sight.get("reviews"))
             details = [text(sight.get("description"))[:240], text(sight.get("type")), text(sight.get("address"))]
             if reviews is not None:
@@ -42,7 +39,8 @@ def serp_activity(trip: Trip, *, focus: str | None = None) -> list[ActivityOptio
                 reviews=int(reviews) if reviews else None,
                 operating_hours={key.casefold(): text(value) for key, value in mapping(sight.get("operating_hours")).items()
                                  if isinstance(key, str) and text(value)},
-                source_url=url,
+                media=media,
+                source_url=media.source_url or media.website_url or media.maps_url,
                 currency=trip.currency,
                 rating=number(sight.get("rating")),
                 price_text=text(sight.get("price")) or None,

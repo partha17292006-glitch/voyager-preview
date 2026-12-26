@@ -1,8 +1,8 @@
 """One Google Maps search, for restaurants and day trips. Results are read as serp_activity reads places."""
-from urllib.parse import urlencode
 
 from schemas.planner import ActivityOption
-from providers.provider import coordinates, mapping, number, objects, option_id, serp_search, text, web_url
+from providers.place_media import place_media
+from providers.provider import coordinates, mapping, number, objects, option_id, serp_search, text
 
 
 def serp_maps(query: str, place: str, currency: str, *, section: str = "activity") -> list[ActivityOption]:
@@ -19,9 +19,7 @@ def serp_maps(query: str, place: str, currency: str, *, section: str = "activity
         name = text(row.get("title")) or text(row.get("name"))
         if not name or row.get("permanently_closed") or row.get("temporarily_closed"):
             continue
-        url = web_url(row.get("link"))
-        if not url:
-            url = "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": f"{name} {place}"})
+        media = place_media(row, name, place)
         reviews = number(row.get("reviews"))
         details = [text(row.get("description"))[:240], text(row.get("type")), text(row.get("address"))]
         if reviews is not None:
@@ -33,7 +31,8 @@ def serp_maps(query: str, place: str, currency: str, *, section: str = "activity
             reviews=int(reviews) if reviews else None,
             operating_hours={key.casefold(): text(value) for key, value in mapping(row.get("operating_hours")).items()
                              if isinstance(key, str) and text(value)},
-            source_url=url,
+            media=media,
+            source_url=media.source_url or media.website_url or media.maps_url,
             currency=currency,
             rating=number(row.get("rating")),
             price_text=text(row.get("price")) or None,

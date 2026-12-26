@@ -9,7 +9,7 @@ from agents.routes import road_matrix
 from agents.schedule import WEEK, build_days, clock
 from finders.common import day_error, search_name, step
 from providers.provider import ProviderError
-from schemas.planner import Trip
+from schemas.planner import PlaceMedia, Trip
 from travel.models import Place
 from trip_agent import search
 from trip_agent.days import openings
@@ -31,6 +31,7 @@ class ItineraryForm(BaseModel):
 
 
 class Stop(BaseModel):
+    media: PlaceMedia | None = None
     title: str
     start: str
     end: str
@@ -145,7 +146,7 @@ def plan_days(form, places):
                 title=place.title, start=visit.start, end=visit.end,
                 hours=place.operating_hours.get(WEEK[on_date.weekday()]), hours_unknown=visit.hours is None,
                 travel_minutes=visit.travel_minutes, estimated=matrix[previous, place.id].modeled,
-                rating=place.rating, url=place.source_url))
+                rating=place.rating, url=place.source_url, media=place.media))
             previous = place.id
         days.append(Day(day=i + 1, on_date=on_date, visits=stops,
                         return_minutes=plan.return_minutes if stops else 0,

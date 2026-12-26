@@ -1,7 +1,7 @@
 "use strict";
 // Hotels page. Provider text is added as text only, and links only when https.
 (() => {
-    const {el, add, rupees, when, link} = window.Voyager;
+    const {el, add, rupees, when} = window.Voyager;
     const {$, value, list, people, travelers, start} = window.Finder;
     const ticked = () => [...document.querySelectorAll('input[name="facilities"]:checked')];
 
@@ -55,8 +55,7 @@
         const times = [hotel.check_in_time ? "Check-in " + hotel.check_in_time : "",
             hotel.check_out_time ? "Check-out " + hotel.check_out_time : ""].filter(Boolean).join(" · ");
         const facts = Array.isArray(hotel.amenities) ? hotel.amenities.slice(0, 12).map(String) : [];
-        const url = String(hotel.source_url || "");
-        return add(el("article", "card route-card"), el("h3", "", String(hotel.title)),
+        const article = add(el("article", "card route-card"), el("h3", "", String(hotel.title)),
             add(el("div", "route-head"),
                 add(el("div"), el("p", "price", known ? rupees(Math.round(hotel.price * 100)) : "Price not known"),
                     known ? el("p", "hint", `for ${nights(request)}, ` +
@@ -64,8 +63,8 @@
                 add(el("div"), el("p", "total-time", rating))),
             facts.length ? add(el("ul", "chips"), ...facts.map(fact => el("li", "", fact)))
                 : el("p", "hint", "Facilities not listed"),
-            times ? el("p", "", times) : null,
-            url.startsWith("https://") ? link(url, "See this hotel") : null);
+            times ? el("p", "", times) : null);
+        return PlaceView.attach(article, hotel, "View hotel");
     }
 
     function render(response, request) {

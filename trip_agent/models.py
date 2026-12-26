@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
-from schemas.planner import ActivityOption, Cabin, FlightOption, HotelOption, TripPlan
+from schemas.planner import ActivityOption, Cabin, FlightOption, HotelOption, PlaceMedia, TripPlan
 
 Window = Literal["morning", "afternoon", "evening", "night"]  # 05-12, 12-17, 17-21, 21-05, by departure hour
 Facility = Literal["pool", "breakfast", "wifi", "parking", "air_conditioning", "gym", "spa",
@@ -242,6 +242,7 @@ class DayDrafts(BaseModel):
 
 
 class DayStop(BaseModel):
+    media: PlaceMedia | None = None
     kind: Literal["visit", "meal"]
     part: Literal["morning", "lunch", "afternoon", "evening", "dinner", "night"]
     id: str | None = None  # None is a meal with no named restaurant
