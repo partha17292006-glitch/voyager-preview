@@ -1,17 +1,23 @@
 """My Trips on the web. It needs an account, no AI and no searches."""
+from html import escape
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import StringConstraints
 
 from core import accounts as users
-from core.capacity import charge
-from trips.models import ChangeAbout, ChangeDates, ChangeItem, Copy, Move, NewTrip
+from core.capacity import charge, current
+from providers.provider import ProviderError
+from trips.models import (Change, ChangeAbout, ChangeDates, ChangeItem, Copy, Move, NewTrip, PutBack, RemoveDay,
+                          Strict)
+from trips.places import photos, suggest
 from trips.store import Trips
 
 SAVES = 120  # a minute for each person
+SUGGESTIONS = 60  # a minute for each person
 web_directory = Path(__file__).resolve().parents[1] / "web"
 router = APIRouter()
 
@@ -36,7 +42,34 @@ def page(request, name):
     if not identity:
         return FileResponse(web_directory / ("login.html" if request.app.state.ready else "setup.html"))
     html = file.read_text(encoding="utf-8")
-    return HTMLResponse(html.replace('<html lang="en">', f'<html lang="en" data-account="{identity[0].account}">'))
+    return HTMLResponse(html.replace('<html lang="en">', f'<html lang="en" data-account="{identity[0].account}" '
+                                     f'data-name="{escape(identity[1])}">'))
+
+
+class Typed(Strict):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+
+
+@router.post("/api/places")
+def places(body: Typed, request: Request):
+    """Places a typed name could mean. The typed words are never logged."""
+    if not request.app.state.accounts:
+        raise HTTPException(404, "My trips needs an account.")
+    user = users.signed_in(request)[0]
+    charge(user.db, "suggestions", user.account, [(user.account, 60, SUGGESTIONS)])
+    token = current.set(user)  # so the lookup counts towards the search limits
+    try:
+        return suggest(body.text)
+    except ProviderError:
+        raise HTTPException(503, "Suggestions are not working just now. You can use what you typed.") from None
+    finally:
+        current.reset(token)
+
+
+@router.post("/api/places/photos")
+def place_photos(body: Typed, trips: Mine):
+    """A photo for each suggestion, in the same order. Asked for separately, so the names never wait for it."""
+    return photos(body.text)
 
 
 @router.get("/trips", include_in_schema=False)
@@ -87,6 +120,24 @@ def about(trip: UUID, body: ChangeAbout, trips: Mine):
 def dates(trip: UUID, body: ChangeDates, trips: Mine):
     summary = trips.dates(str(trip), body.revision, body.dates, body.shift, body.apply)
     return dict(trips.load(str(trip)), summary=summary)
+
+
+@router.post("/api/trips/{trip}/days")
+def add_day(trip: UUID, body: Change, trips: Mine):
+    trips.add_day(str(trip), body.revision)
+    return trips.load(str(trip))
+
+
+@router.post("/api/trips/{trip}/days/remove")
+def remove_day(trip: UUID, body: RemoveDay, trips: Mine):
+    summary = trips.remove_day(str(trip), body.revision, body.day, body.sure)
+    return dict(trips.load(str(trip)), summary=summary)
+
+
+@router.post("/api/trips/{trip}/days/put-back")
+def put_back(trip: UUID, body: PutBack, trips: Mine):
+    trips.put_back(str(trip), body.revision, body.dates, body.items)
+    return trips.load(str(trip))
 
 
 @router.put("/api/trips/{trip}/items/{item}")

@@ -5,10 +5,10 @@ window.VoyagerTrips = (() => {
     const LOST = "Voyager could not be reached. Check your internet and try again.";
 
     /** The answer, or an Error whose `status` says why not. */
-    async function call(method, path, body) {
+    async function call(method, path, body, signal) {
         let response;
         try {
-            response = await fetch("/api/trips" + path, {method, headers: {
+            response = await fetch("/api" + path, {method, signal, headers: {
                 "Content-Type": "application/json", "X-Voyager": "1", "X-Voyager-Account": accountId
             }, body: body && JSON.stringify(body)});
         } catch { throw Object.assign(new Error(LOST), {status: 0}); }
@@ -45,6 +45,40 @@ window.VoyagerTrips = (() => {
     function people(trip) {
         const children = trip.child_ages.length;
         return counted(trip.adults, "adult") + (children ? ` and ${counted(children, "child", "children")}` : "");
+    }
+
+    // ---- Small drawings ----------------------------------------------------------------------
+
+    const DRAWN = {
+        pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0", plus: "M12 5v14M5 12h14",
+        close: "M6 6l12 12M18 6 6 18", down: "M6 9l6 6 6-6",
+        bag: "M9 6V4h6v2M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M12 10v6M9 13h6",
+        place: "M3 20h18M5 20V10M9.5 20V10M14.5 20V10M19 20V10M3 10l9-6 9 6z",
+        food: "M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 3v18M20 14V3q-5 3-4 11zM20 14v7", stay: "M3 19v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 16h18M5 11V6q0-2 2-2h10q2 0 2 2v5",
+        travel: "M6 17V6q0-3 6-3t6 3v11zM6 11h12M9 17l-2 4M15 17l2 4M9 14h.1M15 14h.1",
+        activity: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z",
+        note: "M6 3h9l4 4v14H6zM9 11h7M9 15h7"
+    };
+    function icon(name) {
+        const space = "http://www.w3.org/2000/svg", svg = document.createElementNS(space, "svg"), line = document.createElementNS(space, "path");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("class", "icon");
+        svg.setAttribute("aria-hidden", "true");
+        line.setAttribute("d", DRAWN[name]);
+        svg.append(line);
+        return svg;
+    }
+
+    /** A place's photo at about the width needed. Wikimedia serves the same picture in fixed sizes. */
+    function photo(place, width, words = "") {
+        const box = el("span", "photo"), url = place?.photo?.url;
+        if (!url) { box.append(icon("pin")); return box; }
+        const picture = el("img");
+        Object.assign(picture, {alt: words, decoding: "async", referrerPolicy: "no-referrer",
+            src: url.replace("/960px-", `/${width}px-`)});
+        picture.onerror = () => picture.replaceWith(icon("pin"));
+        box.append(picture);
+        return box;
     }
 
     // ---- Forms in a dialog -------------------------------------------------------------------
@@ -85,9 +119,16 @@ window.VoyagerTrips = (() => {
         return node;
     }
 
+    function cross(words, act) {
+        const node = button("", "cross", act);
+        node.setAttribute("aria-label", words);
+        node.append(icon("close"));
+        return node;
+    }
+
     /** Ask in a dialog. `save` may throw: then the dialog stays open with everything that was typed. */
-    function ask(title, parts, words, save, extra) {
-        const dialog = el("dialog", "trip-dialog"), form = el("form"), heading = el("h2", "", title);
+    function ask(title, parts, words, save, {extra, kind, top} = {}) {
+        const dialog = el("dialog", "trip-dialog " + (kind || "")), form = el("form"), heading = el("h2", "", title);
         const problem = el("div", "notice problem"), go = el("button", "primary", words);
         heading.id = "dialog-" + ++made;
         dialog.setAttribute("aria-labelledby", heading.id);
@@ -96,8 +137,8 @@ window.VoyagerTrips = (() => {
         go.type = "submit";
         form.noValidate = true;
         const actions = el("div", "dialog-actions");
-        add(actions, extra, button("Cancel", "secondary", () => dialog.close()), go);
-        add(form, heading, ...parts, problem, actions);
+        add(actions, extra, go);
+        add(form, cross("Close", () => dialog.close()), top, heading, ...parts, problem, actions);
         form.onsubmit = async event => {
             event.preventDefault();
             if (go.disabled) return;
@@ -113,73 +154,171 @@ window.VoyagerTrips = (() => {
             go.disabled = false;
         };
         form.addEventListener("input", () => { if (!problem.querySelector("button")) problem.hidden = true; });
-        dialog.onclose = () => dialog.remove();
+        dialog.onclose = event => { if (event.target === dialog) dialog.remove(); };
         dialog.append(form);
-        // The page keeps its own top layer order, so styles from .plan-main still apply inside it.
-        document.querySelector(".plan-main").append(dialog);
+        document.querySelector(".plan-main").append(dialog);  // so the form styles of the page apply
         dialog.showModal();
         return dialog;
     }
 
-    /** Where, who and the name. `read()` gives them back, or throws words for the person. */
-    function aboutFields(trip) {
-        const places = el("div", "destinations"), more = button("Add another place", "text-button", () => row("").focus());
-        function row(value) {
-            const node = input("text", value, {maxLength: 120, autocomplete: "off", placeholder: "City, town or area"});
-            const first = !places.children.length;
-            const box = field(first ? "Where are you going?" : "And then", node);
-            if (!first) box.append(button("Remove this place", "text-button", () => box.remove()));
-            places.append(box);
-            return node;
-        }
-        (trip?.destinations || [""]).forEach(row);
-        const adults = input("number", trip?.adults ?? 1, {min: 1, max: 50});
-        const children = input("number", trip?.child_ages.length ?? 0, {min: 0, max: 20});
-        const ages = el("div", "child-ages"), known = [...(trip?.child_ages || [])];
-        function drawAges() {
-            [...ages.querySelectorAll("select")].forEach((node, at) => known[at] = node.value === "" ? null : +node.value);
-            const count = Math.min(20, Math.max(0, Math.trunc(+children.value) || 0));
-            ages.replaceChildren(...Array.from({length: count}, (_, at) => field(`Age of child ${at + 1}`, choice(
-                [["", "Not set"], ...Array.from({length: 18}, (_, age) => [String(age), age ? String(age) : "Under 1"])],
-                known[at]))));
-        }
-        children.oninput = drawAges;
-        drawAges();
-        const title = input("text", trip?.title, {maxLength: 120, autocomplete: "off"});
-        const who = el("div", "two");
-        add(who, field("Adults", adults), field("Children", children));
-        return {
-            where: [places, more], who: [who, ages], name: field("Trip name (optional)", title),
-            read() {
-                const destinations = [...places.querySelectorAll("input")].map(node => node.value.trim()).filter(Boolean);
-                if (!destinations.length) throw new Error("Type where you are going.");
-                if (!(+adults.value >= 1 && +adults.value <= 50)) throw new Error("Adults must be from 1 to 50.");
-                if (!(+children.value >= 0 && +children.value <= 20)) throw new Error("Children must be from 0 to 20.");
-                return {title: title.value.trim() || destinations[0].split(",")[0].slice(0, 110) + " trip", destinations,
-                    adults: Math.trunc(+adults.value), child_ages: [...ages.querySelectorAll("select")]
-                        .map(node => node.value === "" ? null : +node.value)};
-            }
-        };
+    // ---- Where, When and Who, each in its own dialog ---------------------------------------------
+
+    const answers = new Map();  // typed words -> the places they could mean
+    const pause = time => new Promise(done => setTimeout(done, time));
+
+    async function suggestions(text, signal) {
+        const key = text.toLowerCase();
+        if (!answers.has(key)) answers.set(key, await call("POST", "/places", {text}, signal));
+        return answers.get(key);
     }
 
-    function dateFields(trip) {
-        const start = input("date", trip?.start), end = input("date", trip?.end), length = el("p", "trip-length");
-        length.setAttribute("role", "status");
-        const box = el("div", "two");
-        add(box, field("First day", start), field("Last day", end));
-        const count = () => {
-            end.min = start.value;
-            const nights = start.value && end.value ? between(start.value, end.value) : -1;
-            length.textContent = nights < 0 ? "" : `${counted(nights + 1, "day")}, ${counted(nights, "night")}`;
+    /** The typed part of a name in bold. */
+    function marked(name, typed) {
+        const box = el("span"), at = name.toLowerCase().indexOf(typed.toLowerCase());
+        if (at < 0) { box.textContent = name; return box; }
+        add(box, name.slice(0, at), el("strong", "", name.slice(at, at + typed.length)), name.slice(at + typed.length));
+        return box;
+    }
+
+    function askWhere(chosen, save) {
+        const picked = [...chosen], tags = el("ul", "picked"), text = input("text", "", {maxLength: 100, autocomplete: "off", placeholder: "City, state or country"});
+        const list = el("ul", "suggestions"), said = el("p", "visually-hidden"), box = el("div", "where-box"), note = el("p", "hint");
+        let timer, asking, current = -1, pictures = Promise.resolve();
+        list.id = "places-" + ++made;
+        list.setAttribute("role", "listbox");
+        list.setAttribute("aria-label", "Suggested places");
+        said.setAttribute("role", "status");
+        text.setAttribute("role", "combobox");
+        text.setAttribute("aria-autocomplete", "list");
+        text.setAttribute("aria-controls", list.id);
+        text.setAttribute("aria-label", "Where are you going?");
+
+        const shut = () => { list.replaceChildren(); list.hidden = true; current = -1; text.setAttribute("aria-expanded", "false"); text.removeAttribute("aria-activedescendant"); };
+        const drawTags = () => {
+            tags.replaceChildren(...picked.map((place, at) => {
+                const tag = el("li");
+                add(tag, photo(place, 120), el("span", "", place.name), cross("Remove " + place.name, () => { picked.splice(at, 1); drawTags(); text.focus(); }));
+                return tag;
+            }));
+            text.placeholder = picked.length ? "Add another place" : "City, state or country";
         };
-        start.onchange = () => { if (start.value && (!end.value || end.value < start.value)) end.value = start.value; count(); };
-        end.onchange = count;
-        count();
-        return {parts: [box, length], read() {
-            if (!start.value || !end.value) throw new Error("Choose the first and last day.");
-            if (end.value < start.value) throw new Error("The last day is before the first day.");
-            return {start: start.value, end: end.value};
-        }};
+        const choose = place => {
+            if (!picked.some(old => old.name === place.name) && picked.length < 20) picked.push(place);
+            clearTimeout(timer);
+            asking?.abort();
+            text.value = "";
+            note.textContent = "";
+            shut();
+            drawTags();
+            text.focus();
+        };
+        const option = (place, words, picture) => {
+            const row = el("li", "suggestion");
+            row.id = list.id + "-" + list.children.length;
+            row.setAttribute("role", "option");
+            row.setAttribute("aria-selected", "false");
+            add(row, picture, words);
+            row.onmousedown = event => event.preventDefault();  // the box keeps the focus
+            row.onclick = () => choose(place);
+            row.pick = () => choose(place);
+            list.append(row);
+            return row;
+        };
+        const show = (typed, places) => {
+            shut();
+            const rows = places.map(place => option(place, marked(place.name, typed), photo(place, 120)));
+            option({name: typed}, el("span", "", `Use “${typed}”`), add(el("span", "photo"), icon("plus")));
+            list.hidden = false;
+            text.setAttribute("aria-expanded", "true");
+            said.textContent = places.length ? counted(places.length, "place") + " found" : "No places found. You can use what you typed.";
+            return rows;
+        };
+        const look = async typed => {
+            asking?.abort();
+            asking = new AbortController();
+            const mine = asking;
+            try {
+                const places = await suggestions(typed, mine.signal);
+                if (mine !== asking || mine.signal.aborted) return;
+                note.textContent = "";
+                const rows = show(typed, places);
+                if (!places.length || places.some(place => "photo" in place)) return;
+                pictures = call("POST", "/places/photos", {text: typed}).then(found => places.forEach((place, at) => {
+                    place.photo = found[at] || null;
+                    if (place.photo && rows[at].isConnected) rows[at].querySelector(".photo").replaceWith(photo(place, 120));
+                    if (picked.includes(place)) drawTags();
+                })).catch(() => {});
+            } catch (error) {
+                if (mine !== asking || mine.signal.aborted) return;
+                show(typed, []);
+                note.textContent = error.message;
+            }
+        };
+        text.oninput = () => {
+            clearTimeout(timer);
+            const typed = text.value.trim();
+            if (typed.length < 2) { asking?.abort(); shut(); return; }
+            timer = setTimeout(look, 350, typed);
+        };
+        text.onkeydown = event => {
+            const rows = [...list.children];
+            if (event.key === "Escape" && !list.hidden) { event.preventDefault(); shut(); }
+            else if (rows.length && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+                event.preventDefault();
+                current = (current + (event.key === "ArrowDown" ? 1 : -1) + rows.length + (current < 0 && event.key === "ArrowUp" ? 1 : 0)) % rows.length;
+                rows.forEach((row, at) => row.setAttribute("aria-selected", String(at === current)));
+                text.setAttribute("aria-activedescendant", rows[current].id);
+                rows[current].scrollIntoView({block: "nearest"});
+            } else if (event.key === "Enter" && current >= 0) { event.preventDefault(); rows[current].pick(); }
+        };
+        shut();
+        drawTags();
+        add(box, text, list);
+        ask("Where", [tags, box, note, said], "Save", async () => {
+            const typed = text.value.trim();
+            if (typed) choose({name: typed});
+            if (!picked.length) throw new Error("Type where you are going.");
+            await Promise.race([pictures, pause(2500)]);  // the photo of the last choice may still be coming
+            return save(picked.map(({name, lat = null, lon = null, photo = null}) => ({name, lat, lon, photo})));
+        }, {kind: "where-dialog"});
+        text.focus();
+    }
+
+    function askWhen(first, save, more = {}) {
+        const day = input("date", first), parts = [field("First day", day, "You add more days on the trip page.")];
+        const dialog = ask("When", [...parts, ...(more.parts || [])], more.words || "Save", () => {
+            if (!day.value) throw new Error("Choose the first day.");
+            return save(day.value, dialog);
+        });
+        dialog.addEventListener("change", () => more.changed?.(dialog));
+        return dialog;
+    }
+
+    function askWho(who, save) {
+        const ages = el("div", "child-ages"), known = [...who.child_ages];
+        function counter(words, count, least, most, change) {
+            const box = el("div", "counter"), shown = el("output", "", count), fewer = button("−", "round", () => set(-1)), moreOf = button("+", "round", () => set(1));
+            fewer.setAttribute("aria-label", "Fewer " + words.toLowerCase());
+            moreOf.setAttribute("aria-label", "More " + words.toLowerCase());
+            const set = by => {
+                count = Math.min(most, Math.max(least, count + by));
+                shown.textContent = count;
+                fewer.disabled = count === least;
+                moreOf.disabled = count === most;
+                change?.(count);
+            };
+            add(box, el("span", "", words), fewer, shown, moreOf);
+            set(0);
+            return [box, () => count];
+        }
+        const [adults, countAdults] = counter("Adults", who.adults, 1, 50);
+        const [children] = counter("Children", known.length, 0, 20, count => {
+            while (ages.children.length > count) ages.lastChild.remove();
+            while (ages.children.length < count) ages.append(field(`Age of child ${ages.children.length + 1}`, choice(
+                [["", "Not set"], ...Array.from({length: 18}, (_, age) => [String(age), age ? String(age) : "Under 1"])], known[ages.children.length])));
+        });
+        ask("Who", [adults, children, ages], "Save", () => save({adults: countAdults(),
+            child_ages: [...ages.querySelectorAll("select")].map(node => node.value === "" ? null : +node.value)}));
     }
 
     function problem(words, ...actions) {
@@ -194,8 +333,8 @@ window.VoyagerTrips = (() => {
         return box;
     }
 
-    return {call, show, nextDay, between, today, range, counted, people, field, input, choice, button, ask,
-        aboutFields, dateFields, problem, signedOut};
+    return {call, show, nextDay, between, today, range, counted, people, icon, photo, field, input, choice, button, cross,
+        ask, askWhere, askWhen, askWho, problem, signedOut};
 })();
 
 (() => {
@@ -203,13 +342,42 @@ window.VoyagerTrips = (() => {
     if (!list) return;
     const T = window.VoyagerTrips, {el, add, accountId} = window.Voyager;
 
+    let draft = {notes: "", destinations: [], start: "", adults: 1, child_ages: []};  // kept when the form is closed halfway
+
     function create() {
-        const id = crypto.randomUUID(), about = T.aboutFields(), dates = T.dateFields();
-        T.ask("Create a trip", [...about.where, ...dates.parts, ...about.who, about.name], "Create trip", async () => {
-            await T.call("POST", "", {id, trip: {...about.read(), ...dates.read()}});
-            location.href = "/trips/" + id;
-            return false;
-        });
+        const id = crypto.randomUUID(), rows = el("div", "ask-rows"), count = el("p", "count");
+        const notes = T.input("textarea", draft.notes, {maxLength: 2000, rows: 4, placeholder: "Somewhere warm with 3 kids"});
+        notes.setAttribute("aria-label", "What to keep in mind (optional)");
+        const counted = () => { draft.notes = notes.value; count.textContent = `${notes.value.length}/2000`; };
+        notes.oninput = counted;
+        counted();
+        const row = (name, value, hint, act) => {
+            const node = T.button("", "ask-row", act);
+            add(node, el("strong", "", name), el("span", value ? "answer" : "", value || hint));
+            return node;
+        };
+        const draw = () => {
+            rows.replaceChildren(
+                row("Where", draft.destinations.map(place => place.name.split(",")[0]).join(", "), "Select destination",
+                    () => T.askWhere(draft.destinations, value => { draft.destinations = value; draw(); })),
+                row("When", draft.start && "From " + T.range(draft.start, draft.start), "Select first day",
+                    () => T.askWhen(draft.start, value => { draft.start = value; draw(); })),
+                row("Who", T.people(draft), "Add people", () => T.askWho(draft, value => { Object.assign(draft, value); draw(); })));
+            const go = dialog?.querySelector(".primary");
+            if (go) go.disabled = !draft.destinations.length || !draft.start;
+        };
+        let dialog;
+        draw();
+        const name = document.documentElement.dataset.name;
+        dialog = T.ask(`What should I keep in mind for this trip${name ? ", " + name : ""}?`,
+            [notes, count, el("p", "hint", "Have details? Share what you know."), rows], "Create", async () => {
+                const {start, destinations} = draft;
+                await T.call("POST", "/trips", {id, trip: {...draft, end: start, notes: draft.notes.trim(),
+                    title: destinations[0].name.split(",")[0].slice(0, 110) + " trip"}});
+                location.href = "/trips/" + id;
+                return false;
+            }, {kind: "create-dialog", top: add(el("span", "badge"), T.icon("bag"))});
+        draw();
     }
 
     function away(trip, today) {
@@ -222,22 +390,18 @@ window.VoyagerTrips = (() => {
     }
 
     function row(trip, today) {
-        const item = el("li", "saved-trip"), link = el("a"), stub = el("span", "date-stub"), words = el("span", "trip-words");
+        const item = el("li", "saved-trip"), link = el("a"), words = el("span", "trip-words"), soon = away(trip, today);
         link.href = "/trips/" + trip.id;
-        add(stub, el("span", "stub-day", T.show(trip.start, {day: "numeric"})),
-            el("span", "stub-month", T.show(trip.start, {month: "short", year: "numeric"})));
-        add(words, el("strong", "", trip.title), el("span", "", trip.destinations.join(", ")),
-            el("span", "", T.range(trip.start, trip.end) + ", " + T.people(trip)),
-            el("span", "", trip.items ? T.counted(trip.items, "thing") + " saved" : "Nothing added yet"));
-        const soon = away(trip, today);
-        add(link, stub, words, soon && el("span", "trip-soon", soon));
+        add(words, el("strong", "", trip.title), el("span", "", trip.destinations.map(place => place.name.split(",")[0]).join(", ")),
+            el("span", "", T.range(trip.start, trip.end)), el("span", "", trip.items ? T.counted(trip.items, "thing") + " saved" : "Nothing added yet"));
+        add(link, add(T.photo(trip.destinations.find(place => place.photo), 500), soon && el("span", "trip-soon", soon)), words);
         item.append(link);
         return item;
     }
 
     async function draw() {
         let trips;
-        try { trips = await T.call("GET", ""); } catch (error) {
+        try { trips = await T.call("GET", "/trips"); } catch (error) {
             list.replaceChildren();
             T.problem(error.message, T.button("Try again", "text-button", draw));
             return;
@@ -247,7 +411,7 @@ window.VoyagerTrips = (() => {
         if (!trips.length) {
             const box = el("div", "empty");
             add(box, el("h2", "", "Start your first trip"),
-                el("p", "", "Choose a place and dates. You get a page for each day, ready to fill with places, stays and notes."),
+                el("p", "", "Choose a place and the first day. Then add days, and fill them with places, stays and notes."),
                 T.button("Create a trip", "primary", create));
             list.replaceChildren(box);
             return;

@@ -1,11 +1,12 @@
 """Saved trips in the database. Every query names the account, so one person can never reach another's trip."""
 import time
+from datetime import timedelta
 
 from fastapi import HTTPException
 
 from memory.storage import transaction
-from trips.models import ITEMS, TRIPS, Kept, Trip
-from trips.rules import arrange, by_time, new_dates, ordered
+from trips.models import DAYS, ITEMS, TRIPS, Kept, Trip
+from trips.rules import arrange, by_time, new_dates, ordered, without_day
 
 STALE = "This trip was changed somewhere else."
 
@@ -109,6 +110,41 @@ class Trips:
                 for key, item in changed.items():
                     _put(q, trip, key, item)
             return summary
+
+    def add_day(self, trip, revision):
+        with transaction(self.db) as q:
+            details, _, _ = _trip(q, self.account, trip)
+            if (details.end - details.start).days + 1 >= DAYS:
+                raise HTTPException(422, f"A trip can have up to {DAYS} days.")
+            self._next(q, trip, revision, details.model_copy(update={"end": details.end + timedelta(days=1)}))
+
+    def remove_day(self, trip, revision, day, sure):
+        """What it did, or what the person must agree to first: then `applied` is false and nothing changed."""
+        with transaction(self.db) as q:
+            details, current, _ = _trip(q, self.account, trip)
+            if current != revision:
+                raise HTTPException(409, STALE)
+            if not details.start <= day <= details.end:
+                raise HTTPException(422, "This day is not in the trip.")
+            if details.start == details.end:
+                raise HTTPException(422, "A trip needs at least one day.")
+            end, changed, summary = without_day(details, _items(q, trip), day)
+            if summary["booked"] and not sure:
+                return dict(summary, applied=False)
+            self._next(q, trip, revision, details.model_copy(update={"end": end}))
+            for key, item in changed.items():
+                _put(q, trip, key, item)
+            return dict(summary, applied=True)
+
+    def put_back(self, trip, revision, dates, places):
+        with transaction(self.db) as q:
+            details, _, _ = _trip(q, self.account, trip)
+            items = _items(q, trip)
+            self._next(q, trip, revision, details.model_copy(update={"start": dates.start, "end": dates.end}))
+            for key, place in places.items():
+                if str(key) in items:
+                    _put(q, trip, str(key), Kept(**items[str(key)].model_dump(exclude={"day", "end_day", "position"}),
+                                                 **place.model_dump()))
 
     def delete(self, trip):
         with transaction(self.db) as q:

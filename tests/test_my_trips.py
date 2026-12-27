@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from test_accounts import Accounts, Echo
 from main import create_app
 from trips.models import Dates, Item, Kept, Trip
-from trips.rules import arrange, new_dates, ordered
+from trips.rules import arrange, new_dates, ordered, without_day
 
 
 def kept(day, position=0, **more):
@@ -54,6 +54,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(moved[1], dict(moved=["fort", "lake", "inn"], to_ideas=[], outside=["train"]))
         self.assertEqual(moved[0]["last"].day, date(2027, 3, 2))
         self.assertNotIn("booked", moved[0])
+
+
+    def test_without_day(self):
+        trip = Trip(title="t", destinations=["x"], start="2028-02-28", end="2028-03-01")
+        first, leap, last = date(2028, 2, 28), date(2028, 2, 29), date(2028, 3, 1)
+        items = {"a": kept(first, title="a"), "b": kept(leap, title="b"), "c": kept(last, title="c"), "i": kept(None),
+                 "stay": kept(first, title="stay", kind="stay", end_day=last),
+                 "train": kept(last, title="train", status="booked")}
+        end, changed, said = without_day(trip, items, leap)
+        self.assertEqual(end, leap)
+        self.assertEqual(said, dict(to_ideas=["b"], booked=["train"]))
+        self.assertEqual({key: (item.day, item.end_day) for key, item in changed.items()},
+                         {"b": (None, None), "c": (leap, None), "stay": (first, leap)})
+        self.assertEqual(without_day(trip, items, first)[2]["to_ideas"], ["a", "stay"])
+        self.assertEqual(set(without_day(trip, items, last)[1]), {"c", "stay"})
+        self.assertEqual(changed["b"].position, 1)  # after the idea that was already there
 
 
 class Web(Accounts):
@@ -139,6 +155,43 @@ class Web(Accounts):
             self.assertEqual({i["status"] for i in copied["items"]}, {"planned"})
             self.assertEqual(copied["trip"]["title"], "Jaipur trip (copy)")
 
+    def test_days_come_go_and_come_back(self):
+        with self.running() as c:
+            self.start(c)
+            s = self.new(c, end="2027-01-12")
+            url = f"/api/trips/{s['id']}/days"
+            again = c.post(url + "/remove", json=dict(revision=1, day="2027-01-12"))
+            self.assertIn("at least one day", again.json()["detail"])
+            for _ in range(2):
+                s = c.post(url, json=dict(revision=s["revision"])).json()
+            self.assertEqual(s["trip"]["end"], "2027-01-14")
+            self.assertEqual(c.post(url, json=dict(revision=1)).status_code, 409)
+            s = self.put(c, s, title="Fort", day="2027-01-13")
+            s = before = self.put(c, s, title="Lake", day="2027-01-14")
+            s = c.post(url + "/remove", json=dict(revision=s["revision"], day="2027-01-13")).json()
+            self.assertEqual({i["title"]: i["day"] for i in s["items"]}, dict(Fort=None, Lake="2027-01-13"))
+            self.assertTrue(s["summary"]["applied"])
+            s = c.post(url + "/put-back", json=dict(revision=s["revision"], dates=dict(start="2027-01-12", end="2027-01-14"),
+                items={i["id"]: {k: i[k] for k in ("day", "end_day", "position")} for i in before["items"]})).json()
+            self.assertEqual((s["trip"], sorted(s["items"], key=str)), (before["trip"], sorted(before["items"], key=str)))
+            s = self.put(c, s, title="Train", day="2027-01-14", status="booked")
+            asked = c.post(url + "/remove", json=dict(revision=s["revision"], day="2027-01-13")).json()
+            self.assertEqual((asked["summary"]["applied"], asked["summary"]["booked"], asked["revision"]),
+                             (False, ["Train"], s["revision"]))
+            s = c.post(url + "/remove", json=dict(revision=s["revision"], day="2027-01-13", sure=True)).json()
+            self.assertEqual(next(i["day"] for i in s["items"] if i["title"] == "Train"), "2027-01-14")
+
+    def test_destinations_keep_only_safe_photos(self):
+        good = dict(url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/X.jpg/960px-X.jpg",
+                    credit="https://commons.wikimedia.org/wiki/File:X.jpg")
+        with self.running() as c:
+            self.start(c)
+            s = self.new(c, destinations=[dict(name="Goa, India", lat=15.3, lon=74.1, photo=good), "My village"])
+            self.assertEqual([d["name"] for d in s["trip"]["destinations"]], ["Goa, India", "My village"])
+            for url in ("https://evil.test/a.jpg", "javascript:alert(1)", "/assets/places/../x.webp",
+                        "https://upload.wikimedia.org.evil.test/wikipedia/commons/a.jpg"):
+                self.new(c, status=422, destinations=[dict(name="x", photo=good | dict(url=url))])
+
     def test_another_account_finds_nothing(self):
         with self.running() as c:
             self.start(c)
@@ -156,6 +209,9 @@ class Web(Accounts):
             thing = dict(revision=2, item=dict(title="mine"))
             for method, more, body in (("GET", "", None), ("DELETE", "", None), ("PUT", "/about", about),
                                        ("POST", "/dates", dates), ("POST", "/dates", dates | dict(apply=True)),
+                                       ("POST", "/days", dict(revision=2)),
+                                       ("POST", "/days/remove", dict(revision=2, day="2027-01-12", sure=True)),
+                                       ("POST", "/days/put-back", dates | dict(items={})),
                                        ("POST", "/copy", dict(id=str(uuid4()))), ("PUT", "/items/" + item, thing),
                                        ("PUT", "/items/" + str(uuid4()), thing),
                                        ("DELETE", f"/items/{item}?revision=2", None),

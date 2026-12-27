@@ -28,6 +28,14 @@ def by_time(items, key, day):
                            if other != key and item.start and item.start > start), None)
 
 
+def settled(items, changed):
+    """Put what moved after what was already in its new day, or among the ideas."""
+    for item in changed.values():
+        there = [old.position for key, old in items.items() if key not in changed and old.day == item.day]
+        item.position += max(there, default=-1) + 1
+    return changed
+
+
 def new_dates(trip, items, dates, shift):
     """What changing the dates does. Returns (the items that change, a summary of names for the person).
 
@@ -50,4 +58,25 @@ def new_dates(trip, items, dates, shift):
             moved.append(item.title)
             changed[key] = item.model_copy(update={"day": item.day + move,
                                                    "end_day": item.end_day and item.end_day + move})
-    return changed, dict(moved=moved, to_ideas=to_ideas, outside=outside)
+    return settled(items, changed), dict(moved=moved, to_ideas=to_ideas, outside=outside)
+
+
+def without_day(trip, items, day):
+    """Take one day out. Returns (the new last day, the items that change, a summary of names for the person).
+
+    The day's own plans become ideas and later plans move up a day. A booked item always keeps its own date.
+    """
+    one, changed, to_ideas, booked = timedelta(days=1), {}, [], []
+    for key, item in items.items():
+        last = item.day and (item.end_day or item.day)
+        if item.day is None or last < day:
+            continue
+        if item.status == "booked":
+            booked.append(item.title)
+        elif item.day == day:
+            to_ideas.append(item.title)
+            changed[key] = item.model_copy(update={"day": None, "end_day": None})
+        else:
+            first, last = item.day - one if item.day > day else item.day, last - one
+            changed[key] = item.model_copy(update={"day": first, "end_day": last if last > first else None})
+    return trip.end - one, settled(items, changed), dict(to_ideas=to_ideas, booked=booked)

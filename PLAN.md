@@ -1,3 +1,67 @@
+# My Trips: new form, place suggestions and add/remove days
+
+**Goal:** make My Trips work like your three pictures, in Voyager's own green style, in light and dark mode. It stays a new feature only: nothing else in Voyager is removed. The full Voyager 6 plan stays in `PLAN.md`, and Stage 2 ("Add to trip") comes after this.
+
+## 1. Create a trip (picture 1)
+- Heading: "What should I keep in mind for this trip, (username)?"
+- A big text box, up to 2,000 letters, with a counter. It is optional and is saved in the trip's Notes. The AI does not read it.
+- Three rows: **Where**, **When**, **Who**. Each opens its own small window with a Save button, then shows the answer in the row.
+- **When asks only for the first day.** There is no end date.
+- Create works once Where and When are filled. Who starts at 1 adult.
+- *Test: phone and computer, keyboard only, missing answers, closing halfway keeps what was typed.*
+
+## 2. Place suggestions while typing (picture 2)
+- After 2 letters and a short pause (about a third of a second), show up to 5 places from the whole world, with the typed part in bold.
+- Names come from Geoapify's city suggestions, which we already have a key for. **Why:** it is free, needs no SerpApi search, and asking for cities avoids answers like "Delhi Police Training College".
+- Our own city list is used too, so a known Indian city still appears if Geoapify misses it or is down.
+- **Small photo:** use our own photo if we have one, otherwise Wikipedia's photo for that exact place (free, with credit). If the place doesn't match for certain, show a pin icon, never a wrong photo.
+- "Use what I typed" is always there. You can add more than one place.
+- Old answers never replace newer ones, and repeated words are remembered to save requests.
+- *Test: delhi, new york, spelling mistakes, no answer, no internet, slow answers.*
+
+## 3. Add and remove days
+- A new trip starts with **Day 1** only.
+- **+ Add day** under the last day adds the next date. It works again and again, up to 90 days.
+- Each day has a **✕**. An empty day goes at once, with Undo.
+- If a day has plans, they go to Ideas and the page says so. The days after it move up by one.
+- **Booked things never change date by themselves.** If the day has something booked, the page asks you first.
+- The last remaining day can't be removed.
+- Changing the first day moves all planned days with it. It shows what will move first, as now.
+- Dates are worked out in Python, in `trips/rules.py`. *Test: first, middle and last day, month end, leap year, booked stays, Undo, two tabs open.*
+
+## 4. The trip page (picture 3)
+- Top bar with three buttons you can press to edit: place, dates, people.
+- Tabs: **Itinerary**, **Ideas**, **Notes** (with the checklist).
+- Itinerary shows an Ideas row with a big **+ Add** card, then "Itinerary, 3 days", then each day. Ideas and days can be opened and closed.
+- An empty trip shows "Start shaping your trip" with a ✕ to hide it.
+- Each day has a **+ Add** button. Dragging, the ⋮ menu, Undo and autosave stay as they are.
+
+## Left out for now, and why
+- **Bookings, Calendar and Map tabs:** they come in Stages 4 and 5. An empty tab would look broken.
+- **Invite friends:** needs shared trips and permissions, so it is a separate feature.
+- **Microphone:** a phone's keyboard already has one.
+
+## Files and safety
+- Change `trips/`, `web/trips.html`, `web/trip.html`, `trips.js`, `trip.js`, `trips.css`, `providers/geoapify.py`, the tests and the privacy page. The Route planner's place search stays exactly the same.
+- No new database table is needed. The practice trips already saved will still open.
+
+## Limits and risks (please approve)
+- Suggestions use the same free Geoapify allowance as the Route planner. I suggest at most 60 suggestion requests a minute for each person. If it runs out, people can still type the place themselves.
+- Place names go to Geoapify, and the chosen suggestions' names go to Wikipedia for photos. The person's name and notes are never sent. I will write this on the privacy page.
+- Trips can be anywhere, but Hotels, Itinerary and Route planner still search India only.
+
+## Order of work
+1. Days: add and remove, with tests.
+2. Place suggestions and photos, with tests.
+3. New form and trip page, checked in a real browser on phone and computer.
+4. Run all tests, save in Git on your computer, and open the practice site for you. Nothing is published until you say deploy.
+
+## Progress
+- **27 December 2026: done on this computer, not published.** Suggestions ask for towns and states together (`trips/places.py`), because asking for cities only missed Kerala and Goa.
+- Removing a day has Undo through `/days/put-back`. Not yet run on PostgreSQL.
+
+---
+
 # Voyager 6: My Trips
 
 **Goal:** a person keeps their whole trip in Voyager: days, places, travel, bookings, costs and notes. It takes the best of the Astra plan and leaves out what is already built or can't run for free.
