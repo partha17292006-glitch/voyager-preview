@@ -27,6 +27,15 @@ def geocode(text: str) -> list[dict]:
     return objects(data["results"])
 
 
+def autocomplete(text: str) -> list[dict]:
+    """Places anywhere in the world whose name starts with the typed text."""
+    data = request_json("Geoapify", "GET", BASE + "/geocode/autocomplete",
+                        params={"text": text, "format": "json", "limit": 10, "apiKey": _key()})
+    if data.get("error") or not isinstance(data.get("results"), list):
+        raise ProviderError("Geoapify", retryable=False)
+    return objects(data["results"])
+
+
 def matrix(sources, targets) -> list[list[Drive | None]]:
     """Drives between points with .lat and .lon. None means there is no road."""
     if len(sources) * len(targets) > MATRIX_CELLS:

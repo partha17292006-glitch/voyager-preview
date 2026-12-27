@@ -295,6 +295,7 @@ function optionActions(option, trip, canSelect) {
             requestTurn(trip, {thread_id: trip.id, turn_id: crypto.randomUUID(), select_flight_id: option.id});
         }, pendingTrips.has(trip.id)));
     }
+    if (accountId) actions.append(tripPanel.button(option));
     const source = option.kind === "flight" && safeSource(option.source_url);
     if (source) {
         const link = create("a", "source-link", "View source ↗");
@@ -612,6 +613,7 @@ function render(scrollTo = "keep") {
     document.getElementById("edit-trip").disabled = pendingTrips.has(trip.id);
     const hasMessages = trip.messages.length > 0;
     updatePlanner(trip);
+    tripPanel.sync(trip);
     elements.welcome.hidden = fullChat;
     elements.conversation.hidden = !hasMessages;
     elements["workspace-title"].textContent = hasMessages && fullChat ? trip.title : "Trip planner";
@@ -850,6 +852,7 @@ form.addEventListener("submit", event => {
 
 setupWorkspace();
 setupDiscovery();
+tripPanel.setup();
 elements.prompt.disabled = false;
 if (accountId) loadAccount();
 elements.prompt.value = activeTrip().draft;

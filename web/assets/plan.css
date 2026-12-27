@@ -238,3 +238,4 @@ fieldset.card > legend .tag { margin-left: -4px; }
 }
 .log-out { background: none; border: 0; color: inherit; font: 600 15px "DM Sans", sans-serif; padding: 10px 6px; cursor: pointer; }
 .log-out:hover { text-decoration: underline; }
+@media (max-width: 480px) { .plan-top { gap: 3px; font-size: 13px; } .plan-top .brand-mark { display: none; } .plan-top .brand { font-size: 21px; } .plan-top .theme-toggle { width: 40px; flex: none; } .log-out { font-size: 13px; padding-inline: 4px; white-space: nowrap; } .back-link { white-space: nowrap; } }

@@ -1,0 +1,52 @@
+/* Loaded inside the trip editor's shadow root. */
+:host { line-height: 1.5; }
+.dock-bar {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; gap: 12px; align-items: center;
+    min-height: 62px; padding: 6px 16px;
+    background: var(--canvas);
+}
+.switch-trip, .choose-row {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    min-width: 0; min-height: 44px; border: 0; padding: 4px 8px;
+    color: var(--ink); background: none; border-radius: 10px; font-weight: 650;
+}
+.switch-trip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switch-trip svg, .choose-row svg { flex: none; color: var(--green); }
+.switch-trip:hover, .choose-row:hover { background: var(--sage); }
+.standalone { margin-left: auto; white-space: nowrap; font-size: 14px; min-height: 42px; align-content: center; font-weight: 600; }
+.dock-bar .cross { margin-left: auto; }
+.standalone:not([hidden]) + .cross { margin-left: 0; }
+.plan-main { width: calc(100% - 36px); padding-top: 0; }
+.cover { min-height: 156px; padding: 56px 18px 10px; border-radius: 16px; }
+.plan-main .cover h1 { font-size: 2rem; }
+.cover .pills button { font-size: 14px; }
+.tabs { top: 62px; justify-content: space-between; gap: 0; margin-bottom: 20px; }
+.tabs button { min-height: 56px; font-size: .9375rem; gap: 5px; }
+.trip-workspace { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+.trip-workspace .idea-shelf { position: static; padding: 8px 16px; }
+.trip-workspace .idea-shelf[open] { padding-bottom: 16px; }
+.day-body { padding-left: 0; }
+.one-day::before { display: none; }
+.one-day { padding-block: 14px; border-top: 1px solid var(--border); }
+.one-day > .remove-day { top: 20px; }
+.plan-main .plan-title { margin-bottom: 12px; }
+.entry > .stop-photo { height: 70px; }
+.entry .entry-title { padding-top: 0; }
+.entry .stop-source a, .pick-card .stop-source a { border: none; background: none; padding: 0; text-decoration: underline; color: var(--green); font-size: 13px; }
+@media (min-width: 901px) {
+    .toast { left: calc(100% - var(--dock) / 2); max-width: calc(var(--dock) - 32px); }
+}
+.plan-main .fold > summary { gap: 12px; }
+.entry { gap: 10px; }
+.trip-choice > .cross { float: right; }
+.choice-list { clear: both; margin: 24px 0; }
+.choose-row { width: 100%; padding-block: 10px; }
+.choose-row .photo { width: 66px; height: 56px; border-radius: 10px; flex: none; }
+.choose-row small { display: block; color: var(--helper); font-weight: 400; }
+.choose-row > svg { margin-left: auto; }
+.trip-choice .primary { width: 100%; }
+@media (max-width: 480px) {
+    .dock-bar { padding-inline: 8px; gap: 6px; }
+    .plan-main { width: calc(100% - 28px); }
+}

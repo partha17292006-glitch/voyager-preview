@@ -331,6 +331,7 @@ function setupDiscovery() {
     byId("chat-expand").onclick=()=>resizeChat(true);
     byId("chat-shrink").onclick=()=>resizeChat(false);
     byId("chat-dock").addEventListener("keydown",event=>{ if (event.key==="Escape" && chatOpen()) close(); });
+    byId("my-trips").onclick=()=>{ location.href="/trips"; };
     byId("home").onclick=()=>{
         setFullChat(false);
         openChat(false);

@@ -28,6 +28,12 @@
     <script src="/assets/marked/marked.min.js" defer></script>
     <script src="/assets/replies.js" defer></script>
     <script src="/assets/tripplan.js" defer></script>
+    <link rel="stylesheet" href="/assets/trip-panel.css">
+    <script src="/assets/shared.js" defer></script>
+    <script src="/assets/trips.js" defer></script>
+    <script src="/assets/trip-picker.js" defer></script>
+    <script src="/assets/trip.js" defer></script>
+    <script src="/assets/trip-panel.js" defer></script>
     <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -44,6 +50,7 @@
             <button class="new-trip" id="new-trip" type="button" data-symbol="chat">New AI chat</button>
             <div class="side-links">
                 <button type="button" id="home" data-symbol="home">Home</button>
+                <button type="button" id="my-trips" data-symbol="map">My trips</button>
                 <button type="button" id="browse" data-symbol="compass">Discover</button>
                 <button type="button" id="library-open" data-symbol="heart">Saved <span id="saved-count" hidden></span></button>
             </div>
@@ -78,7 +85,8 @@
                         <span>Live workflow</span>
                     </button>
                     <button id="chat-shrink" data-symbol="shrink" class="details-button" type="button" aria-label="Shrink chat to a small window" hidden><span>Small chat</span></button>
-                    <button id="edit-trip" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
+                    <button id="open-planner" type="button" data-symbol="map" aria-label="My trip" title="My trip" aria-controls="trip-panel" aria-expanded="false" hidden><span>My trip</span></button>
+                    <button id="edit-trip" aria-label="Trip details" title="Trip details" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
                 </div>
             </header>
 
@@ -153,6 +161,9 @@
             </div>
             <div id="messages-notice" role="status" hidden></div>
         </main>
+        <div id="trip-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize trip panel"
+             aria-controls="trip-panel" title="Drag left or right to resize. Double-click to reset."></div>
+        <aside id="trip-panel" aria-label="My trip" hidden></aside>
         <aside id="flow-panel" aria-label="Live workflow" hidden>
             <div class="flow-head">
                 <h2>Live workflow</h2>

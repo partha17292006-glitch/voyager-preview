@@ -134,5 +134,5 @@ window.PlaceView = (() => {
         show();
         return host;
     }
-    return {attach};
+    return {attach, safe};
 })();
