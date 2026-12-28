@@ -230,7 +230,7 @@ const tripPanel = (() => {
         if (!accountId) return;
         setupDivider();
         intro = el("section", "planner-welcome content-width");
-        add(intro, el("h2", "", "Plan with Voyager"), el("p", "", "Ask about places, stays or flights. Add the suggestions you like to your trip."), el("div"));
+        add(intro, el("span", "kicker", "Voyager trip chat"), el("h2", "", "Plan with Voyager"), el("p", "", "Ask about places, stays or flights. Add the suggestions you like to your trip."), el("div"));
         intro.hidden = true;
         elements["conversation-scroll"].append(intro);
         toggle.onclick = () => host.hidden ? open(stored(key())) : hide();

@@ -128,7 +128,7 @@ a { color: var(--green); }
     padding-left: 7px;
     margin: 0 0 12px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 750;
     letter-spacing: .12em;
     text-transform: uppercase;
@@ -152,7 +152,7 @@ a { color: var(--green); }
 .trip-link[aria-current="true"] { color: var(--green-dark); background: #e1e8dc; font-weight: 650; }
 .trip-link:hover { border-color: #bdcbbb; }
 .trip-link-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sidebar-note { border-top: 1px solid #dbdfd3; padding: 16px 4px 0; margin: 18px 0 0; color: var(--muted); font-size: 11px; }
+.sidebar-note { border-top: 1px solid #dbdfd3; padding: 16px 4px 0; margin: 18px 0 0; color: var(--muted); font-size: 12px; }
 
 .workspace {
     display: grid;
@@ -230,7 +230,7 @@ a { color: var(--green); }
     background: var(--surface);
     border: 1px solid #ced8cd;
     border-radius: 14px;
-    box-shadow: 0 3px 9px #21392b0a;
+    box-shadow: 0 3px 9px #0000000a;
 }
 .composer-input:focus-within { border-color: #77a08b; box-shadow: 0 0 0 3px #77a08b26; }
 #prompt {
@@ -264,7 +264,7 @@ a { color: var(--green); }
 }
 .send-button:disabled { opacity: .56; }
 .send-arrow { font-size: 16px; line-height: 1; }
-.composer-hints { display: flex; justify-content: space-between; gap: 9px; margin: 8px 3px 0; color: var(--muted); font-size: 11px; }
+.composer-hints { display: flex; justify-content: space-between; gap: 9px; margin: 8px 3px 0; color: var(--muted); font-size: 12px; }
 .composer-hints kbd { font: inherit; font-weight: 650; }
 
 .conversation { padding-block: 31px 27px; }
@@ -321,15 +321,15 @@ a { color: var(--green); }
 .result-heading { display: flex; gap: 9px; align-items: center; }
 .result-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 18px; }
 .result-section h2 { margin: 0; font-size: 17px; letter-spacing: -.025em; }
-.result-message, .option-meta { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.result-message, .option-meta { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .result-section.has-error { background: #fdf7ed; border-color: #ebd9c3; }
-.option-list { display: grid; gap: 8px; margin-top: 12px; }
-.option-card { padding: 12px 13px; border: 1px solid var(--border); border-radius: 11px; min-width: 0; }
+.option-list { display: grid; }
+.option-card { padding: 16px 0; min-width: 0; }
 .option-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .option-card h3, .option-card h4 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .option-price { color: var(--green-dark); font-weight: 700; font-size: 14px; text-align: right; }
 .option-meta { margin-top: 4px; }
-.option-details { margin-top: 7px; font-size: 13px; color: var(--muted); }
+.option-details { margin-top: 7px; font-size: 14px; color: var(--muted); }
 .option-details ul { margin: 6px 0 0; padding-left: 19px; }
 .option-details li { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .option-details summary, .day-plan summary { cursor: pointer; }
@@ -353,7 +353,7 @@ a { color: var(--green); }
 .day-plan:first-of-type { margin-top: 12px; }
 .day-plan summary { min-height: 23px; font-size: 14px; font-weight: 650; }
 .day-plan .option-card { margin-top: 7px; }
-.search-time { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+.search-time { margin: 9px 0 0; color: var(--muted); font-size: 12px; }
 .request-status:not(:empty) { margin-top: 21px; align-items: start; }
 .status-panel { padding: 8px 0; }
 .status-panel p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
@@ -430,7 +430,7 @@ a { color: var(--green); }
 .details-button:hover { background: var(--green-dark); }
 #trip-dialog {
     margin: auto; padding: 0; width: min(600px, 94vw); max-height: 90dvh; color: var(--green-dark);
-    border: none; border-radius: 20px; background: #fafbf7; box-shadow: 0 22px 75px #103b3040;
+    border: none; border-radius: 20px; background: #fafbf7; box-shadow: 0 22px 75px #00000030;
 }
 #trip-dialog::backdrop { background: #102f29a6; }
 #trip-form { padding: 0 clamp(16px, 4vw, 32px) 25px; }
@@ -443,7 +443,7 @@ a { color: var(--green); }
 .form-grid label { font-size: 13px; font-weight: 600; min-width: 0; }
 .form-grid input, .form-grid select {
     display: block; margin-top: 5px; width: 100%; min-width: 0; padding: 9px; height: 42px;
-    border: 1px solid #c7d5cf; border-radius: 9px; background: white; font: 15px system-ui; color: #18352e;
+    border: 1px solid var(--field-line); border-radius: var(--control); background: var(--surface); font: 15px system-ui; color: var(--ink);
 }
 #budget-preview { margin: 0; background: #e2efe7; border-radius: 9px; padding: 10px; }
 #budget-preview:empty { display: none; }
@@ -457,14 +457,14 @@ a { color: var(--green); }
 .visit-time { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; font-weight: 700; color: var(--green); margin-bottom: 10px; font-variant-numeric: tabular-nums; }
 .visit-time span, .day-note { color: var(--muted); font-weight: 400; font-size: 13px; line-height: 1.5; }
 .day-note { margin: 8px 0 0; }
-.day-plan .option-card:has(.visit-time) { border-left: 3px solid #669582; }
+.day-plan .option-card:has(.visit-time) { border-top: 1px solid var(--border); }
 .base-badge { display: inline-block; background: var(--green); color: white; padding: 5px 10px; border-radius: 16px; font-size: 12px; font-weight: 650; margin: 0 0 10px; }
 
 .comparison { margin: 20px 0; }
 .comparison h2 { margin: 0; font: 26px Georgia, serif; color: var(--green-dark); }
 .comparison-note { margin: 8px 0; line-height: 1.5; font-size: 14px; }
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,263px),1fr)); align-items: start; gap: 12px; margin-top: 16px; }
-.plan-card { padding: 17px; border-radius: 16px; border: 1px solid #d2ddd5; background: white; overflow-wrap: anywhere; }
+.plan-card { padding: 17px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); overflow-wrap: anywhere; }
 .plan-card:first-child { background: #f1f7f2; border-color: #9bbba8; }
 .plan-heading, .expense { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
 .plan-heading h3 { color: var(--green); font-size: 16px; margin: 0; }
@@ -487,7 +487,7 @@ a { color: var(--green); }
 .workspace-dialog .form-heading h2 { font-size: clamp(21px,4vw,29px); overflow-wrap: anywhere; }
 #plan-close { background: transparent; font-size: 28px; border: none; }
 #plan-body { overflow-wrap: anywhere; }
-.version-row, .expense-chart { padding: 16px; border: 1px solid var(--border); background: white; border-radius: 15px; margin: 15px 0; }
+.version-row, .expense-chart { padding: 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius); margin: 15px 0; }
 .expense-chart h3 { color: var(--green); font-size: 22px; margin: 0; }
 .cost-row { display: grid; grid-template-columns: minmax(80px,1.3fr) minmax(40px,2fr) minmax(65px,1fr); align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; }
 .cost-row strong { text-align: right; }

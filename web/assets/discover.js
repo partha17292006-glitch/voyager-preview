@@ -257,12 +257,43 @@ function drawGallery(direction=0) {
     }
     refreshSaved();
 }
-function showPlaces(filter="All") {
+function showPlaces(filter="All", scrollTop=0) {
     const body=workspacePage("Discover destinations");
+    const modal=body.closest("dialog");
+    modal.classList.add("field-guide");
+    const guide=document.getElementById("field-guide").content.cloneNode(true);
+    const header=guide.querySelector(".atlas-header");
+    const footer=guide.querySelector("footer");
+    const theme=document.getElementById("theme-toggle").cloneNode(true);
+    theme.removeAttribute("id");
+    theme.onclick=()=>document.getElementById("theme-toggle").click();
+    header.querySelector(".atlas-chat").before(theme);
+    header.querySelector("[data-chat-icon]").replaceWith(glyph("chat"));
+    header.querySelector('[aria-current]').onclick=event=>{
+        event.preventDefault();
+        modal.scrollTop=0;
+    };
+    if (!accountId) footer.querySelector('[data-go="logout"]').remove();
+    for (const control of guide.querySelectorAll("[data-go]")) {
+        control.onclick=()=>{
+            if (control.dataset.go!=="library-open") modal.close();
+            document.getElementById(control.dataset.go).click();
+        };
+    }
+    // Several collections can contain the same city. Return to the exact card.
+    const returnTo=selector=>position=>{
+        showPlaces(filter,position);
+        body.querySelector(selector)?.focus({preventScroll:true});
+    };
+    const hero=guide.querySelector(".guide-photo");
+    hero.onclick=()=>showPlace(places.find(p=>p.id==="jaipur"),returnTo(".guide-photo"));
+    hero.querySelector("span").prepend(glyph("pin"));
+    document.getElementById("plan-close").before(header);
+    body.append(guide.querySelector(".guide-banner"));
     const filters=create("div","filter-row");
     for (const [key] of placeFilters) {
         const control=action(key,()=>{
-            showPlaces(key);
+            showPlaces(key,modal.scrollTop);
             document.querySelector('#plan-body .filter-row [aria-pressed="true"]').focus({preventScroll:true});
         });
         control.setAttribute("aria-pressed",String(key===filter));
@@ -276,15 +307,19 @@ function showPlaces(filter="All") {
         section.setAttribute("aria-labelledby",heading.id);
         head.append(heading);
         if (note) head.append(create("p","day-note",note));
-        grid.append(...places.filter(matches).map(p=>destinationCard(p,()=>showPlaces(filter))));
+        const matchesHere=places.filter(matches);
+        head.append(create("span","atlas-count",matchesHere.length+" destinations"));
+        grid.append(...matchesHere.map(p=>{
+            const id=heading.id+"-"+p.id;
+            const card=destinationCard(p,returnTo("#"+id+" .open-place"));
+            card.id=id;
+            return card;
+        }));
         section.append(head,grid);
         body.append(section);
     }
-    const credits=create("a","photo-credits","Photo credits");
-    credits.href="/assets/places/credits.html";
-    credits.target="_blank";
-    credits.rel="noopener";
-    body.append(credits);
+    body.append(footer);
+    modal.scrollTop=scrollTop;
     refreshSaved();
 }
 function savedPlaces(body,library) {
@@ -299,8 +334,13 @@ function savedPlaces(body,library) {
     refreshSaved();
 }
 function showPlace(place, back) {
+    const position=document.getElementById("plan-dialog").scrollTop;
     const body=workspacePage(placeLabel(place));
-    if (back) body.append(action("Back to collection",back));
+    if (back) {
+        const previous=action("Back to collection",()=>back(position));
+        body.append(previous);
+        previous.focus({preventScroll:true});
+    }
     const cover=create("div","place-cover"),photo=create("img");
     photo.src=place.photo; photo.alt="";
     cover.append(photo,favorite(place));

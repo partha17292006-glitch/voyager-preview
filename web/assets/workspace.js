@@ -42,6 +42,8 @@ function workspacePage(title) {
     setDrawer(false, false);
     const modal = document.getElementById("plan-dialog");
     const body = document.getElementById("plan-body");
+    modal.classList.remove("field-guide");
+    modal.querySelector(".atlas-header")?.remove();
     document.getElementById("plan-title").textContent = title;
     body.replaceChildren();
     if (!modal.open) modal.showModal();

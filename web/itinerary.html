@@ -16,14 +16,13 @@
     <link rel="stylesheet" href="/assets/place-media.css">
     <script src="/assets/place-media.js" defer></script>
     <script src="/assets/appearance.js"></script>
-    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/shared.js" defer></script>
     <script src="/assets/finder.js" defer></script>
     <script src="/assets/itinerary.js" defer></script>
     <script src="/assets/logout.js" defer></script>
 </head>
-<body>
+<body class="planning-form">
     <header class="plan-top">
         <a class="brand" href="/" aria-label="Voyager home">
             <span class="brand-mark" aria-hidden="true"></span>
@@ -38,10 +37,10 @@
 
     <main class="plan-main" data-view="form">
         <div class="plan-hero">
-            <img src="/assets/amalfi-coast.webp" alt="">
             <div class="plan-hero-text">
+                <span class="kicker">Trip planning</span>
                 <h1>Itinerary</h1>
-                <p class="lead">See what to visit each day, in a place and on dates you choose.</p>
+                <p class="lead">Plan each day around your interests and pace.</p>
             </div>
         </div>
         <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
@@ -51,22 +50,22 @@
             <form id="finder-form" novalidate autocomplete="off">
                 <div class="card search-card" role="group" aria-labelledby="days-title">
                     <div class="notice problem" id="form-summary" role="alert" hidden></div>
-                    <h3 class="card-title" id="days-title">Your days <span class="tag needed">Needed</span></h3>
+                    <h3 class="card-title" id="days-title">Your days <span class="tag needed">Required</span></h3>
                     <div class="trip-grid">
                         <div class="field wide">
-                            <label for="place">Where</label>
+                            <label for="place"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> Where</label>
                             <input id="place" name="place" maxlength="200" placeholder="City, town or area" required>
                         </div>
                         <div class="field">
-                            <label for="first_day">First day</label>
+                            <label for="first_day"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> First day</label>
                             <input id="first_day" name="first_day" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="last_day">Last day</label>
+                            <label for="last_day"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Last day</label>
                             <input id="last_day" name="last_day" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="pace">Pace</label>
+                            <label for="pace"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2"/></svg> Pace</label>
                             <select id="pace" name="pace">
                                 <option value="relaxed">Relaxed: 1 visit a day</option>
                                 <option value="balanced" selected>Balanced: 2 visits a day</option>
@@ -75,6 +74,20 @@
                         </div>
                     </div>
                 </div>
+
+                <aside class="plan-guide" aria-labelledby="guide-title">
+                    <span class="kicker">Before you start</span>
+                    <h3 id="guide-title">Set your pace</h3>
+                    <p>Each visit allows 90 minutes. Travel starts from the centre of your destination. Opening hours may change on holidays.</p>
+                    <div class="guide-steps">
+                        <h4>How it works</h4>
+                        <ol>
+                            <li>Choose a destination and dates</li>
+                            <li>Set the number of visits per day</li>
+                            <li>Add up to two interests</li>
+                        </ol>
+                    </div>
+                </aside>
 
                 <details class="card part" id="more-options">
                     <summary>
@@ -95,12 +108,12 @@
                     </div>
                 </details>
 
-                <div class="actions">
+                <div class="plan-bar">
+                    <p id="trip-line"></p>
                     <button class="primary" id="find" type="submit">Plan my days</button>
+                    <p class="hint">What you type is used to find the place and is not saved.</p>
+                    <div class="notice problem" id="check-problem" role="alert" hidden></div>
                 </div>
-                <p class="hint">Visits are counted as 90 minutes. Travel starts from the centre of the place. Holidays may change opening hours.</p>
-                <p class="hint">What you type is used to find the place and is not saved.</p>
-                <div class="notice problem" id="check-problem" role="alert" hidden></div>
             </form>
         </section>
 

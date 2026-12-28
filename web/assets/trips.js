@@ -410,9 +410,13 @@ window.VoyagerTrips = (() => {
     function row(trip, today) {
         const item = el("li", "saved-trip"), link = el("a"), words = el("span", "trip-words"), soon = away(trip, today);
         link.href = "/trips/" + trip.id;
-        add(words, el("strong", "", trip.title), el("span", "", trip.destinations.map(place => place.name.split(",")[0]).join(", ")),
-            el("span", "", T.range(trip.start, trip.end)), el("span", "", trip.items ? T.counted(trip.items, "item") + " saved" : "Nothing added yet"));
-        add(link, add(T.photo(trip.destinations.find(place => place.photo), 500), soon && el("span", "trip-soon", soon)), words);
+        const fact = (icon, text) => add(el("span", "trip-fact"), T.icon(icon), el("span", "", text));
+        add(words, soon && el("span", "trip-soon", soon), el("strong", "", trip.title),
+            fact("pin", trip.destinations.map(place => place.name.split(",")[0]).join(", ")),
+            add(el("span", "trip-facts"), fact("calendar", T.range(trip.start, trip.end)),
+                fact("ideas", trip.items ? T.counted(trip.items, "item") + " saved" : "Nothing added yet")),
+            el("span", "open-trip", "Open trip"));
+        add(link, T.photo(trip.destinations.find(place => place.photo), 960), words);
         item.append(link);
         return item;
     }
@@ -442,7 +446,9 @@ window.VoyagerTrips = (() => {
         list.replaceChildren(...groups.filter(([, found]) => found.length).map(([name, found]) => {
             const section = el("section"), rows = el("ul", "saved-trips");
             rows.append(...found.map(trip => row(trip, today)));
-            add(section, el("h2", "", name), rows);
+            if (name !== "Past") rows.classList.add("upcoming");
+            add(section, add(el("div", "trip-group"), el("h2", "", name),
+                el("span", "atlas-count", T.counted(found.length, "trip"))), rows);
             return section;
         }));
     }

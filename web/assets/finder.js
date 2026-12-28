@@ -325,7 +325,10 @@ window.Finder = (() => {
                 button("Edit form", "secondary edit", editForm)));
         }
 
-        const summary = () => { $("more-line").textContent = page.line() || "No limits set"; };
+        const summary = () => {
+            Voyager.searchSummary(form);
+            $("more-line").textContent = page.line() || "No limits set";
+        };
         const changed = event => {
             if (event.target.id === "child_count") childBoxes();
             if (event.target.getAttribute("aria-invalid")) clearError(event.target);

@@ -854,7 +854,15 @@ setupWorkspace();
 setupDiscovery();
 tripPanel.setup();
 elements.prompt.disabled = false;
-if (accountId) loadAccount();
+const accountReady = accountId ? loadAccount() : Promise.resolve();
 elements.prompt.value = activeTrip().draft;
 saveSession();
 render("reply");
+
+// Entry points from the travel library. Leave chat and trip deep links untouched.
+const entry = new Map([["#discover","browse"], ["#new-chat","new-trip"], ["#saved","library-open"]]).get(location.hash);
+if (entry) {
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (entry === "library-open") accountReady.then(() => document.getElementById(entry).click());
+    else document.getElementById(entry).click();
+}

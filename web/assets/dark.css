@@ -23,21 +23,17 @@ html[data-theme="dark"] .action-button:hover,html[data-theme="dark"] .source-lin
 html[data-theme="dark"] .status-panel.error{border-left:3px solid #a67649}
 html[data-theme="dark"] .status-panel.error p{color:#ddae88}
 html[data-theme="dark"] .details-button{color:#141414}
-html[data-theme="dark"] #trip-dialog{background:#171715;box-shadow:0 22px 75px #00000080}
+html[data-theme="dark"] #trip-dialog{background:#171715;box-shadow:0 22px 75px #00000060}
 html[data-theme="dark"] .form-heading{background:#171715}
-html[data-theme="dark"] .form-grid input,html[data-theme="dark"] .form-grid select{border:1px solid #303a36;background:#141414;color:#d3f2e9}
 html[data-theme="dark"] #budget-preview{background:#1c2520}
 html[data-theme="dark"] .journey-total{background:#1a1d18}
-html[data-theme="dark"] .day-plan .option-card:has(.visit-time){border-left:3px solid #5d8676}
 html[data-theme="dark"] .base-badge{color:#141414}
-html[data-theme="dark"] .plan-card{border:1px solid #2b332d;background:#141414}
 html[data-theme="dark"] .plan-card:first-child{background:#181c19;border-color:#415b4c}
 html[data-theme="dark"] .plan-warning{color:#df9d73;background:#241b0f}
 html[data-theme="dark"] .plan-detail{border-top:1px solid #272e29}
 html[data-theme="dark"] .library-button{border:1px solid #363e36}
 html[data-theme="dark"] .library-button:hover{background:#141414}
 html[data-theme="dark"] .workspace-dialog{background:#171715}
-html[data-theme="dark"] .version-row,html[data-theme="dark"] .expense-chart{background:#141414}
 html[data-theme="dark"] .cost-track,html[data-theme="dark"] .cost-fill{background:#1c211f}
 html[data-theme="dark"] .cost-fill{background:#74af96}
 html[data-theme="dark"] .cost-row:nth-child(even) .cost-fill{background:#af7340}
@@ -57,8 +53,7 @@ html[data-theme="dark"] #flow-viewport.flow-grid{background:radial-gradient(circ
 html[data-theme="dark"] .flow-edge path{stroke:#465e52}
 html[data-theme="dark"] .flow-edge :is(.skipped,html[data-theme="dark"] .waiting){stroke:#373d38}
 html[data-theme="dark"] .flow-edge .failed{stroke:#d66a5e}
-html[data-theme="dark"] #flow-panel .flow-node{border:1px solid #28302a;background:#141414;box-shadow:0 2px 4px #00000010}
-html[data-theme="dark"] #flow-panel .flow-node:hover{border-color:#648c77;box-shadow:0 2px 10px #00000032}
+html[data-theme="dark"] #flow-panel .flow-node:hover{border-color:#648c77;box-shadow:0 2px 10px #00000028}
 html[data-theme="dark"] #flow-panel .flow-node[data-state=running]{border-color:#3963a4;background:#16181b}
 html[data-theme="dark"] #flow-panel .flow-node[data-state=skipped]{background:#1a1c1a;color:#929b96}
 html[data-theme="dark"] #flow-panel .flow-node[data-state=failed]{border-color:#73433e;background:#1a1614}
@@ -75,64 +70,40 @@ html[data-theme="dark"] .flow-empty svg{background:#1d2621}
 html[data-theme="dark"] .flow-error{color:#fa9c8f;background:#231a18}
 /* accounts.css */
 html[data-theme="dark"] .access{background:#141414}
-html[data-theme="dark"] .access input{border:1px solid #353d38}
 html[data-theme="dark"] .access-submit{color:#141414}
 html[data-theme="dark"] #access-error{color:#ff9883}
 /* voyager.css */
-html[data-theme="dark"]{--ink:#dff9f4;--muted:#8f9f9c;--green:#94d2c0;--green-dark:#c0eee3;--canvas:#141414;--sidebar:#181a19;--border:#222725;--sage:#18241f}
-html[data-theme="dark"] .sidebar{color:#c2e0d8}
-html[data-theme="dark"] .sidebar .brand{color:#cff5ec}
-html[data-theme="dark"] .new-trip{box-shadow:0 2px 3px #00000024}
-html[data-theme="dark"] .side-links button,html[data-theme="dark"] .trip-link{color:#b1cac4}
-html[data-theme="dark"] .side-links button:hover,html[data-theme="dark"] .trip-link:hover,html[data-theme="dark"] .rail-button:hover,html[data-theme="dark"] .recent-title button:hover,html[data-theme="dark"] #logout:hover{background:#1e2421}
-html[data-theme="dark"] #saved-count{background:#1d2723}
-html[data-theme="dark"] .recent-title h2{color:#829890}
+html[data-theme="dark"]{--ink:#e1f9f4;--muted:#9baea8;--green:#addcca;--green-dark:#caf0e4;--canvas:#1c1a16;--sidebar:#1d1d1a;--border:#2d2f29;--sage:#1c241f}
 html[data-theme="dark"] .recent-title button,html[data-theme="dark"] .rail-button,html[data-theme="dark"] #logout,html[data-theme="dark"] .gallery-actions button,html[data-theme="dark"] .save-place{color:#92a9a1}
-html[data-theme="dark"] #trip-search{border:1px solid #2c3932}
-html[data-theme="dark"] .trip-link{color:#a2b7b1}
-html[data-theme="dark"] .trip-link[aria-current=true]{background:#1d2723;color:#aadecd}
 html[data-theme="dark"] .trip-delete{color:#7f928b}
-html[data-theme="dark"] .trip-delete:hover,html[data-theme="dark"] .trip-delete:focus-visible{background:#2e221f;color:#ed8876}
-html[data-theme="dark"] .avatar{background:#1d2c26;color:#b0e1ce}
-html[data-theme="dark"] .profile-text button{color:#8da89f}
 html[data-theme="dark"] .conversation-scroll{scrollbar-color:#27302c transparent}
 html[data-theme="dark"] #flow-toggle,html[data-theme="dark"] #chat-shrink{color:#a0b7b0}
 html[data-theme="dark"] .topbar #edit-trip{border:1px solid #1f302a;background:#181f1c}
 html[data-theme="dark"] .topbar #edit-trip:hover{background:#1a2a24}
 html[data-theme="dark"] #prompt::placeholder{color:#899b95}
-html[data-theme="dark"] .plan-ways{background:#141414;border:1px solid #242c28;box-shadow:0 15px 34px -12px #00000048,0 3px 8px #00000010}
 html[data-theme="dark"] .plan-way:has(:focus-visible){outline:3px solid #377a63}
-html[data-theme="dark"] .side-links [aria-current]{background:var(--mint,#19211e)}
-html[data-theme="dark"] .chat-bubble{color:#141414;box-shadow:0 8px 22px #00000080}
-html[data-theme="dark"] .chat-hint{background:#141414;border:1px solid #242c28;box-shadow:0 5px 16px #00000030}
-html[data-theme="dark"] .chat-panel{background:#141414;border:1px solid #242c28;box-shadow:0 18px 44px -10px #00000070}
+html[data-theme="dark"] .chat-bubble{color:#141414;box-shadow:0 8px 22px #00000064}
+html[data-theme="dark"] .chat-panel{box-shadow:0 18px 50px -10px #00000080}
 html[data-theme="dark"] .send-button:disabled{color:#1b2623;background:#82b5a8}
-html[data-theme="dark"] .send-button:not(:disabled){box-shadow:0 4px 10px #00000044}
+html[data-theme="dark"] .send-button:not(:disabled){box-shadow:0 4px 10px #00000030}
 html[data-theme="dark"] .gallery-actions button:not(#all-places){border:1px solid #282f2d;color:#b5dbcf}
 html[data-theme="dark"] .save-place{background:#141414ed;color:#c9ece2;box-shadow:0 2px 6px #0000002e}
 html[data-theme="dark"] .save-place:hover{background:#141414}
 html[data-theme="dark"] .save-place[aria-pressed=true] .glyph{color:#e0646d}
-html[data-theme="dark"] #messages-notice{background:#c1ebdf;color:#141414;box-shadow:0 6px 25px #00000060}
+html[data-theme="dark"] #messages-notice{background:#c1ebdf;color:#141414;box-shadow:0 6px 25px #00000048}
 html[data-theme="dark"] #plan-dialog,html[data-theme="dark"] #trip-dialog,html[data-theme="dark"] .form-heading{background:#141414}
-html[data-theme="dark"] #plan-dialog,html[data-theme="dark"] #trip-dialog{box-shadow:0 24px 90px #00000060}
+html[data-theme="dark"] #plan-dialog,html[data-theme="dark"] #trip-dialog{box-shadow:0 24px 72px #0000006a}
 html[data-theme="dark"] #plan-body .action-button.primary,html[data-theme="dark"] #plan-body .filter-row [aria-pressed=true],html[data-theme="dark"] #plan-body .inspect-plan{color:#141414}
 html[data-theme="dark"] .photo-credits{color:#98aea4}
-html[data-theme="dark"] .workspace>.composer-area .composer-input{border:1px solid #2c3531;box-shadow:0 6px 22px #00000020}
-html[data-theme="dark"] .message.user .user-copy{background:#19211e}
 html[data-theme="dark"] .assistant-copy a{text-decoration-color:#4c7168}
 html[data-theme="dark"] .result-table th{background:#1a201e;color:#aed8cc}
 html[data-theme="dark"] .result-table tbody tr:hover td,html[data-theme="dark"] .assistant-copy .reply-table tbody tr:hover td{background:#191e1c}
 html[data-theme="dark"] .result-table-wrap{scrollbar-color:#35453f transparent}
 @container planner (max-width:530px){html[data-theme="dark"] .result-table :is(td,html[data-theme="dark"] th):first-child{box-shadow:1px 0 #222e29}}
-html[data-theme="dark"] .option-card:hover{border-color:#405d55}
-html[data-theme="dark"] .result-section{background:#171917}
-html[data-theme="dark"] .option-card{background:#141414}
-html[data-theme="dark"] .access input:focus,html[data-theme="dark"] .form-grid :is(input,html[data-theme="dark"] select):focus,html[data-theme="dark"] #trip-search:focus{border-color:#66a092;box-shadow:0 0 0 4px #00000038}
 html[data-theme="dark"] #intro{color:#96ada5}
 html[data-theme="dark"] #submit:disabled{background:#89ada5}
 html[data-theme="dark"] #submit:disabled::after{border:2px solid #14141478;border-top-color:#141414}
 html[data-theme="dark"] .usage-grid span{color:#98aea4}
-@media(prefers-reduced-motion:no-preference) and (hover:hover){html[data-theme="dark"] .access-submit:hover,html[data-theme="dark"] .action-button.primary:hover{box-shadow:0 5px 16px #00000050}}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){html[data-theme="dark"] .access-submit:hover,html[data-theme="dark"] .action-button.primary:hover{box-shadow:0 5px 16px #0000003e}}
 /* tripplan.css */
-html[data-theme="dark"] #trip-plan{background:#151615}
 html[data-theme="dark"] .plan-alert{color:#e69e78}

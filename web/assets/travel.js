@@ -72,6 +72,7 @@
     }
 
     function showSummary() {
+        Voyager.searchSummary(form);
         const chosen = $("train_class").value;
         const parts = [
             value("max_price") ? "Up to " + (price() > 0 ? rupees(price() * 100) : "the price you typed") : "",

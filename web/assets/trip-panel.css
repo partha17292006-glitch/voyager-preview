@@ -20,8 +20,9 @@
     background: var(--green);
     color: var(--canvas);
     border: 0;
-    border-radius: 24px;
-    font-weight: 650;
+    border-radius: var(--control);
+    font-size: 14px;
+    font-weight: 600;
     white-space: nowrap;
 }
 #open-planner:hover, .option-actions button.save-to-trip:hover { background: var(--green-dark); }
@@ -35,10 +36,10 @@
 }
 .planner-welcome { padding: 16vh 24px 36px; text-align: center; text-wrap: balance; }
 .planner-welcome::before { content: ""; display: block; margin: 0 auto 20px; width: 54px; height: 54px; background: url("compass.svg") center / contain no-repeat; }
-.planner-welcome h2 { font: 500 2.5rem/1.15 var(--display); letter-spacing: -.04em; margin: 0; }
+.planner-welcome h2 { font: 400 clamp(40px,4.3vw,64px)/1.06 var(--display); letter-spacing: -.055em; margin: 12px 0 0; overflow-wrap:anywhere; }
 .planner-welcome p { line-height: 1.55; color: var(--muted); max-width: 29em; margin: 16px auto; }
 .planner-welcome div { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
-.planner-welcome button { color: var(--green); background: var(--sage); border-radius: 24px; min-height: 44px; padding: 0 16px; font-weight: 600; }
+.planner-welcome button { color: var(--green); background: var(--surface); border: 1px solid var(--border); border-radius: var(--control); min-height: 44px; padding: 0 16px; font-weight: 600; }
 .planner-welcome button:hover { color: var(--canvas); background: var(--green); }
 .workspace:has(#prompt:not(:placeholder-shown)) .planner-welcome div { display: none; }
 #trip-divider { display: none; }

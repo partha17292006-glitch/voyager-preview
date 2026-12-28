@@ -75,7 +75,7 @@
             {kind: "schedule", name: "Your days", waiting: "Visit times and travel", active: "Planning your days",
                 done: "Days planned"}
         ],
-        read, line: () => interests().join(" · "),
+        read, line: () => interests().join(" · ") || "Any interests",
         trip: request => [request.place.label.split(",")[0], dates(request), detail(request)],
         render
     });
