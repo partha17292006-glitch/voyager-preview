@@ -18,6 +18,11 @@ window.assistantUI = (() => {
     function clear() { context = discussion = null; display(); }
     function clearTrip() { context = null; display(); }
     function invalidate(id, revision) { if (context && (context.value.trip_id !== id || context.value.revision !== revision)) clearTrip(); }
+    /** The chat's own change made this version, so the day stays shared. A focused stop may have moved, so that share ends. */
+    function applied(id, revision) {
+        if (context?.value.trip_id === id && !context.value.item_id) context.value.revision = revision;
+        else clearTrip();
+    }
     function attach(value, label) { if (!enabled) return; context = {value, label}; display(); elements.prompt.focus(); }
     function payload() {
         if (!enabled) return {};
@@ -84,7 +89,7 @@ window.assistantUI = (() => {
                 if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : (response.status === 409 ? "This trip changed. Review a new proposal before applying." : "Could not save this change."));
                 data._revision = result.revision; data._applied = !(result.undone ?? undo); data._status = data._applied ? "Change applied." : "Change undone.";
                 if (!data._applied) data._finished = true;
-                clearTrip();
+                applied(p.trip_id, result.revision);
                 try { await tripPanel.reload(); } catch (_) { data._status += " Reload the trip to see the latest version."; }
                 render("keep");
             } catch (error) { status.textContent = error.message; button.disabled = false; }

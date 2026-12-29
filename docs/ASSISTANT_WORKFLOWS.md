@@ -447,7 +447,7 @@ flowchart TD
 | `[r1.2.price]` | Price placeholder in model prose. The app checks that it belongs to the named option. |
 | `s1` | First visible stop in the shared day. The server keeps the mapping to its actual trip item. |
 
-An attached day can include up to 30 visible items with times, status and available coordinates. It also carries destination, dates and party details. Private notes and checklists stay out of that day view. Changing away from a previously linked trip clears its assistant context.
+An attached day can include up to 30 visible items with times, status and available coordinates. It also carries destination, dates and party details. Private notes and checklists stay out of that day view. Changing away from a previously linked trip clears its assistant context, and so does a manual edit to it. After Apply or Undo in chat the day stays shared, so the next question sees the updated plan.
 
 **Code** · [Form handoff](../assistant/handoff.py) · [Shared day](../assistant/context.py) · [Reference lookup](../assistant/catalog.py) · [Handoff tests](../tests/test_assistant_handoff.py)
 

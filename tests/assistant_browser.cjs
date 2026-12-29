@@ -105,7 +105,7 @@ async function run() {
         await page.locator(".assistant-proposal").getByText("Move Museum to Ideas").waitFor();
         assert.equal(applied,false); await page.locator(".assistant-apply").click();
         await page.locator(".assistant-proposal-status").getByText("Change applied.").waitFor(); assert.equal(applied,true);
-        assert.equal(await page.locator(".assistant-context").isVisible(),false);
+        await page.locator(".assistant-context").getByText(/Delhi.*Day 1/).waitFor();  // still shared, for the next question
         await page.locator(".assistant-apply").getByText("Undo").click();
         await page.locator(".assistant-proposal-status").getByText("Change undone.").waitFor(); assert.equal(applied,false);
         await page.getByRole("button",{name:"View workflow",exact:true}).first().click();
@@ -113,7 +113,8 @@ async function run() {
         assert.deepEqual(await page.locator("#flow-stats strong").allTextContents(), ["1","2","0","0","2"]);
         await page.click("#flow-close");
         await context.route("**/chat/stream", async route => {
-            const {turn_id}=route.request().postDataJSON();
+            const {turn_id,attachment}=route.request().postDataJSON();
+            assert.deepEqual(attachment,{trip_id:id,revision:3,day});  // Apply and Undo each made a new version
             const event={type:"result",turn_id,seq:1,elapsed_ms:5,response:{
                 reply:"No reply after retry.",sections:[],retryable_sections:[],completion:{engine:"assistant",status:"failed"}}};
             return route.fulfill({contentType:"application/x-ndjson",body:JSON.stringify(event)+"\n"});

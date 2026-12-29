@@ -177,7 +177,7 @@ class Conversation(unittest.TestCase):
         self.assertEqual((again.status_code, again.json()), (200, applied.json()))
         self.assertEqual(read(), after)
 
-        # 5. A follow-up with the day shared again (Apply removes the chip in the browser).
+        # 5. A follow-up. The browser keeps the day shared, at the version Apply made.
         def answer(messages):
             stop = given(messages)["using_day"]["items"][1]
             return f"From {stop['start']} to {stop['end']} at [{stop['id']}]."
