@@ -130,7 +130,9 @@ class Catalog:
         self.seq = saved.get("seq", 0)
 
     def save(self):
-        return {"seq": self.seq, "entries": dict(list(self.entries.items())[-8:])}
+        # A question or a failure has nothing to refer back to and must not push out real results.
+        kept = [(k, v) for k, v in self.entries.items() if v["data"]["status"] not in ("needs_input", "error")]
+        return {"seq": self.seq, "entries": dict(kept[-8:])}
 
     def add(self, tool, result, signature="", limit=None, stamp=None):
         self.seq += 1

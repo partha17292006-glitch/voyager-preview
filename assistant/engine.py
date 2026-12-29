@@ -102,8 +102,8 @@ def run_turn(state, supervisor, history, timezone):
     shared = active.get() or {}
     memory = state.get("assistant_memory", {})
     trip_id = shared.get("saved", {}).get("id")
-    # Don't let an earlier linked trip's messages leak into an unrelated conversation.
-    if memory.get("trip_id") and memory["trip_id"] != trip_id:
+    # Another trip's messages must not leak in. Removing the shared day (Apply does too) is not a switch.
+    if trip_id and memory.get("trip_id") and memory["trip_id"] != trip_id:
         memory = {}
     catalog = Catalog(memory)
     previous = list(catalog.entries)[-3:]
@@ -270,7 +270,8 @@ def run_turn(state, supervisor, history, timezone):
         work={},
         assistant_memory=dict(
             catalog.save(),
-            trip_id=trip_id,
+            # Remembered while nothing is attached, so a different trip attached later is still a switch.
+            trip_id=trip_id or memory.get("trip_id"),
             dialogue=transcript[-6:],
             proposal=previous_changes,
             revision=shared.get("saved", {}).get("revision"),

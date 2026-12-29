@@ -475,6 +475,83 @@ class Chat(unittest.TestCase):
         self.assertEqual(trip, self.c.get(url).json())
         return url, dict(thread_id=self.trip, turn_id=payload["turn_id"], revision=trip["revision"]), trip
 
+    def sent(self):
+        """What the model received in its latest call, without the fixed instructions."""
+        return "\n".join(str(m.content) for m in self.model.seen[-1][1:])
+
+    def test_removing_the_shared_day_keeps_conversation_but_not_the_day(self):
+        self.propose()
+        self.model.responses += [
+            {"calls": [dict(tool="itinerary", action="reuse", refs=["s1"])]},
+            "Garden was second.",
+        ]
+        self.ask(self.payload("Which was second?"))
+        sent = self.sent()
+        self.assertIn("Ideas", sent)
+        self.assertIn("Try Garden.", sent)
+        self.assertIn('"r1.2":{"title":"Garden"', sent)
+        self.assertIn('"using_day":{}', sent)
+        self.assertNotIn("last_unapplied_preview", sent)
+        self.assertNotIn("Lunch", sent)
+        self.assertEqual(json.loads(self.model.seen[-1][-1].content)["results"][0]["status"], "invalid")
+
+    def test_followup_after_apply_keeps_conversation_and_undo_works(self):
+        url, body, trip = self.propose()
+        self.assertEqual(200, self.c.post(url + "/assistant/apply", json=body).status_code)
+        self.model.responses.append("[r1.2] was second.")
+        self.assertEqual(self.ask(self.payload("Which was second?"))["reply"], "Garden was second.")
+        sent = self.sent()
+        self.assertIn("Add the second", sent)
+        self.assertIn('"r1.2":{"title":"Garden"', sent)
+        self.assertNotIn("last_unapplied_preview", sent)
+        body["revision"] += 1
+        self.assertTrue(self.c.post(url + "/assistant/undo", json=body).json()["undone"])
+        self.assertEqual(trip["items"], self.c.get(url).json()["items"])
+
+    def switch_trips(self, detached):
+        first, second = (
+            dict(trip_id=t["id"], revision=t["revision"], day="2027-01-12")
+            for t in (self.new(self.c), self.new(self.c))
+        )
+        self.model.responses += [DISCOVER, "Try [r1.2]."]
+        self.ask(dict(self.payload("Ideas for the first trip"), attachment=first))
+        if detached:
+            self.model.responses.append("Sure.")
+            self.ask(self.payload("Thanks"))
+        self.model.responses.append("Nothing yet.")
+        self.ask(dict(self.payload("And this one?"), attachment=second))
+        sent = self.sent()
+        self.assertNotIn("first trip", sent)
+        self.assertNotIn("Garden", sent)
+
+    def test_another_trip_starts_a_clean_conversation(self):
+        self.switch_trips(detached=False)
+
+    def test_another_trip_after_no_trip_starts_a_clean_conversation(self):
+        self.switch_trips(detached=True)
+
+    def test_unanswered_lookups_do_not_push_out_real_results(self):
+        self.lookup.side_effect = [
+            sample(),
+            Result(status="needs_input", message="Which town?"),
+            Result(status="error", message="Unavailable."),
+            Result(status="needs_input", message="Which town?"),
+            sample(),
+        ]
+        search = lambda area: {"calls": [dict(DISCOVER["calls"][0], area=area)]}
+        self.model.responses += [DISCOVER, "Try [r1.2]."]
+        self.ask(self.payload("Places in Delhi"))
+        for area in ("Goa", "Kerala", "Assam"):
+            self.model.responses += [search(area), "Which town?"]
+            self.ask(self.payload("And " + area))
+        self.model.responses.append("[r1.2] is the second.")
+        self.assertEqual(self.ask(self.payload("Tell me about the second place"))["reply"], "Garden is the second.")
+        self.assertIn('"r1.2":{"title":"Garden"', self.sent())
+        # A dropped entry's number is never handed out again.
+        self.model.responses += [search("Agra"), "Here."]
+        reply = self.ask(self.payload("Places in Agra"))
+        self.assertEqual(reply["sections"][0]["dataset_id"], "r5")
+
     def test_atomic_apply_replay_and_undo(self):
         url, body, trip = self.propose()
         post = lambda action: self.c.post(url + "/assistant/" + action, json=body)
