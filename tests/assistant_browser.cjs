@@ -67,7 +67,9 @@ async function run() {
             if (!history) return route.continue();
             return route.fulfill({json:{username:"traveler",owner:true,library:{versions:[]},revision:0,before:null,trips:[{id:sent.thread_id,title:"Make this lighter"}]}});
         });
-        await context.route("**/account/trips/*", route => route.fulfill({json:{before:null,turns:[{label:"Make this lighter",data:result}]}}));
+        await context.route("**/account/trips/*", route => route.fulfill({json:{before:null,turns:[
+            {label:"Make this lighter My choice is r3.2.",data:result},
+            {label:"My choice is the second one.",data:result}]}}));
         await page.goto(origin+"/trips");
         await page.click('[data-mode="signup"]'); await page.fill('[name="email"]',"assistant@example.com");
         await page.fill('[name="username"]',"traveler"); await page.fill('[name="password"]',password); await page.click("#submit");
@@ -124,9 +126,13 @@ async function run() {
         await page.click("#flow-close");
         history=true; await page.goto(origin+"/");
         await page.getByRole("button",{name:"Make this lighter",exact:true}).click();
-        await page.getByText("Here is a lighter day.").waitFor(); await page.locator(".assistant-proposal").waitFor();
-        await page.locator(".assistant-proposal").getByRole("button",{name:"Dismiss"}).click();
-        assert.equal(await page.locator(".assistant-proposal").count(),0);
+        await page.getByText("My choice is the second one.",{exact:true}).waitFor();
+        assert.equal(await page.getByText("My choice is r3.2.").count(),0);
+        const proposals=page.locator(".assistant-proposal");
+        await proposals.first().waitFor();
+        const shown=await proposals.count();
+        await proposals.first().getByRole("button",{name:"Dismiss"}).click();
+        assert.equal(await proposals.count(),shown-1);
         history=false;
         await page.evaluate(() => sessionStorage.setItem("voyager-discuss-"+document.documentElement.dataset.account,"test-handoff-token"));
         await page.goto(origin+"/trips");

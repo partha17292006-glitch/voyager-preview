@@ -29,7 +29,7 @@ function travelerLabel(text) {
         const prefix = planModes[mode][1] + "\n";
         if (text.startsWith(prefix)) text = text.slice(prefix.length);
     }
-    return text.replace(/ My choice is option \d+ in \S+\.$/, "");
+    return text.replace(/ My choice is (?:option \d+ in \S+|r\d+\.\d+)\.$/, "");
 }
 
 async function openRemote(trip, earlier=false) {

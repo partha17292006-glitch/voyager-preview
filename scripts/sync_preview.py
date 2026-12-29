@@ -15,7 +15,7 @@ def manifest():
              "data/airports.json", "data/cities.json", "data/rail_hubs.json", "data/air_routes.json", "data/world_airports.json", "data/README.md", "docs/DEPLOY_RENDER.md",
              "docs/VOYAGER_5.md")}
     for directory in ("agents", "config", "core", "finders", "memory", "prompts", "providers", "schemas", "tools", "travel",
-                      "trip_agent", "voyager"):
+                      "trip_agent", "trips", "assistant", "voyager"):
         files.update(p.relative_to(ROOT) for p in (ROOT / directory).rglob("*.py"))
     files.update(p.relative_to(ROOT) for p in (ROOT / "memory/migrations").glob("*.sql"))
     files.update(p.relative_to(ROOT) for p in (ROOT / "web").rglob("*") if p.is_file() and

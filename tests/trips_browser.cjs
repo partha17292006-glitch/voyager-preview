@@ -342,7 +342,7 @@ async function run() {
             activeTrip().messages.push({role:"assistant", content:"Try these.", sections:[
                 {section:"activity", options:[{kind:"activity", title:"Hawa Mahal", source_url:"https://example.com/hawa",
                     media:{photos:[{thumbnail:"https://lh3.googleusercontent.com/fixture"}]}}]},
-                {section:"flight", historical:true, options:[{kind:"flight", title:"Test Air", numbers:["TA1"],
+                {section:"flight", historical:true, options:[{id:"f1", kind:"flight", title:"Test Air", numbers:["TA1"],
                     departure:date+"T09:00", arrival:date+"T10:15", stops:0, price:3000,currency:"INR"}]},
                 {section:"hotel", options:[{kind:"hotel", title:"Sample stay", currency:"INR", price:6000}]}
             ]});
@@ -363,7 +363,9 @@ async function run() {
         await page.locator(".save-to-trip").nth(1).click();
         assert.equal(await picker.getByLabel("Add to day or Ideas").inputValue(), day(20));
         await press("Add Test Air · TA1", picker);
-        await panel.locator("#day-" + day(20)).getByText("Test Air · TA1").waitFor();
+        const flight = panel.locator("#day-" + day(20) + " .entry").filter({hasText:"Test Air"});
+        await flight.waitFor();
+        assert.equal(await flight.locator(".entry-time").innerText(), "09:00 – 10:15");
         await page.locator(".save-to-trip").first().click();
         assert.ok(await picker.getByRole("button", {name:"Added Hawa Mahal"}).isDisabled());
         await page.keyboard.press("Escape");
@@ -381,6 +383,32 @@ async function run() {
         await press("Ideas", picker);
         await press("Move Sample stay", picker);
         await panel.locator("#day-" + day(22)).getByText("Sample stay").waitFor();
+        // A route has no option id, yet keeps its times on its own date. Another day drops them.
+        await press("Back to chat", panel);
+        await page.evaluate(([first, second, third]) => {
+            const route = (kind, from, to) => ({kind, start:from, end:to,
+                legs:[{mode:kind, start_name:"Delhi", end_name:"Jaipur", start:from, end:to}]});
+            // This server's engine draws no route cards, so mount the button such a card holds.
+            const holder = document.createElement("div");
+            holder.className = "assistant-route";
+            holder.append(tripPanel.button(route("train", first + "T22:00:00", second + "T06:30:00")),
+                tripPanel.button(route("bus", second + "T23:00:00", third + "T05:00:00")));
+            document.getElementById("composer").before(holder);
+        }, [day(20), day(21), day(22)]);
+        await page.locator(".assistant-route .save-to-trip").first().click();
+        await press("Add train journey", picker);
+        const train = panel.locator("#day-" + day(20) + " .entry").filter({hasText:"train journey"});
+        await train.waitFor();
+        assert.equal(await train.locator(".entry-time").innerText(), "22:00");
+        await panel.locator("#day-" + day(21)).getByText("Arrive: train journey at 06:30").waitFor();
+        await press("Back to chat", panel);
+        await page.locator(".assistant-route .save-to-trip").last().click();
+        await picker.getByLabel("Add to day or Ideas").selectOption(day(22));
+        await press("Add bus journey", picker);
+        const bus = panel.locator("#day-" + day(22) + " .entry").filter({hasText:"bus journey"});
+        await bus.waitFor();
+        assert.equal(await bus.locator(".entry-time").count(), 0);
+        assert.equal(await panel.getByText("Arrive: bus journey").count(), 0);
         await page.reload();
         await added.waitFor();
         assert.equal(await panel.getByText("Hawa Mahal", {exact:true}).count(), 1);

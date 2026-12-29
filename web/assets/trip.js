@@ -293,11 +293,7 @@ window.mountTrip = function (id, dock) {
         T.pick({state, day, choices: dayChoices(), suggestion, dock, edit,
             async save(item, idea, key) {
                 if (idea) await change("POST", "/items/" + idea.id + "/move", {day: item.day, before: null});
-                else {
-                    const original = dock?.results().find(option => option.reference?.option_id && option.reference.option_id === item.reference?.option_id);
-                    if (original && item.day === original.date) Object.assign(item, {start: original.start || null, end: original.end || null, end_day: original.end_day || null});
-                    await change("PUT", "/items/" + key, {item});
-                }
+                else await change("PUT", "/items/" + key, {item});
                 tab = item.day ? "itinerary" : "ideas";
                 shut.delete(item.day || "ideas");
                 draw();

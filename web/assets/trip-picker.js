@@ -94,8 +94,10 @@
                     notice.hidden = true;
                     if (!ids.has(key)) ids.set(key, crypto.randomUUID());
                     try {
-                        const {kind, title, where, note, reference} = item;
-                        await save({kind, title, where, note, reference, day:daySelect.value || null}, move ? idea : null, ids.get(key));
+                        const {kind, title, where, note, reference, date, start, end, end_day} = item;
+                        // A result's times belong to its own date only.
+                        const times = date && date === daySelect.value ? {start: start || null, end: end || null, end_day: end_day || null} : {};
+                        await save({kind, title, where, note, reference, ...times, day:daySelect.value || null}, move ? idea : null, ids.get(key));
                         dialog.close();
                     } catch (error) {
                         notice.replaceChildren(error.message);
