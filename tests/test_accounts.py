@@ -25,7 +25,7 @@ from test_specialists import Script
 
 
 class Echo:
-    def bind_tools(self, *args):
+    def bind_tools(self, *args, **kwargs):
         return self
 
     def invoke(self, messages):

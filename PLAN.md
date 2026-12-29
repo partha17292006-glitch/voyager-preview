@@ -82,6 +82,10 @@ New `evaluation/assistant_run.py` and `tests/test_assistant_run.py`. Build on `e
 
 **Live baseline, needs approval.** Save the output before Step 2.
 
+**Baseline result, 29 December (original code, Groq 120B, simulated travel data).** 22 messages, 40 answered model requests, 96,933 tokens, no rate limits with 45 s pauses, 7 rejected tool requests. Five replies failed the traveler: three flight messages, the visa question (whole answer replaced because it mentioned a price) and the tipping question (HTTP 502). Six good answers were marked partial. No place was lost because of the `[Name | Area | w1]` format, so the marker stays. "Humayun’s Tomb" misses came from a fixture that has since been corrected; ignore them when comparing. Saved in `output/assistant_baseline_20261229.jsonl`.
+
+For Step 10: the model invented a travel date when none was given, searched the web for live fares, did not search for visa papers, and marked dishes as map places.
+
 ### Step 2 · Keep the conversation
 `assistant/engine.py`, `assistant/catalog.py`.
 - Reset memory only when a *different* trip is attached. Save `trip_id or memory.get("trip_id")`.
@@ -122,6 +126,7 @@ New `evaluation/assistant_run.py` and `tests/test_assistant_run.py`. Build on `e
 ### Step 6 · Errors the model can act on
 `dispatch.py`, `edits.py`, `core/supervisor.py`, `contracts.py`, `catalog.py`, `engine.py`, `prompt.py`.
 - Batch and job errors name the field and the reason, never the submitted value. Drop `strict=True` so "40000" works.
+- Seen live: the model sent one date as `"outbound": "2027-02-10"` and `"budget": null`. For every list field, accept a single value as a one-item list. Treat null as "not given", in our validation and in the schema Groq checks. This is one general rule for all fields, not a rule for dates.
 - Remove the `assist` special case from `correction_hint`; use the rejected field's own schema description.
 - `sort` becomes a fixed choice: price, duration, rating, easiest.
 - Build the edit preview inside the tool call and return ready or a plain reason. A new `edits` list replaces the earlier one. `before` works for `add` and `replace`.

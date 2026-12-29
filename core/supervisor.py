@@ -60,10 +60,12 @@ def is_tool_rejection(exc) -> bool:
 
 def correction_hint(model, exc):
     """Use only local tool and field names, never Groq's text or generated values."""
+    kwargs = getattr(model, "kwargs", None)
+    if isinstance(kwargs, dict) and kwargs.get("tool_choice") == "none":
+        return WRAP_UP  # nothing is wrong with the schema: no call was allowed at all
     hint = "Tool request rejected before execution. Check the schema and omit unknown arguments."
     error = exc.body.get("error", exc.body)
     detail = error.get("message")
-    kwargs = getattr(model, "kwargs", None)
     if isinstance(detail, str) and isinstance(kwargs, dict):
         for tool in kwargs.get("tools") or []:
             spec = tool["function"]
@@ -139,6 +141,10 @@ def model_messages(messages):
     return compact
 
 
+def context_size(messages):
+    return sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages)
+
+
 def recover_empty(model, messages, message, output):
     """Retry one blank decision per assistant turn, keeping completed tool reports intact."""
     limits = turn_limits.current.get()
@@ -162,14 +168,15 @@ def recover_empty(model, messages, message, output):
         return turn_limits.request(model, retry)
 
 
-def decide(model, run: Run, *, title="Supervisor", structured=False, closing=None):
-    """One model step. On the last one, `closing` (the model without tool use) answers from what was found."""
+def decide(model, run: Run, *, title="Supervisor", structured=False, closing=None, final=False):
+    """One model step. On the last one, `closing` (the model without tool use) answers from what was found.
+    `final` makes this the last step before the round and call limits are reached."""
     number = run.get("rounds", 0) + 1
     messages = model_messages(run["messages"])
-    last = closing is not None and (number >= MAX_ROUNDS or run.get("calls", 0) >= MAX_CALLS)
+    last = closing is not None and (final or number >= MAX_ROUNDS or run.get("calls", 0) >= MAX_CALLS)
     if last:
         model, messages = closing, [*messages, HumanMessage(content=WRAP_UP)]
-    if sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages) > MAX_CONTEXT_CHARS:
+    if context_size(messages) > MAX_CONTEXT_CHARS:
         return {"answer": STOP}
     with tracing.step(f"model-{number}", title, kind="model", model_provider=provider_name(), round=number) as output:
         try:
@@ -216,7 +223,7 @@ def decide(model, run: Run, *, title="Supervisor", structured=False, closing=Non
             output["decision"] = "Structured decision" if structured else "Reply"
             return {"draft" if structured else "answer": text, "rounds": number}
         ids = [call.get("id") for call in calls]
-        if (number >= MAX_ROUNDS or len(calls) > MAX_BATCH or run.get("calls", 0) + len(calls) > MAX_CALLS
+        if (last or number >= MAX_ROUNDS or len(calls) > MAX_BATCH or run.get("calls", 0) + len(calls) > MAX_CALLS
                 or not all(ids) or len(set(ids)) != len(ids)):
             output.update(status="failed", reason="Call limit or invalid identifiers")
             if closing is None or last:

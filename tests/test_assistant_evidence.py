@@ -4,7 +4,7 @@ from datetime import date
 from unittest import TestCase
 from unittest.mock import patch
 
-from assistant.catalog import Catalog, grounded, rows
+from assistant.catalog import Catalog, grounded, rows, tidy
 from assistant.contracts import Inputs, Result
 from assistant.dispatch import Turn, handlers, prepare
 from assistant.edits import apply_commands, preview
@@ -106,6 +106,16 @@ class Evidence(TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(grounded(text, c, {"r1"}), (expected, False))
+
+    def test_references_are_read_however_the_model_spaces_them(self):
+        for text, expected in (
+            ("Warm [\u202fw1\u202f].", "Warm [w1]."),
+            ("Warm [w1, w2] and 【r1.2】.", "Warm [w1][w2] and [r1.2]."),
+            ("[ r1.1 ] costs [r1.1.price ].", "[r1.1] costs [r1.1.price]."),
+            ("[Red Fort | Delhi | w1] [note] [2027]", "[Red Fort | Delhi | w1] [note] [2027]"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(tidy(text), expected)
 
     def test_only_the_unsupported_part_is_hidden(self):
         c = Catalog({})

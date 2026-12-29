@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from assistant.catalog import Catalog, order, rows
 from assistant.contracts import Inputs, Result
 from core import tracing
-from providers.provider import ProviderError, SearchesFinished, refresh_fares
+from providers.provider import ProviderError, SearchesFinished, refresh_fares, search_batch
 
 
 class Batch(BaseModel):
@@ -130,7 +130,6 @@ class Turn:
         self.budget = self.currency = None
         self.summary = {}
         self.calls = 0
-        self.previews_left = 12
         self.enrichment = None
 
     def next_round(self):
@@ -142,8 +141,12 @@ class Turn:
             batch = Batch.model_validate(raw, strict=True)
         except ValidationError:
             return self.issue("Invalid batch. Use calls with tool and action.")
-        if self.calls + len(batch.calls) > 8 or not (batch.calls or batch.edits or batch.draft):
-            return self.issue("No runnable calls or turn limit reached.")
+        if not (batch.calls or batch.edits or batch.draft):
+            return self.issue("No runnable calls.")
+        if self.calls + len(batch.calls) > 8:
+            return self.issue(
+                f"Travel job limit: 8 a turn, {8 - self.calls} left. None of these {len(batch.calls)} ran."
+            )
         self.calls += len(batch.calls)
         self.edits.extend(batch.edits)
         self.draft |= batch.draft
@@ -238,8 +241,7 @@ class Turn:
             ref = self.keys[key]
             if ref not in self.shown:
                 self.shown.append(ref)
-            preview = self.catalog.preview(ref, min(self.previews_left, 12 // len(sequence)))
-            self.previews_left -= len(preview["options"])
+            preview = self.catalog.preview(ref, 12 // len(sequence))
             tool, status = preview["tool"], preview["status"]
             self.failed |= status in ("error", "partial")
             # A sibling job in the same round never answers it: the model has not seen the question yet.
@@ -254,7 +256,10 @@ class Turn:
             from assistant.draft import assemble
 
             self.summary = assemble(self)
-        return {"results": results, "edits_requested": bool(batch.edits), "draft": self.summary}
+        left = {"travel_jobs": 8 - self.calls}
+        if quota := search_batch.get():
+            left["live_searches"] = quota.left
+        return {"results": results, "edits_requested": bool(batch.edits), "draft": self.summary, "left": left}
 
     def issue(self, message):
         self.errors.append(message)

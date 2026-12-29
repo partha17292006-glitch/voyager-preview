@@ -220,7 +220,14 @@ class Catalog:
 
 
 REF = re.compile(r"\[(r\d+(?:\.\d+)?|s\d+)(\.[a-z]+)?\]")
+# The model also writes [ w1 ], [w1, w2] and 【w1】.
+LOOSE = re.compile(r"[\[【]\s*((?:[rws]\d[\w.]*)(?:\s*[,;]\s*[rws]\d[\w.]*)*)\s*[\]】]")
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
+
+
+def tidy(text):
+    """Write every reference the one way the rest of the code reads it."""
+    return LOOSE.sub(lambda m: "".join(f"[{ref}]" for ref in re.split(r"\s*[,;]\s*", m[1])), text)
 
 
 def figures(option):

@@ -9,15 +9,18 @@ from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
-from groq import APIConnectionError, BadRequestError
-from langchain_core.messages import AIMessage, ToolMessage
+from groq import APIConnectionError, BadRequestError, RateLimitError
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 import test_my_trips
 from assistant.catalog import Catalog
 from assistant.contracts import Inputs, Result
 from assistant.discovery import Area
 from assistant.dispatch import Turn, handlers
+from assistant.engine import tool_text
 from assistant.places import itinerary
+from core import turn_limits
+from core.supervisor import MAX_CONTEXT_CHARS, WRAP_UP
 from main import create_app
 from providers.provider import ProviderError
 from schemas.planner import ActivityOption, FlightOption, HotelOption, SectionResult
@@ -42,12 +45,12 @@ class Script:
     def __init__(self):
         self.responses = []
         self.seen = []
+        self.choices = []  # tool_choice of the binding behind each request
 
     def bind_tools(self, definitions, **kwargs):
-        self.kwargs = {"tools": definitions}
         if not hasattr(self, "definitions"):
             self.definitions = definitions
-        return self
+        return Bound(self, {"tools": definitions, **kwargs})
 
     def invoke(self, messages):
         self.seen.append(list(messages))
@@ -59,6 +62,17 @@ class Script:
         if isinstance(answer, str):
             return AIMessage(content=answer)
         return AIMessage(content="", tool_calls=[dict(id="test", name="assist", args=answer)])
+
+
+class Bound:
+    """Like a real binding: its own kwargs, the script's replies."""
+
+    def __init__(self, script, kwargs):
+        self.script, self.kwargs = script, kwargs
+
+    def invoke(self, messages):
+        self.script.choices.append(self.kwargs.get("tool_choice"))
+        return self.script.invoke(messages)
 
 
 DISCOVER = {"calls": [{"tool": "itinerary", "action": "local", "area": "Delhi"}]}
@@ -788,6 +802,216 @@ class Chat(unittest.TestCase):
             404, self.c.post("/chat", json=dict(self.payload("Ideas"), attachment=attachment)).status_code
         )
         self.assertEqual(len(self.model.seen), 4)
+
+
+def tool_call(name, args, ident="test"):
+    return AIMessage(content="", tool_calls=[dict(id=ident, name=name, args=args)])
+
+
+def rejection():
+    request = httpx.Request("POST", "https://example.org/")
+    return BadRequestError(
+        "rejected",
+        response=httpx.Response(400, request=request),
+        body={"error": {"code": "tool_use_failed", "message": "Tool choice is none, but model called a tool"}},
+    )
+
+
+def many(*args):
+    """A full page of long map results, about 6,000 characters in the model's view."""
+    options = [
+        ActivityOption(
+            id=str(i), title=f"Sight {i} " + "x" * 160, source_url="", currency="INR",
+            coordinates=(28.6, 77.2 + i / 100), details=["d" * 80, "e" * 80],
+        )
+        for i in range(12)
+    ]
+    return Result(sections=[SectionResult(section="activity", status="ok", options=options)])
+
+
+def size(messages):
+    return sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages)
+
+
+class Loop(unittest.TestCase):
+    """The model keeps using tools until it answers. Code only sets limits."""
+
+    setUp, ask, landmark_fixture = Chat.setUp, Chat.ask, Chat.landmark_fixture
+    access, new, put, payload = Chat.access, Chat.new, Chat.put, Chat.payload
+
+    def report(self, call=-1, message=-1):
+        return json.loads(self.model.seen[call][message].content)
+
+    def test_search_read_schedule_then_reply_in_one_turn(self):
+        web, _ = self.landmark_fixture()
+        page = {"results": [dict(url="https://tourism.example/red", raw_content="Red Fort opens daily.")]}
+        web.side_effect = [web.return_value, page]
+        job = dict(tool="itinerary", action="schedule", places=["Red Fort | Delhi | w1"], days=1)
+        self.model.responses += [tool_call("web_search", {"read": ["w1"]}), {"calls": [job]}, "See [r1.1]."]
+        reply = self.ask(self.payload("Plan a day in Delhi"))
+        self.assertEqual(reply["reply"], "See Red Fort.")
+        self.assertTrue(reply["sections"][0]["days"])
+        self.assertEqual(self.model.choices, [None] * 4)
+        self.assertNotIn("next_step", str(self.model.seen))
+
+    def test_a_plain_answer_uses_one_model_call(self):
+        self.model.responses.append("A stop between flights.")
+        self.ask(self.payload("Explain a layover"))
+        self.assertEqual(self.model.choices, [None])
+
+    def test_a_rejected_argument_is_corrected_in_a_third_tool_round(self):
+        bad = {"calls": [dict(DISCOVER["calls"][0], category="temples")]}
+        self.model.responses += [bad, bad, DISCOVER, "Mornings are best."]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(reply["reply"], "Mornings are best.")
+        self.assertEqual((reply["completion"]["status"], reply["assistant"]["notes"]), ("complete", []))
+
+    def test_a_very_long_chain_ends_with_a_closing_reply(self):
+        self.model.responses += [DISCOVER] * 7 + ["That is what I found."]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(reply["reply"], "That is what I found.")
+        self.assertEqual(self.model.choices, [None] * 7 + ["none"])
+        self.assertEqual(self.model.seen[-1][-1].content, WRAP_UP)
+        self.lookup.assert_called_once()
+
+    def test_a_rejected_closing_request_is_retried_with_the_note_and_keeps_cards(self):
+        self.model.responses += [DISCOVER] * 7 + [rejection(), rejection()]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(self.model.choices[-3:], [None, "none", "none"])
+        retried = self.model.seen[-1][0].content
+        self.assertIn(WRAP_UP, retried)
+        self.assertNotIn("Check the schema", retried)
+        self.assertEqual(reply["reply"], "I couldn’t finish the summary. Here’s what I found.")
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"][0]["options"]), 3)
+
+    def test_a_rejected_closing_request_with_nothing_found_still_answers(self):
+        bad = {"calls": [dict(DISCOVER["calls"][0], category="temples")]}
+        self.model.responses += [bad] * 7 + [rejection(), rejection()]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(reply["completion"]["status"], "failed")
+
+    def empty_searches(self, request):
+        """Two searches that find nothing and take so long that the next request is the closing one."""
+
+        def nothing(*args, **kwargs):
+            turn_limits.current.get().deadline -= 25
+            return {"results": []}
+
+        request.side_effect = nothing
+        self.model.responses += [
+            tool_call("web_search", {"queries": [query]}) for query in ("monsoon trains", "monsoon roads")
+        ]
+
+    @patch("providers.tavily.request_json")
+    def test_empty_searches_then_a_rejected_closing_request_still_gets_an_answer(self, request):
+        self.empty_searches(request)
+        self.model.responses += [rejection(), "Monsoon travel is usually slower."]
+        reply = self.ask(self.payload("Is monsoon travel fine?"))
+        self.assertEqual(self.model.choices, [None, None, "none", "none"])
+        self.assertEqual(reply["reply"], "Monsoon travel is usually slower.")
+        self.assertEqual((reply["completion"]["status"], reply["assistant"]["notes"]), ("complete", [UNSOURCED]))
+
+    @patch("providers.tavily.request_json")
+    def test_empty_searches_then_a_twice_rejected_closing_request_is_no_error(self, request):
+        self.empty_searches(request)
+        self.model.responses += [rejection(), rejection()]
+        reply = self.ask(self.payload("Is monsoon travel fine?"))
+        self.assertEqual(reply["reply"], "I reached a limit. Please try again.")
+        self.assertEqual(reply["completion"]["status"], "failed")
+
+    def test_a_twice_rejected_first_request_is_no_error(self):
+        self.model.responses += [rejection(), rejection()]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(reply["completion"]["status"], "failed")
+
+    def test_provider_problems_with_nothing_found_are_still_errors(self):
+        request = httpx.Request("POST", "https://example.org/")
+        for error, status in (
+            (RateLimitError("limit", response=httpx.Response(429, request=request), body=None), 429),
+            (APIConnectionError(request=request), 503),
+        ):
+            with self.subTest(status=status):
+                self.model.responses.append(error)
+                response = self.c.post("/chat", json=self.payload("Places in Delhi"))
+                self.assertEqual(response.status_code, status, response.text)
+
+    def test_a_tool_call_while_closing_is_not_run_and_cards_stay(self):
+        self.model.responses += [DISCOVER] * 7 + [search("Goa")]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(self.model.choices[-1], "none")
+        self.lookup.assert_called_once()
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"][0]["options"]), 3)
+
+    def test_little_time_left_closes_early(self):
+        def slow(*args):
+            turn_limits.current.get().deadline -= 50
+            return sample()
+
+        self.lookup.side_effect = slow
+        self.model.responses += [DISCOVER, "Try [r1.1]."]
+        self.assertEqual(self.ask(self.payload("Places in Delhi"))["reply"], "Try Fort.")
+        self.assertEqual(self.model.choices, [None, "none"])
+        self.assertEqual(self.model.seen[-1][-1].content, WRAP_UP)
+
+    def test_a_second_lookup_still_shows_its_options(self):
+        self.lookup.side_effect = many
+        self.model.responses += [DISCOVER, search("Goa"), "Done."]
+        self.ask(self.payload("Places in Delhi and Goa"))
+        self.assertEqual(len(self.report()["results"][0]["options"]), 12)
+
+    def test_the_ninth_travel_job_is_refused_as_a_fact_and_the_turn_answers(self):
+        jobs = lambda *areas: {"calls": [dict(DISCOVER["calls"][0], area=a) for a in areas]}
+        self.model.responses += [jobs(*"ABCDEF"), jobs(*"GHI"), "Done."]
+        self.assertEqual(self.ask(self.payload("Compare places"))["reply"], "Done.")
+        self.assertEqual(self.report(1)["left"], {"travel_jobs": 2, "live_searches": 6})
+        refused = self.report()
+        self.assertEqual(refused["status"], "invalid")
+        self.assertIn("2 left", refused["message"])
+        self.assertEqual(self.lookup.call_count, 6)
+
+    def test_oversized_history_is_shortened_oldest_first_and_still_answers(self):
+        self.lookup.side_effect = many
+        self.model.responses += [search(area) for area in "ABCDE"] + ["Done."]
+        self.assertEqual(self.ask(self.payload("Compare five areas"))["reply"], "Done.")
+        self.assertLessEqual(max(map(size, self.model.seen)), MAX_CONTEXT_CHARS)
+        last = self.model.seen[-1]
+        reports = [json.loads(m.content) for m in last if isinstance(m, ToolMessage)]
+        trimmed = [bool(r.get("shortened")) for r in reports]
+        self.assertEqual(trimmed, sorted(trimmed, reverse=True))
+        self.assertEqual((trimmed[0], trimmed[-1]), (True, False))
+        oldest = reports[0]["results"][0]
+        self.assertEqual((oldest["source_ref"], oldest["status"]), ("r1", "ok"))
+        self.assertTrue(oldest["options"]["r1.1"]["title"].startswith("Sight 0"))
+        self.assertNotIn("details", oldest["options"]["r1.1"])
+        self.assertEqual(last[0].content, self.model.seen[0][0].content)
+        self.assertIn("Compare five areas", [m.content for m in last])
+
+    def test_a_latest_round_too_big_for_the_model_still_ends_with_cards(self):
+        self.lookup.side_effect = many
+        calls = [dict(id=a, name="assist", args=search(a)) for a in "ABCD"]
+        self.model.responses.append(AIMessage(content="", tool_calls=calls))
+        reply = self.ask(self.payload("Compare four areas"))
+        self.assertEqual(len(self.model.seen), 1)
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"]), 4)
+
+    def test_reports_under_the_limit_are_left_alone(self):
+        report = ToolMessage(content='{"results":[{"message":"kept"}]}', tool_call_id="a")
+        messages = [HumanMessage(content="Hi"), tool_call("assist", {}, "a"), report, tool_call("assist", {}, "b")]
+        before = list(messages)
+        from assistant.engine import fit
+
+        fit(messages)
+        self.assertTrue(all(a is b for a, b in zip(messages, before)))
+
+    def test_a_large_web_report_is_limited_and_keeps_every_source(self):
+        sources = {f"w{i}": dict(site="example.org", title="t" * 100, text="y" * 1800) for i in range(1, 13)}
+        report = json.loads(tool_text(dict(sources=sources, remaining=0, errors=[])))
+        self.assertLess(len(json.dumps(report)), 8000)
+        self.assertEqual(list(report["sources"]), [f"w{i}" for i in range(1, 13)])
+        self.assertTrue(all(s["text"] for s in report["sources"].values()))
 
 
 class Batches(unittest.TestCase):

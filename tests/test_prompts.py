@@ -5,10 +5,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_groq import ChatGroq
 
 from agents.router import interpret
+from config.models import FallbackModel
+from core.capacity import MeteredModel
 from core.prompts import EXTRACTOR, SUPERVISOR, TRAVELER
-from core.supervisor import conversation, correction_hint, model_messages
+from core.supervisor import STOP, WRAP_UP, conversation, correction_hint, decide, model_messages
 from tools.results import compact_rows
 from evaluation.intent_checks import cases, evaluate
 from tools.travel import production_registry
@@ -128,6 +131,25 @@ class TravelerPromptTests(unittest.TestCase):
             hint = correction_hint(model, exc)
             self.assertTrue(hint.endswith(expected), hint)
             self.assertNotIn("private data", hint)
+
+    def test_tool_repair_with_tools_disabled_repeats_the_wrap_up(self):
+        exc = Mock(body={"error": {"code": "tool_use_failed", "message": "Tool choice is none, but model called a tool"}})
+        model = FallbackModel(ChatGroq(model="a", api_key="offline"), ChatGroq(model="b", api_key="offline"))
+        definitions = production_registry().definitions
+        self.assertEqual(correction_hint(MeteredModel(model).bind_tools(definitions, tool_choice="none"), exc), WRAP_UP)
+        self.assertNotEqual(correction_hint(MeteredModel(model).bind_tools(definitions), exc), WRAP_UP)
+
+    def test_a_final_step_answers_without_tools_and_never_runs_them(self):
+        call = AIMessage(content="", tool_calls=[dict(id="a", name="assist", args={})])
+        run = {"messages": [HumanMessage(content="Hi")]}
+        model, closing = Mock(), Mock()
+        model.invoke.return_value, closing.invoke.return_value = call, call
+        self.assertEqual(decide(model, run, closing=closing, final=True), {"answer": STOP})
+        model.invoke.assert_not_called()
+        closing.invoke.assert_called_once()
+        self.assertEqual(closing.invoke.call_args.args[0][-1].content, WRAP_UP)
+        self.assertEqual(decide(model, run, closing=closing)["calls"], 1)  # without `final`, as before
+        self.assertEqual(decide(model, run, final=True)["calls"], 1)  # nothing to close with
 
     @patch("builtins.print")
     def test_synthetic_evaluator_checks_meaning_without_searching(self, _):

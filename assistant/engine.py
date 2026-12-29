@@ -1,12 +1,13 @@
-"""One assistant, at most two lookup rounds. Reuse the existing supervisor and workflow protocol."""
+"""One assistant that uses tools until it can answer. Reuse the existing supervisor and its limits."""
 
 import json
+import re
 from datetime import date
 from time import monotonic
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from assistant.catalog import Catalog, grounded, rows
+from assistant.catalog import Catalog, grounded, rows, tidy
 from assistant.context import active
 from assistant.contracts import Inputs
 from assistant.dispatch import Turn, handlers
@@ -14,16 +15,31 @@ from assistant.enrichment import Enrichment
 from assistant.places import result as activity_result
 from assistant.prompt import definition, instructions, web_definition
 from assistant.web_search import Research, enabled
-from config.model_errors import CONNECTION_ERRORS, STATUS_ERRORS
+from config.model_errors import BAD_REQUESTS, CONNECTION_ERRORS, STATUS_ERRORS
 from core import tracing, turn_limits
 from core.capacity import ModelBudgetExceeded, setting
 from core.chat import dialogue
 from core.state import Context
-from core.supervisor import decide, EMPTY, INVALID_TOOL, STOP
+from core.supervisor import (
+    EMPTY,
+    INVALID_TOOL,
+    MAX_CONTEXT_CHARS,
+    STOP,
+    WRAP_UP,
+    context_size,
+    decide,
+    is_tool_rejection,
+)
 from providers.provider import search_batch, SearchBatch
 from schemas.planner import ChatResponse
 from voyager.checks import stated_amounts
 from voyager.plan import numbers
+
+# Kept back to write the reply: one model request can take 12 s, so this leaves room for a slow one.
+# shortcut: checked only before model requests, so slow lookups can still use it up. Cards are kept then.
+CLOSING_SECONDS = 20
+# What a shortened report keeps: status, references and titles.
+BRIEF = {"results", "sources", "options", "source_ref", "tool", "status", "title", "modes", "site", "message", "errors"}
 
 
 def compact(value):
@@ -45,7 +61,32 @@ def tool_text(report):
     if len(compact(report)) > 6400:
         for result in report.get("results", []):
             result.pop("facts", None)
+    sources = report.get("sources")
+    if sources and len(compact(report)) > 6400:
+        for source in sources.values():
+            source["text"] = source["text"][: 4000 // len(sources)]
     return compact(report)
+
+
+def brief(value):
+    if isinstance(value, list):
+        return [brief(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    return {k: brief(v) for k, v in value.items() if k in BRIEF or re.fullmatch(r"[rw]\d+(\.\d+)?", k)}
+
+
+def fit(messages):
+    """Shorten the oldest tool reports until the request fits, with room for the closing note.
+    The latest round stays whole, as do the instructions and the traveler's words."""
+    # shortcut: a latest round too big by itself ends the turn with its cards. Trim previews if seen live.
+    latest = max((i for i, m in enumerate(messages) if getattr(m, "tool_calls", None)), default=0)
+    for i, message in enumerate(messages[:latest]):
+        if context_size([*messages, HumanMessage(content=WRAP_UP)]) <= MAX_CONTEXT_CHARS:
+            break
+        if isinstance(message, ToolMessage):
+            report = dict(brief(json.loads(message.content)), shortened=True)
+            messages[i] = message.model_copy(update={"content": compact(report)})
 
 
 class Supervisor:
@@ -53,20 +94,21 @@ class Supervisor:
         self.tools = tools if tools is not None else handlers()
         self.web = enabled()
         self.instructions = instructions(self.tools, web=self.web)
-        self.bound = model.bind_tools([definition(self.tools)] + ([web_definition()] if self.web else []))
-        self.plain = model
+        definitions = [definition(self.tools)] + ([web_definition()] if self.web else [])
+        self.bound = model.bind_tools(definitions)
+        self.closing = model.bind_tools(definitions, tool_choice="none")
 
     def answer(self, turn, context, messages, research):
-        for index in range(3):
-            result = decide(
-                self.plain if index == 2 else self.bound,
-                {"rounds": index, "messages": messages, "context": context},
-            )
+        run = {"messages": messages, "context": context}
+        # Ends: `decide` closes at its round and call limits and never returns tool calls from that step.
+        while True:
+            fit(run["messages"])
+            late = turn_limits.current.get().deadline - monotonic() < CLOSING_SECONDS
+            result = decide(self.bound, run, closing=self.closing, final=late)
             if result.get("answer"):
                 return result["answer"]
-            if index == 2:
-                break
-            messages = result["messages"]
+            run.update(result)
+            messages = run["messages"]
             calls = messages[-1].tool_calls
             turn.next_round()
             # Reuse research in card lookups even if the model listed assist first.
@@ -78,16 +120,9 @@ class Supervisor:
                     report = turn.batch(call["args"])
                 elif call["id"] in reports:
                     report = reports[call["id"]]
-                    if index == 0:
-                        report["next_step"] = (
-                            "One tool round remains. For a requested schedule, use assist now with "
-                            "itinerary.schedule and selected places. For recommendations, answer with "
-                            "[Name | Area | w1] for each supported place."
-                        )
                 else:
                     report = turn.issue("Use an available tool.")
                 messages.append(ToolMessage(content=tool_text(report), tool_call_id=call["id"]))
-        return STOP
 
 
 def run_turn(state, supervisor, history, timezone):
@@ -132,7 +167,7 @@ def run_turn(state, supervisor, history, timezone):
     missed = []
     try:
         with tracing.nested_run():
-            answer = supervisor.answer(turn, context, messages, research)
+            answer = tidy(supervisor.answer(turn, context, messages, research))
             # Picks become cards, never timetable entries: an omitted stop stays out of the schedule.
             if research.used:
                 answer, selected, missed = turn.enrichment.from_reply(answer)
@@ -151,8 +186,10 @@ def run_turn(state, supervisor, history, timezone):
                         attribution=True,
                     )
                     turn.shown.append(catalog.add("itinerary", cards))
-    except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError, ModelBudgetExceeded):
-        if not turn.shown and not research.pages:
+    except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError, ModelBudgetExceeded) as exc:
+        # A tool request the model cannot get right is ours to absorb, never an error for the traveler.
+        refused = isinstance(exc, BAD_REQUESTS) and is_tool_rejection(exc)
+        if not (turn.shown or research.pages or refused):
             raise
         answer = STOP
     finally:
