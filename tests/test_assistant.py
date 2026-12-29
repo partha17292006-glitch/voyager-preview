@@ -367,10 +367,10 @@ class Chat(unittest.TestCase):
         self.lookup.side_effect = itinerary
         self.enterContext(patch("assistant.places.road_matrix", return_value={}))
         token = _issue(self.c.headers["X-Voyager-Account"], entries=[("places", sample())])
-        call = dict(tool="itinerary", action="schedule", refs=["r1.1", "r1.2", "r1.3"], pace="relaxed", days=1)
-        self.model.responses += [{"calls": [call]}, "One stop a day keeps it easy."]
-        reply = self.ask(dict(self.payload("One relaxed day"), discussion=token))
-        self.assertEqual(reply["reply"], "One stop a day keeps it easy.")
+        call = dict(tool="itinerary", action="schedule", refs=["r1.1", "r1.2", "r1.3"], end_time="11:00", days=1)
+        self.model.responses += [{"calls": [call]}, "Only one fits before 11."]
+        reply = self.ask(dict(self.payload("One morning until 11"), discussion=token))
+        self.assertEqual(reply["reply"], "Only one fits before 11.")
         self.assertIn("Did not fit in the schedule: Garden, Gallery.", reply["assistant"]["notes"])
         self.assertIn('"title":"Garden","reason"', self.model.seen[-1][-1].content)
 

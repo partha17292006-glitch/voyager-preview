@@ -63,16 +63,15 @@ class Enrichment:
                 return name, area, None
             return None
         ref = parts[2]
-        page = self.research.pages.get(ref)
-        if not page:
-            return None
-        body = page.body + " " + (self.research.cache.get(("read", ref)) or "")
-        if not mentions(body, name):
+        pages = self.research.pages
+        if ref not in pages:
             return None
         regions = [part.strip() for part in area.split(",")]
-        if not all(mentions(body, part) or mentions(self.user_text, part) for part in regions):
-            return None
-        return name, ", ".join(regions), page.url
+        for source in (ref, *(other for other in pages if other != ref)):  # it may cite the page next to the right one
+            body = pages[source].body + " " + (self.research.cache.get(("read", source)) or "")
+            if mentions(body, name) and all(mentions(body, p) or mentions(self.user_text, p) for p in regions):
+                return name, ", ".join(regions), pages[source].url
+        return None
 
     def resolve(self, selections):
         """Preserve model order and enforce the same unique-place limit across the turn."""

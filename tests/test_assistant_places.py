@@ -159,6 +159,9 @@ class PlacesTests(unittest.TestCase):
         from assistant.catalog import visible
 
         value = itinerary(Itinerary(action="schedule", days=1, pace="relaxed"), ctx)
+        self.assertEqual(value.facts["unscheduled"], [], "a chosen stop is dropped only for lack of time")
+        self.assertEqual([v.start for v in value.sections[0].days[0].visits][0], "09:45")
+        value = itinerary(Itinerary(action="schedule", days=1, end_time="11:30", pace="relaxed"), ctx)
         self.assertEqual(len(value.facts["unscheduled"]), 2)
         self.assertEqual(len(visible(value, None).sections[0].options), 3)
 

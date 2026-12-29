@@ -30,7 +30,7 @@ CATEGORIES = {
     "activity": "entertainment",
 }
 BROAD = ("heritage", "museum", "park", "market", "sight")
-CAP = {"relaxed": 1, "balanced": 2, "packed": 4}
+FREE_MINUTES = {"relaxed": 45, "balanced": 15, "packed": 5}  # before each stop, unless the request says
 SCHEDULE_LIMIT = 12
 
 
@@ -496,7 +496,7 @@ def fit_visit(place, gap, date_, matrix, buffer):
     return visit, outbound, missing_route
 
 
-def draft_days(options, dates, gaps_by_day, matrix, pace, buffer, base):
+def draft_days(options, dates, gaps_by_day, matrix, buffer, base):
     plans, remaining = [], list(options)
     for index, date_ in enumerate(dates, 1):
         plan = DayPlan(day=index, on_date=date_)
@@ -514,7 +514,7 @@ def draft_days(options, dates, gaps_by_day, matrix, pace, buffer, base):
                 for s in slots
             )
         }
-        target = min(CAP[pace], max(len(last_chance), (len(remaining) + future_days) // (future_days + 1)))
+        target = max(len(last_chance), (len(remaining) + future_days) // (future_days + 1))  # an even spread
         for slot in gaps_by_day[index - 1]:
             gap = Gap(slot.start, slot.end, slot.after or base, slot.before or base)
             last_outbound = 0
@@ -584,8 +584,8 @@ def schedule(job, ctx):
             points[base] = location.coordinates
     # Keep matrix size bounded. Missing legs are carried through as unknown.
     matrix = road_matrix(dict(list(points.items())[:SCHEDULE_LIMIT])) if len(points) > 1 else {}
-    buffer = job.buffer_minutes if job.buffer_minutes is not None else 15
-    plans, left = draft_days(active, dates, gaps, matrix, job.pace, buffer, base)
+    buffer = job.buffer_minutes if job.buffer_minutes is not None else FREE_MINUTES[job.pace]
+    plans, left = draft_days(active, dates, gaps, matrix, buffer, base)
     left.extend(options[SCHEDULE_LIMIT:])
     facts = {
         "buffer_minutes": buffer,

@@ -220,6 +220,7 @@ class Catalog:
 
 
 REF = re.compile(r"\[(r\d+(?:\.\d+)?|s\d+)(\.[a-z]+)?\]")
+BARE = re.compile(r"(?<![\w\[.])(r\d+\.\d+|s\d+)(?:\.price)?(?![\w\]]|\.\w)")
 # The model also writes [ w1 ], [w1, w2], 【w1】 and (s1).
 LOOSE = re.compile(r"([\[【(])\s*((?:[rws]\d[\w.]*)(?:\s*[,;]\s*[rws]\d[\w.]*)*)\s*[\]】)]")
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
@@ -253,6 +254,8 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
     table = {}
     for ref in sorted(allowed):
         table.update({f"{ref}.{i}": o for i, o in enumerate(rows(catalog.read(ref, True)), 1)})
+    # A known reference without its brackets, such as "after s2".
+    text = BARE.sub(lambda m: f"[{m[0]}]" if m[1] in table or m[1] in (items or {}) else m[0], text)
     identity = {key: (label(o), amount(o)) for key, o in table.items()}
     values = {key: figures(o) for key, o in table.items()}
     titles = {}
@@ -291,8 +294,9 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
                 unverified = True
             elif not field:
                 name, start, end = found if key.startswith("s") else label(found), m.start(), m.end()
-                if re.sub(r"[\s*_(]+$", "", line[:start]).casefold().endswith(name.casefold()):
-                    # "**Fort** [r1.1]" already names it
+                said, title = (re.sub(r"[\s*_(]+$", "", t).replace("’", "'").casefold() for t in (line[:start], name))
+                if said.endswith(title) or (title in said and said.endswith((".", "!", "?", "।"))):
+                    # "**Fort** [r1.1]" and "**Fort** is quiet. [r1.1]" already name it
                     if line[:start].endswith("(") and line[end:].startswith(")"):
                         start, end = start - 1, end + 1
                     name = "\0"

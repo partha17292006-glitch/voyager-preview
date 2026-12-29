@@ -21,7 +21,7 @@ You cannot save or buy anything. Travelers save places with Add to trip on the c
 with edit_trip. Say it is ready to apply, never that it is saved or added. A schedule is only a draft in this chat."""
 
 DESCRIPTIONS = {
-    "itinerary": "For a requested plan, schedule the places you picked: it fits them into days with times and travel, and shows cards. Schedules are drafts and do not change the traveler's trip. Use refs for earlier cards, or places as an array of 'Name | Area | w1' selections from web results ('Name | Area' for stops explicitly named by the user). local lists map places in an area or near an anchor, or checks ratings or hours; a map listing does not show quality or popularity. Inspect one place, or reuse to narrow existing cards.",
+    "itinerary": "For a requested plan, schedule the places you picked: it fits them into days with times and travel, and shows cards. Change a drafted schedule by scheduling again. Drafts do not change the traveler's own trip. Use refs for earlier cards, or places as an array of 'Name | Area | w1' selections from web results ('Name | Area' for stops explicitly named by the user). local lists map places in an area or near an anchor, or checks ratings or hours; a map listing does not show quality or popularity. Inspect one place, or reuse to narrow existing cards.",
     "stays": "Compare areas or properties without dates. Quote needs check-in, checkout or nights and valid occupancy.",
     "flights": "Airport guidance needs no date. For availability or fares use quote. Confirm the departure city, destination and outbound day(s), plus return day for round trips. A visited or discussed place alone does not establish departure.",
     "routes": "Estimate a leg between two endpoints without dates. Journey compares transport on a given day.",
@@ -63,7 +63,7 @@ def edit_definition():
         "type": "function",
         "function": {
             "name": "edit_trip",
-            "description": "Prepare changes to the traveler's own trip, on the day they shared: add a result to a day or "
+            "description": "Prepare changes to the traveler's own saved trip, not a plan drafted in this chat, on the day they shared: add a result to a day or "
             "to Ideas, or move, replace, reorder or remove a stop (move_to_ideas). They review and apply it.",
             "parameters": nullable({
                 "type": "object",
