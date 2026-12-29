@@ -19,8 +19,7 @@
             meta.dataset.light ??= meta.content;
             meta.content = root.dataset.theme === "dark" ? "#141414" : meta.dataset.light;
         }
-        const button = document.getElementById("theme-toggle");
-        if (button) {
+        for (const button of document.querySelectorAll(".theme-toggle")) {
             const dark = root.dataset.theme === "dark";
             button.setAttribute("aria-pressed", String(dark));
             button.setAttribute("aria-label", "Dark mode");

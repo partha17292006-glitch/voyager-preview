@@ -1,4 +1,4 @@
-"""My Trips on the web. It needs an account, no AI and no searches."""
+"""My Trips on the web. Account-scoped editing and destination lookups."""
 from html import escape
 from pathlib import Path
 from typing import Annotated
@@ -13,7 +13,7 @@ from core.capacity import charge, current
 from providers.provider import ProviderError
 from trips.models import (Change, ChangeAbout, ChangeDates, ChangeItem, Copy, Move, NewTrip, PutBack, RemoveDay,
                           Strict)
-from trips.places import photos, suggest
+from trips.places import photos, sights, suggest
 from trips.store import Trips
 
 SAVES = 120  # a minute for each person
@@ -50,20 +50,36 @@ class Typed(Strict):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 
 
-@router.post("/api/places")
-def places(body: Typed, request: Request):
-    """Places a typed name could mean. The typed words are never logged."""
+def lookup(request, operation, *args):
     if not request.app.state.accounts:
         raise HTTPException(404, "My trips needs an account.")
     user = users.signed_in(request)[0]
     charge(user.db, "suggestions", user.account, [(user.account, 60, SUGGESTIONS)])
     token = current.set(user)  # so the lookup counts towards the search limits
     try:
-        return suggest(body.text)
+        return operation(*args)
     except ProviderError:
-        raise HTTPException(503, "Suggestions are not working just now. You can use what you typed.") from None
+        message = ("Place search is unavailable. You can still add a custom plan." if operation is sights
+                   else "Suggestions are not working just now. You can use what you typed.")
+        raise HTTPException(503, message) from None
     finally:
         current.reset(token)
+
+
+@router.post("/api/places")
+def places(body: Typed, request: Request):
+    """Places a typed name could mean. The typed words are never logged."""
+    return lookup(request, suggest, body.text)
+
+
+class Explore(Strict):
+    destination: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
+
+
+@router.post("/api/trips/explore")
+def explore(body: Explore, request: Request):
+    return lookup(request, sights, body.destination, body.query)
 
 
 @router.post("/api/places/photos")

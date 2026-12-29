@@ -48,6 +48,26 @@ window.Voyager = (() => {
         return fetch(path, options);
     }
 
+    function discuss(token) {
+        if (!accountId || typeof token !== "string" || !token) return null;
+        const button = el("button", "secondary", "Discuss in chat");
+        button.type = "button";
+        const status = el("span", "hint");
+        status.setAttribute("role", "status");
+        button.addEventListener("click", () => {
+            const consent = "Share these results with chat? This includes displayed prices, dates, times, public place details and traveler information used for the search. Facts discussed may remain in your chat history.";
+            if (!window.confirm(consent)) return;
+            try {
+                sessionStorage.setItem("voyager-discuss-" + accountId, token);
+            } catch {
+                status.textContent = "This browser could not share the results with chat.";
+                return;
+            }
+            location.assign("/#discuss");
+        });
+        return add(el("div"), button, status);
+    }
+
     // ---- Money, dates and links ----------------------------------------------------------
 
     // The same text as trip_agent.form.rupees: two decimals only when there are paise.
@@ -78,5 +98,26 @@ window.Voyager = (() => {
         return node;
     }
 
-    return {accountId, el, add, api, stored, store, rupees, localDate, when, link};
+    // Mirror the visible fields only. Searching and validation stay with each planner.
+    function searchSummary(form) {
+        const fields = form.elements;
+        const place = fields.place ? fields.place.value.trim() || "Where to?"
+            : [fields.from.value.trim() || "From", fields.to.value.trim() || "To"].join(" → ");
+        const dates = [...form.querySelectorAll('.trip-grid input[type="date"]')];
+        const parts = [place];
+        if (dates.every(input => input.value)) {
+            const days = new Set(dates.map(input => input.value));
+            parts.push([...days].map(day => when(day, false)).join(" – "));
+        }
+        if (fields.pace) parts.push(fields.pace.selectedOptions[0].label);
+        if (fields.adults?.value && fields.adults.validity.valid) {
+            const count = Number(fields.adults.value) + Number(fields.child_count.value);
+            parts.push(count + (count === 1 ? " traveler" : " travelers"));
+        }
+        const line = form.querySelector("#trip-line");
+        line.textContent = parts.join(" · ");
+        line.title = line.textContent;
+    }
+
+    return {accountId, el, add, api, stored, store, rupees, localDate, when, link, searchSummary, discuss};
 })();

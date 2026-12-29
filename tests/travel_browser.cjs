@@ -384,7 +384,10 @@ async function preparedAnswers(browser, origin) {
     const page = await watch(browser, errors);
     await page.goto(origin + "/travel");
     assert.equal(await page.getAttribute(".back-link", "href"), "/");
-    assert(await page.isVisible(".plan-hero img"));
+    assert(await page.isVisible(".plan-guide .guide-steps"));
+    assert(await page.isVisible(".plan-bar #find"));
+    assert(await page.evaluate(() => document.querySelector(".plan-guide").getBoundingClientRect().left >
+        document.querySelector(".search-card").getBoundingClientRect().right));
     assert.equal(await page.getAttribute(".credits a >> nth=0", "href"), "https://www.geoapify.com/");
     assert.equal(await page.getAttribute(".credits a >> nth=1", "href"), "https://www.openstreetmap.org/copyright");
     assert((await text(page, ".credits")).includes("RailCore, an unofficial source"));
@@ -402,6 +405,7 @@ async function preparedAnswers(browser, origin) {
     await page.click('[aria-label="One adult fewer"]');
     assert.equal(await page.inputValue("#adults"), "1");
     await page.click('[aria-label="One child more"]');
+    assert.match(await page.innerText("#trip-line"), /2 travelers/);
     assert.equal(await page.getAttribute("#more-options", "open"), null);
 
     // Wrong entries in More options open it.

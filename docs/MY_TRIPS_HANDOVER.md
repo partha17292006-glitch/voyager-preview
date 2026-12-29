@@ -12,8 +12,8 @@ You are taking over the **My Trips** feature of Voyager, a trip-planning website
 - I care a lot about how pages look. Show photos and check real screenshots on phone and computer, in light and dark mode.
 
 ## Where things stand (27 December 2026)
-- Project: `C:\Users\hp\Desktop\Trip_planner`, branch `voyager-5`. My Trips is in the local commits `022c274` and `a0f5172`. **It is not published.**
-- Live site: https://voyager-preview.onrender.com, from the `preview` Git remote, branch `main`, commit `4f11ba1`.
+- Project: `C:\Users\hp\Desktop\Trip_planner`, branch `voyager-5`. The release combines the My Trips work and local chat panel edits. See [Chat and trip spec](CHAT_AND_TRIP_SPEC.md).
+- The [live preview](https://voyager-preview.onrender.com/trips) runs `preview/main` at `2370b2b`. The separate release checkout is `output/release-trips-20261227`. Its parent was `4f11ba1`. Unfinished chatbot work and the separate search quota change were excluded.
 - **Do not touch or publish these unfinished chatbot changes:** `core/graph.py`, `core/registry.py`, `core/supervisor.py`, `docs/VOYAGER_5.md`, `tests/test_voyager5.py`, `voyager/engine.py`, `voyager/plan.py`, `voyager/prompt.py`, `voyager/tools.py`. Keep the Git stash too.
 - Never commit the `.png` files in the main folder or `output/`.
 
@@ -22,9 +22,17 @@ You are taking over the **My Trips** feature of Voyager, a trip-planning website
 - Create form: a "keep in mind" text box (saved in Notes, never sent to the AI), then Where, When and Who. When asks **only for the first day**, so a new trip has one day.
 - Where: suggestions while typing, with photos, several places, or "Use what I typed".
 - `/trips/{id}`: cover photo, buttons to edit place, dates and people, and the tabs Itinerary, Ideas and Notes (with a checklist).
-- **+ Add day** and **✕** on each day, with Undo. A removed day's plans go to Ideas and later plans move up a day.
+- **Add day** and a trash icon for removing a day, with Undo. A removed day's plans go to Ideas and later plans move up a day.
 - Items: place, food, stay, travel, activity, note. Add, edit, drag, move by menu, delete with Undo, planned or booked.
 - When the month's SerpApi searches are finished, search pages say so and give the renewal date (`check_searches_left` in `providers/provider.py`).
+
+## My Trips design update (local only)
+
+The day-by-day schedule comes first. On screens wider than 820px, Ideas sits beside it. On smaller screens the same list follows the days, and the sticky Ideas tab opens it directly. The first day has a short dismissible hint. The trash icon removes a day, while the cross only hides the hint.
+
+The cover shows the destination, date range and travelers as editable buttons. Dates show both years when the trip crosses New Year. The route drawing in `web/assets/trip-route.svg` fills in when a trip has no usable destination photo. Place suggestions still use a pin for missing photos. No storage or provider changes.
+
+The browser test checks the first action at four widths, keyboard folding, Ideas placement, date field width, Undo across tabs and the saved message clearing on tab change. It uses a temporary test database.
 
 ## Files
 **Server**
@@ -73,14 +81,14 @@ TRIPS_SHOTS=some_folder node tests/trips_browser.cjs     # also saves screenshot
 - My computer has little memory, so don't leave servers running.
 
 ## Not done or not checked
-1. Not published, and **never run on PostgreSQL**. The live site uses Neon PostgreSQL. Check creating, editing, adding and removing days, and deleting a trip there straight after publishing.
-2. Items inside a day have no photo, price, map position or place search yet.
+1. All six browser suites and ten My Trips tests on local PostgreSQL passed. On Render, verified the new frontend files, health, Google sign-in availability and guest access checks. Signed-in trip edits on the hosted database remain unverified.
+2. Place search and recommendation snapshots with available photos and quotes are live. Map positions remain future work.
 3. SerpApi has 0 of 250 searches left until 3 January 2027, so real hotel, place and flight results can't be tested before then.
 4. The Stage 1 page looked too plain, so I asked for this redesign. My feedback on the new one is still to come.
 
 ## How to publish (only after I say yes)
-1. Make a clean clone of the `preview` remote and check its newest commit. If it is not `4f11ba1`, look at what changed first.
-2. Copy in only the My Trips files. This lists them: `git diff --name-only af7a493 HEAD`. Leave out the chatbot files above.
+1. Make a clean clone of the `preview` remote and check its newest commit. If it is not `2370b2b`, look at what changed first.
+2. Review the changes against that checkout, including new runtime files. The current `scripts/sync_preview.py` manifest omits `trips/` and includes unrelated chatbot modules. Leave out the unfinished chatbot files above.
 3. Check for keys and private details, run the tests, commit and push to `main`. Render publishes it by itself.
 4. Check `/health`, `/trips` and the steps in "Not done" point 1 on the live site.
 

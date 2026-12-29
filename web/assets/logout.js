@@ -21,5 +21,5 @@
             button.textContent = "Try log out again";
         }
     };
-    document.querySelector(".plan-top .back-link").after(button);
+    document.querySelector(".plan-top .back-link, .atlas-footer .back-link").after(button);
 })();

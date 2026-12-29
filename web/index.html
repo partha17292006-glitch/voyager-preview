@@ -17,8 +17,8 @@
     <link rel="stylesheet" href="/assets/appearance.css">
     <link rel="stylesheet" href="/assets/place-media.css">
     <script src="/assets/place-media.js" defer></script>
+    <link rel="stylesheet" href="/assets/atlas.css">
     <script src="/assets/appearance.js"></script>
-    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/discover.js" defer></script>
     <script src="/assets/accounts.js" defer></script>
@@ -28,6 +28,14 @@
     <script src="/assets/marked/marked.min.js" defer></script>
     <script src="/assets/replies.js" defer></script>
     <script src="/assets/tripplan.js" defer></script>
+    <link rel="stylesheet" href="/assets/trip-panel.css">
+    <script src="/assets/shared.js" defer></script>
+    <script src="/assets/trips.js" defer></script>
+    <script src="/assets/trip-picker.js" defer></script>
+    <script src="/assets/trip.js" defer></script>
+    <script src="/assets/trip-panel.js" defer></script>
+    <link rel="stylesheet" href="/assets/assistant.css">
+    <script src="/assets/assistant.js" defer></script>
     <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -79,7 +87,8 @@
                         <span>Live workflow</span>
                     </button>
                     <button id="chat-shrink" data-symbol="shrink" class="details-button" type="button" aria-label="Shrink chat to a small window" hidden><span>Small chat</span></button>
-                    <button id="edit-trip" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
+                    <button id="open-planner" type="button" data-symbol="map" aria-label="My trip" title="My trip" aria-controls="trip-panel" aria-expanded="false" hidden><span>My trip</span></button>
+                    <button id="edit-trip" aria-label="Trip details" title="Trip details" data-symbol="sliders" class="details-button" type="button" aria-haspopup="dialog">Trip details</button>
                 </div>
             </header>
 
@@ -89,23 +98,23 @@
                         <img class="hero-image" src="/assets/amalfi-coast.webp" width="1774" height="887" alt="" fetchpriority="high">
                         <div class="hero-content">
                             <h1 id="welcome-title">Where to <em>next?<svg class="pen-line" viewBox="0 0 200 16" aria-hidden="true" focusable="false"><path pathLength="1" d="M3 13 Q72 -2 195 6 Q164 6 139 11"/></svg></em></h1>
-                            <p>Plan the whole trip, or just find the best way there.</p>
+                            <p>Compare routes, find a stay and plan your days.</p>
                         </div>
                         <button type="button" id="hero-place" data-symbol="pin">Amalfi Coast, Italy</button>
                     </section>
                     <nav class="plan-ways" id="plan-ways" aria-label="What to plan">
                         <div class="plan-way"><span class="way-icon" data-symbol="map"></span>
-                            <div><a href="/plan">Plan my trip</a><p>Full plan in your budget</p></div></div>
+                            <div><a href="/plan">Plan my trip</a><p>Within your budget</p></div></div>
                         <div class="plan-way"><span class="way-icon" data-symbol="route"></span>
-                            <div><a href="/travel">Route planner</a><p>Cab, train and flight</p></div></div>
+                            <div><a href="/travel">Route planner</a><p>Cab, train or flight</p></div></div>
                         <div class="plan-way"><span class="way-icon" data-symbol="bed"></span>
-                            <div><a href="/hotels">Hotels</a><p>Stays for your dates</p></div></div>
+                            <div><a href="/hotels">Hotels</a><p>Compare stays</p></div></div>
                         <div class="plan-way"><span class="way-icon" data-symbol="compass"></span>
-                            <div><a href="/itinerary">Itinerary</a><p>What to see each day</p></div></div>
+                            <div><a href="/itinerary">Itinerary</a><p>Day by day</p></div></div>
                     </nav>
                     <section class="inspiration" aria-labelledby="suggestions-title">
                         <div class="section-head">
-                            <h2 id="suggestions-title">Need ideas?</h2>
+                            <h2 id="suggestions-title">Places to explore</h2>
                             <div class="gallery-actions">
                                 <button type="button" id="all-places">View all</button>
                                 <button type="button" id="previous-places" data-symbol="left" aria-label="Previous destinations"></button>
@@ -145,15 +154,18 @@
                         <button type="button" id="chat-close" data-symbol="close" aria-label="Close chat" title="Close"></button>
                     </header>
                     <div class="chat-scroll" id="chat-scroll">
-                        <p class="chat-intro" id="chat-intro">Tell me where, when and your budget. I can look for flights and stays and plan your days.</p>
+                        <p class="chat-intro" id="chat-intro">Where are you headed? Share any dates, ideas or budget you have in mind.</p>
                     </div>
                     <div id="chat-slot"></div>
                 </section>
-                <span class="chat-hint" id="chat-hint">Prefer chatting? Plan with AI here</span>
+                <span class="chat-hint" id="chat-hint">Prefer chatting?</span>
                 <button type="button" class="chat-bubble" id="chat-bubble" aria-label="Plan by chatting" aria-expanded="false" aria-controls="chat-panel"><svg class="travel-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 11.5a9.5 9.5 0 0 1-9.5 9.5c-1.6 0-3.2-.4-4.5-1.05L2.6 21.4l1.4-4.8A9.5 9.5 0 1 1 21.5 11.5Z"/><g class="fly"><path transform="translate(12 11.6) rotate(45) scale(.5) translate(-11.5 -12)" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></g></svg></button>
             </div>
             <div id="messages-notice" role="status" hidden></div>
         </main>
+        <div id="trip-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize trip panel"
+             aria-controls="trip-panel" title="Drag left or right to resize. Double-click to reset."></div>
+        <aside id="trip-panel" aria-label="My trip" hidden></aside>
         <aside id="flow-panel" aria-label="Live workflow" hidden>
             <div class="flow-head">
                 <h2>Live workflow</h2>
@@ -183,6 +195,35 @@
             </div>
         </aside>
     </div>
+    <template id="field-guide">
+        <div class="atlas-header">
+            <a class="brand" href="/" aria-label="Voyager home"><span class="brand-mark" aria-hidden="true"></span><span>Voyager<span class="brand-period">.</span></span></a>
+            <nav class="atlas-nav" aria-label="Voyager">
+                <button type="button" data-go="home">Home</button>
+                <a href="#discover" aria-current="page">Discover</a>
+                <a href="/trips">My trips</a>
+                <button type="button" data-go="library-open">Saved</button>
+            </nav>
+            <button type="button" class="atlas-chat" data-go="new-trip"><span data-chat-icon></span>New AI chat</button>
+        </div>
+        <div class="guide-banner">
+            <div>
+                <span class="kicker">The Voyager field guide</span>
+                <h2>Discover<br> destinations</h2>
+                <p>Find a weekend away or your next big trip.</p>
+            </div>
+            <button type="button" class="guide-photo" aria-label="Explore Jaipur">
+                <img src="/assets/places/jaipur.webp" alt="">
+                <span>Hawa Mahal, Jaipur</span>
+            </button>
+        </div>
+        <footer class="atlas-footer">
+            <span>Voyager.</span>
+            <a href="/assets/places/credits.html" target="_blank" rel="noopener">Photo credits</a>
+            <button type="button" data-go="home">Back to home</button>
+            <button type="button" data-go="logout">Log out</button>
+        </footer>
+    </template>
     <dialog id="plan-dialog" class="workspace-dialog" aria-labelledby="plan-title">
         <div class="form-heading"><h2 id="plan-title">Trip workspace</h2><button type="button" aria-label="Close workspace" id="plan-close">×</button></div>
         <div id="plan-body"></div>
@@ -192,7 +233,7 @@
             <div class="form-heading"><h2 id="form-title">Trip details</h2>
                 <button type="button" id="close-trip" aria-label="Close trip details">×</button>
             </div>
-            <p>Search directly without AI chat. Choose the parts of your trip you want to plan.</p>
+            <p>Choose what to search for and enter your trip details.</p>
             <div class="form-grid">
                 <label class="wide">Search<select name="scope">
                     <option value="flight,hotel,activity">Full trip</option>
@@ -204,7 +245,7 @@
                 <label>Destination<input name="destination" placeholder="Goa" required maxlength="100"></label>
                 <label data-part="flight">From airport (optional)<input name="departure_airport" placeholder="Auto or GAU" pattern="[A-Za-z]{3}" maxlength="3"></label>
                 <label data-part="flight">To airport (optional)<input name="arrival_airport" placeholder="Auto or GOI" pattern="[A-Za-z]{3}" maxlength="3"></label>
-                <p class="wide" data-flight-tip>Leave airport codes blank to compare nearby Indian airports. Enter a code to lock that end of the route. Transfers use city centres and an editable car rate.</p>
+                <p class="wide" data-flight-tip>Leave a code blank to compare nearby Indian airports, or enter one to use that airport. Transfer estimates start at the city centre and use the car rate below.</p>
                 <label data-part="flight activity">Car estimate (₹/km)<input name="transfer_rate" type="number" min="0" max="500" required value="18"></label>
                 <label data-part="flight">Preferred departure<select name="departure_window"><option value="">Any time</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="night">Night</option></select></label>
                 <label data-part="flight">Departure<input name="departure_date" type="date" required></label>

@@ -3,12 +3,12 @@
 #flow-toggle {
     display:inline-flex; flex:none; gap:8px; align-items:center; margin-left:auto;
     border:1px solid #cbd6ca; border-radius:22px; padding:9px 14px;
-    color:var(--green); font-size:13px; font-weight:650;
+    color:var(--green); font-size:13px; font-weight:600;
 }
 #flow-toggle:hover,#flow-toggle[aria-expanded=true] { background:var(--sage); border-color:#a6bfab; }
 #flow-toggle.is-live::after { content:""; width:7px; height:7px; border-radius:50%; background:#367be8; }
 #flow-toggle + .details-button { margin-left:0; }
-.flow-link,#flow-panel .flow-link { display:block; color:var(--green); padding:6px 0; font-size:13px; font-weight:650; }
+.flow-link,#flow-panel .flow-link { display:block; color:var(--green); padding:6px 0; font-size:13px; font-weight:600; }
 .flow-link:hover { text-decoration:underline; }
 .app.flow-open { grid-template-columns:clamp(192px,16vw,244px) minmax(0,1fr) clamp(375px,32vw,520px); }
 .flow-open .content-width { width:calc(100% - 48px); }
@@ -25,7 +25,7 @@
 #flow-panel .flow-head button,#flow-zoom button { color:var(--muted); border-radius:8px; width:32px; height:32px; font-size:20px; padding:0; }
 #flow-panel .flow-head button:hover,#flow-zoom button:hover,.flow-tabs button:hover { background:var(--pale); }
 .flow-summary { flex-wrap:wrap; padding:16px 22px; font-size:12px; }
-#flow-status { padding:4px 9px; border-radius:6px; background:var(--sage); color:var(--green); font-weight:650; }
+#flow-status { padding:4px 9px; border-radius:6px; background:var(--sage); color:var(--green); font-weight:600; }
 #flow-status[data-state=running] { color:var(--blue); background:#edf4ff; }
 #flow-status:is([data-state=failed],[data-state=interrupted]) { color:#af3530; background:#ffefec; }
 #flow-status:is([data-state=clarify],[data-state=partial]) { color:#8a5717; background:#fff2dd; }
@@ -34,7 +34,7 @@
 #flow-stats div { display:grid; gap:2px; }
 #flow-stats div+div { padding-left:10px; border-left:1px solid var(--line); }
 #flow-stats strong { font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
-#flow-stats small,.flow-node-copy small { color:var(--muted); font-size:11px; }
+#flow-stats small,.flow-node-copy small { color:var(--muted); font-size:12px; }
 .flow-tabs { gap:5px; padding:0 16px; border-bottom:1px solid var(--line); justify-content:center; }
 #flow-panel .flow-tabs button { flex:1; max-width:200px; padding:12px 0; font-size:13px; color:var(--muted); font-weight:600; border-bottom:2px solid transparent; }
 #flow-panel .flow-tabs button[aria-pressed=true] { color:var(--green); border-color:var(--green); }
@@ -50,17 +50,17 @@
 .flow-agents { width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
 #flow-panel .flow-node {
     width:76%; max-width:300px; padding:9px 12px; text-align:left; gap:10px; font-size:13px;
-    border:1px solid #d5e1d8; background:white; border-radius:13px; box-shadow:0 2px 4px #20382608;
+    border:1px solid var(--border); background:var(--surface); border-radius:10px;
 }
 #flow-panel .flow-node.compact { width:calc(100% - 6px); justify-self:center; flex-direction:column; text-align:center; padding:11px 1px; gap:6px; }
-#flow-panel .flow-node:hover { border-color:#639079; box-shadow:0 2px 10px #31594719; }
+#flow-panel .flow-node:hover { border-color:#639079; box-shadow:0 2px 10px #00000014; }
 #flow-panel .flow-node[data-state=running] { border-color:#6fa2ef; background:#f6faff; }
 #flow-panel .flow-node[data-state=skipped] { background:#f3f6f4; color:#68726d; border-style:dashed; box-shadow:none; }
 #flow-panel .flow-node[data-state=failed] { border-color:#e0a29b; background:#fff9f6; }
 #flow-panel .flow-node[data-state=reused] { border-color:#c9bbe9; background:#faf8ff; }
 #flow-panel .flow-node:is([data-state=clarify],[data-state=partial]) { border-color:#edc87f; background:#fffaf0; }
 .flow-node-copy { display:grid; gap:2px; overflow-wrap:anywhere; }
-.flow-node-copy strong { font-size:13px; font-weight:650; }
+.flow-node-copy strong { font-size:13px; font-weight:600; }
 .flow-dot { display:inline-grid; place-items:center; flex:none; border-radius:50%; height:23px; width:23px; font-size:13px; font-weight:700; color:#5e6d64; background:#e7ece9; }
 .flow-dot[data-state=done] { color:#116446; background:#e2f4e9; }
 .flow-dot[data-state=running] { background:var(--blue); border:6px solid #e1edff; animation:flow-pulse 1.4s ease-out infinite; }

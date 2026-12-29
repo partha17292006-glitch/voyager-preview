@@ -137,6 +137,13 @@ def add_plan_routes(app, live_turn):
     def today():
         return datetime.now(app.state.timezone).date()
 
+    def discuss(response, user, owner, form=None):
+        if user and app.state.assistant_for(user):
+            from assistant.handoff import plan
+
+            response.discussion = plan(owner, response, form)
+        return response
+
     def answer(payload, user, owner, emit):
         run, fingerprint = str(payload.run_id), users.digest(payload.form.model_dump_json())
         store = plans()
@@ -145,7 +152,7 @@ def add_plan_routes(app, live_turn):
                 raise HTTPException(409, "This request ID was already used. Please start a new plan.")
             emit(dict(type="step", node="replay", title="Saved response", status="reused", kind="cache",
                       parent=None, data={"reason": "This plan was already made."}))
-            return PlanResponse.model_validate_json(saved[1])
+            return discuss(PlanResponse.model_validate_json(saved[1]), user, owner, payload.form)
         if app.state.model is None:
             raise HTTPException(503, "Trip planning is not available just now. Please try again later.")
         if user:
@@ -154,7 +161,7 @@ def add_plan_routes(app, live_turn):
         response = run_plan(app.state.model, cache, payload, today(), emit)
         if response.status == "plans":  # anything else may be tried again with the same ID
             store.save(owner, run, fingerprint, plan_title(payload.form), response.model_dump_json())
-        return response
+        return discuss(response, user, owner, payload.form)
 
     @app.get("/plan", include_in_schema=False)
     def page(request: Request):
@@ -208,4 +215,4 @@ def add_plan_routes(app, live_turn):
         saved = plans().find(who[1], str(run))
         if not saved:
             raise HTTPException(404, "Plan unavailable.")
-        return PlanResponse.model_validate_json(saved[1])
+        return discuss(PlanResponse.model_validate_json(saved[1]), *who)

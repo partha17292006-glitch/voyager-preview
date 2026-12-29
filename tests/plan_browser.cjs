@@ -261,9 +261,11 @@ async function preparedAnswers(browser, origin) {
     const page = await watch(browser, errors);
     await page.goto(origin + "/plan");
     assert.equal(await page.getAttribute(".back-link", "href"), "/");
-    assert(await page.isVisible(".plan-hero img"));
+    assert(await page.isVisible(".plan-guide .guide-steps"));
+    assert(await page.evaluate(() => document.querySelector(".plan-guide").getBoundingClientRect().left >
+        document.querySelector(".search-card").getBoundingClientRect().right));
     assert(!/run_id|_minor|fingerprint|nothing_fits/.test(await text(page, "body")));
-    await page.getByText("Leave a box empty to skip it. Once you fill it, every plan must follow it.").waitFor();
+    await page.getByText("Every plan will follow the preferences you set. Leave anything else blank.").waitFor();
 
     // Empty compulsory boxes are caught here, beside each box, without a request.
     await page.fill("#adults", "");
@@ -368,7 +370,7 @@ async function preparedAnswers(browser, origin) {
     for (const part of [prepared.good.route.origin_name, "(JAI)", "Never above ₹157,500", "5 to 7",
                         ...prepared.good.warnings]) assert(confirmation.includes(part), part);
     assert.equal(streams().length, 0);
-    assert(!await page.isVisible(".plan-hero img"));
+    assert(!await page.isVisible(".plan-guide"));
     await everyLayout(page, "confirm");
     await page.locator("#confirm-view .edit").click();
     assert.equal(await page.inputValue("#notes"), "Somewhere quiet");

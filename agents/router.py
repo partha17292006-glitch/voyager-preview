@@ -59,6 +59,7 @@ FIELD_LABELS = {
 
 
 class ParentState(TypedDict, total=False):
+    assistant_memory: dict
     trip_plan: dict
     traveler_intent: str | None
     comparison_dates: list[str]
@@ -636,7 +637,7 @@ def compose(state: ParentState) -> dict:
     }
 
 
-def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=False, specialists=False, v5=False,
+def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=False, specialists=False, v5=False, assistant=False,
                 timezone="Asia/Kolkata"):
     def history(state, config):
         return History(checkpointer, config["configurable"]["thread_id"], state.get("evidence_scope", "initial"))
@@ -654,6 +655,9 @@ def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=Fal
                 result["work"]["retain_all"] = True
             return result
         workflow.event("input", "User message", "done", engine="Agent")
+        if assistant:
+            from assistant.engine import run_turn
+            return run_turn(state, supervisor, history(state, config), timezone)
         if v5:
             from voyager.engine import run_turn
             return run_turn(state, model, supervisor, history(state, config), timezone)
@@ -675,7 +679,7 @@ def build_graph(model, checkpointer, *, supervisor=None, planner=False, chat=Fal
             return travel.interrupted(limit_message(exc) if isinstance(exc, RATE_LIMITS) else None)
 
     def finish_turn(state: ParentState, config: RunnableConfig):
-        if (chat or v5) and state.get("chat_response"):
+        if (chat or v5 or assistant) and state.get("chat_response"):
             from core.chat import finish_chat
             return finish_chat(state)
         result = compose(state)

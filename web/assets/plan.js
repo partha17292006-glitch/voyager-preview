@@ -1,7 +1,7 @@
 "use strict";
 // Plan My Trip. All data is inserted as text, never as HTML.
 (() => {
-    const {accountId, el, add, api, stored, store, rupees, localDate, when, link} = window.Voyager;
+    const {accountId, el, add, api, stored, store, rupees, localDate, when, link, discuss} = window.Voyager;
     const WAIT_MS = 200000;
     const BUDGETS = [
         ["total", "Total for the trip", "Flights, hotel and itinerary together."],
@@ -922,7 +922,7 @@
             if (plans && response.oldest_quote) {
                 body.append(el("p", "hint", `Prices were checked on ${moment(response.oldest_quote)} and can change.`));
             }
-            const actions = el("div", "actions");
+            const actions = add(el("div", "actions"), discuss(response.discussion));
             const retry = ["check_form", "search_failed", "ai_failed"].includes(response.status) && !title;
             if (retry) actions.append(button("Try again", "primary retry", run));
             actions.append(button("Edit form", retry || plans ? "secondary edit" : "primary edit", () => {

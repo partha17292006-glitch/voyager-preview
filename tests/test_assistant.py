@@ -1,0 +1,534 @@
+"""Offline integration checks through the signed-in production chat and editor endpoints."""
+
+import json
+import os
+import unittest
+from datetime import date
+from threading import Barrier
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+from groq import BadRequestError
+from langchain_core.messages import AIMessage, ToolMessage
+
+import test_my_trips
+from assistant.catalog import Catalog
+from assistant.contracts import Inputs, Result
+from assistant.dispatch import Turn, handlers
+from assistant.places import itinerary
+from main import create_app
+from schemas.planner import ActivityOption, SectionResult
+
+
+def sample(*args):
+    options = [
+        ActivityOption(
+            id=str(i),
+            title=name,
+            source_url="https://example.org/",
+            currency="INR",
+            coordinates=(28.6, 77.2 + i / 100),
+            price=100 * (1 + i),
+        )
+        for i, name in enumerate(("Fort", "Garden", "Gallery"))
+    ]
+    return Result(sections=[SectionResult(section="activity", status="ok", options=options)])
+
+
+class Script:
+    def __init__(self):
+        self.responses = []
+        self.seen = []
+
+    def bind_tools(self, definitions, **kwargs):
+        self.kwargs = {"tools": definitions}
+        if not hasattr(self, "definitions"):
+            self.definitions = definitions
+        return self
+
+    def invoke(self, messages):
+        self.seen.append(list(messages))
+        answer = self.responses.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, AIMessage):
+            return answer
+        if isinstance(answer, str):
+            return AIMessage(content=answer)
+        return AIMessage(content="", tool_calls=[dict(id="test", name="assist", args=answer)])
+
+
+DISCOVER = {"calls": [{"tool": "itinerary", "action": "local", "area": "Delhi"}]}
+
+
+class Chat(unittest.TestCase):
+    access = test_my_trips.Web.access
+    new = test_my_trips.Web.new
+    put = test_my_trips.Web.put
+    payload = test_my_trips.Web.payload
+
+    def setUp(self):
+        test_my_trips.Web.setUp(self)
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "VOYAGER_ENGINE": "assistant",
+                    "TAVILY_API_KEY": "offline",
+                    "VOYAGER_PLACE_WEB_SEARCH": "1",
+                    "VOYAGER_ASSISTANT_WEB_LIMIT": "3",
+                },
+            )
+        )
+        self.model = Script()
+        self.lookup = self.enterContext(patch("assistant.places.itinerary", side_effect=sample))
+        self.c = self.enterContext(
+            TestClient(
+                create_app(model=self.model, database=self.path, accounts=True), base_url="https://testserver"
+            )
+        )
+        self.c.headers["X-Voyager"] = "1"
+        self.access(self.c, "alice", self.owner)
+
+    def ask(self, payload):
+        r = self.c.post("/chat", json=payload)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def landmark_fixture(self):
+        self.lookup.side_effect = itinerary
+        self.enterContext(patch.dict(os.environ, {"GEOAPIFY_API_KEY": "offline"}))
+        web = self.enterContext(
+            patch(
+                "providers.tavily.request_json",
+                return_value={
+                    "results": [
+                        dict(title="Delhi", content="Visit Red Fort.", url="https://tourism.example/red")
+                    ]
+                },
+            )
+        )
+        geo = self.enterContext(
+            patch(
+                "assistant.discovery.request_json",
+                return_value={
+                    "results": [
+                        dict(
+                            name="Red Fort",
+                            city="Delhi",
+                            result_type="amenity",
+                            lat=28.65,
+                            lon=77.24,
+                            place_id="f",
+                        )
+                    ]
+                },
+            )
+        )
+        self.enterContext(
+            patch(
+                "assistant.enrichment.landmark_photos",
+                return_value=[
+                    {
+                        "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Fort.jpg",
+                        "credit": "https://commons.wikimedia.org/wiki/File:Fort.jpg",
+                    }
+                ],
+            )
+        )
+        self.model.responses.append(
+            AIMessage(
+                content="", tool_calls=[dict(id="s", name="web_search", args={"queries": ["Delhi sights"]})]
+            )
+        )
+        return web, geo
+
+    def test_web_cards_then_schedule_in_same_conversation(self):
+        web, geo = self.landmark_fixture()
+        self.model.responses += [
+            "Try [Red Fort | Delhi | w1].",
+            {"calls": [dict(tool="itinerary", action="schedule", refs=["r1.1"], days=1)]},
+            "Enjoy [r2.1].",
+        ]
+        first = self.ask(self.payload("What should I visit in Delhi?"))
+        self.lookup.assert_not_called()
+        self.assertEqual(first["completion"]["status"], "complete")
+        section = first["sections"][0]
+        self.assertFalse(section.get("days"))
+        card = section["options"][0]
+        self.assertEqual(card["title"], "Red Fort")
+        self.assertEqual(card["coordinates"], [28.65, 77.24])
+        self.assertIn("File:Fort.jpg", card["photo"]["credit"])
+        self.assertEqual(card["guide_urls"], ["https://tourism.example/red"])
+        second = self.ask(self.payload("Put that on a one-day itinerary"))
+        self.assertEqual(second["sections"][0]["days"][0]["activity_ids"], [card["id"]])
+        self.lookup.assert_called_once()
+        web.assert_called_once()
+        geo.assert_called_once()
+
+    def test_same_turn_schedule_uses_only_supported_selections(self):
+        web, geo = self.landmark_fixture()
+        self.model.responses += [
+            {
+                "calls": [
+                    dict(
+                        tool="itinerary",
+                        action="schedule",
+                        days=2,
+                        pace="relaxed",
+                        category="heritage",
+                        evidence=["hours", "rating"],
+                        places=["Red Fort | Delhi | w1", "Unknown | Delhi | w1"],
+                    )
+                ]
+            },
+            "Day 1 [Red Fort | Delhi | w1]. Day 2 Unknown.",
+        ]
+        response = self.ask(self.payload("Plan two days in Delhi"))
+        self.assertEqual(response["completion"]["status"], "partial")
+        (section,) = response["sections"]
+        self.assertEqual(len(section["days"]), 2)
+        self.assertEqual(len(section["days"][0]["visits"]), 1)
+        self.assertIn("omitted", section["message"])
+        self.assertNotIn("Unknown", response["reply"])
+        self.assertIn("Day 2 — Free time", response["reply"])
+        self.assertIn('"option":"r1.1"', self.model.seen[-1][-1].content)
+        web.assert_called_once()
+        geo.assert_called_once()
+
+    @patch("providers.tavily.request_json")
+    def test_web_search_read_and_cite_without_cards(self, request):
+        url = "https://tourism.example/near-puri"
+        request.side_effect = [
+            {"results": [dict(title="Village guide", content="A craft village near Puri.", url=url)]},
+            {"results": [dict(url=url, raw_content="Raghurajpur has craft workshops.")]},
+        ]
+        self.model.responses += [
+            AIMessage(
+                content="",
+                tool_calls=[dict(id="s", name="web_search", args={"queries": ["craft villages near Puri"]})],
+            ),
+            AIMessage(content="", tool_calls=[dict(id="r", name="web_search", args={"read": ["w1"]})]),
+            "Visit Raghurajpur for craft workshops [w1]. [w99]",
+        ]
+        reply = self.ask(self.payload("Can you suggest some places near Puri?"))
+        self.lookup.assert_not_called()
+        self.assertIn("craft workshops", self.model.seen[2][-1].content)
+        self.assertEqual(request.call_args.kwargs["json"]["urls"], [url])
+        self.assertIn("Raghurajpur for craft workshops [1]", reply["reply"])
+        self.assertNotIn("w99", reply["reply"])
+        self.assertEqual(reply["assistant"]["links"], {"[1] tourism.example": url})
+        self.assertEqual(reply["completion"]["status"], "complete")
+
+    @patch("providers.tavily.request_json")
+    def test_web_and_assist_share_evidence_and_keep_protocol_order(self, request):
+        request.return_value = {
+            "results": [dict(title="Delhi", content="Fort", url="https://example.org/fort")]
+        }
+        self.model.responses += [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    dict(id="a", name="assist", args=DISCOVER),
+                    dict(id="s", name="web_search", args={"queries": ["Delhi monuments"]}),
+                ],
+            ),
+            "Visit [r1.1] [w1].",
+        ]
+        reply = self.ask(self.payload("Find Delhi monuments and show on map"))
+        self.assertEqual([m.tool_call_id for m in self.model.seen[1][-2:]], ["a", "s"])
+        self.assertIn("example.org", str(self.model.seen[1][-1].content))
+        self.assertIn("Fort [1]", reply["reply"])
+        request.assert_called_once()
+
+    @patch("providers.tavily.request_json", return_value={"results": []})
+    def test_empty_web_evidence_does_not_authorize_invented_recommendations(self, request):
+        self.model.responses += [
+            AIMessage(
+                content="", tool_calls=[dict(id="s", name="web_search", args={"queries": ["quiet walks"]})]
+            ),
+            "Go to an invented place.",
+        ]
+        reply = self.ask(self.payload("Find a quiet walk"))
+        self.assertNotIn("invented", reply["reply"])
+        self.assertFalse(reply["assistant"]["links"])
+
+    def test_discover_reuse_and_replay(self):
+        self.assertEqual([d["function"]["name"] for d in self.model.definitions], ["assist", "web_search"])
+        self.model.responses += [DISCOVER, "Try [r1.2].", "[r1.2] is the second suggestion."]
+        first = self.payload("दिल्ली में कहाँ घूमूँ?")
+        reply = self.ask(first)
+        self.assertEqual(reply["reply"], "Try Garden.")
+        self.assertFalse(reply["sections"][0]["days"])
+        self.assertEqual(reply, self.ask(first))
+        self.assertIsInstance(self.model.seen[1][-1], ToolMessage)
+        self.assertIn("Garden", self.ask(self.payload("Which is second?"))["reply"])
+        self.assertEqual(self.lookup.call_count, 1)
+
+    def test_rejected_followup_recovers_before_place_lookup(self):
+        error = BadRequestError(
+            "rejected",
+            response=httpx.Response(400, request=httpx.Request("POST", "https://example.org/")),
+            body={
+                "error": {
+                    "code": "tool_use_failed",
+                    "message": "tool assist missing properties: calls private-text",
+                    "failed_generation": "private-payload",
+                }
+            },
+        )
+        self.model.responses += [
+            "Try the coast.",
+            error,
+            {"calls": [{"tool": "itinerary", "action": "local", "area": "Odisha"}]},
+            "I recommend [r1.2].",
+        ]
+        self.ask(self.payload("Suggest the best tourist places in Odisha"))
+        reply = self.ask(self.payload("use tool and answer"))
+        self.assertEqual(reply["reply"], "I recommend Garden.")
+        self.lookup.assert_called_once()
+        self.assertEqual(self.lookup.call_args.args[0].area, "Odisha")
+        self.assertFalse(reply["sections"][0]["days"])
+        self.assertIn("even for a single search", self.model.seen[2][0].content)
+        self.assertNotIn("private-", str(self.model.seen))
+        spec = self.model.definitions[0]["function"]["parameters"]
+        self.assertEqual(spec["required"], ["calls"])
+        item = spec["properties"]["calls"]["items"]
+        self.assertEqual(item["required"], ["tool", "action"])
+        self.assertNotIn("anyOf", item)
+        for name, (schema, _) in handlers().items():
+            self.assertIn(name, item["properties"]["tool"]["enum"])
+            for action in schema.model_json_schema()["properties"]["action"]["enum"]:
+                self.assertIn(action, self.model.seen[0][0].content)
+
+    def test_discovery_without_result_references_keeps_cards(self):
+        self.model.responses += [DISCOVER, "Try this invented tourist attraction."]
+        reply = self.ask(self.payload("What is worth visiting in Delhi?"))
+        self.assertNotIn("invented", reply["reply"])
+        self.assertIn("card", reply["reply"])
+        self.assertEqual(len(reply["sections"][0]["options"]), 3)
+        self.lookup.assert_called_once()
+        self.assertEqual(len(self.model.seen), 2)
+
+    def test_failed_or_empty_place_search_does_not_publish_unverified_list(self):
+        for status in ("error", "empty"):
+            with self.subTest(status=status):
+                note = "No verified matches." if status == "empty" else "Place search unavailable."
+                self.lookup.side_effect = [
+                    Result(
+                        status=status,
+                        message=note,
+                        sections=[SectionResult(section="activity", status=status, message=note)],
+                    )
+                ]
+                self.model.responses += [DISCOVER, "Below is a hand-picked list of invented attractions."]
+                reply = self.ask(self.payload("Use the tool to find places"))
+                self.assertEqual(reply["reply"], note)
+                self.assertFalse(reply["sections"][0]["options"])
+
+    def test_successful_second_lookup_survives_first_place_failure(self):
+        unavailable = Result(
+            status="error",
+            sections=[SectionResult(section="activity", status="error", message="Ratings unavailable.")],
+        )
+        self.lookup.side_effect = [unavailable, sample()]
+        rated = {"calls": [dict(DISCOVER["calls"][0], evidence="rating")]}
+        self.model.responses += [rated, DISCOVER, "Try [r2.2]. Ratings unavailable."]
+        reply = self.ask(self.payload("Find sights, with ratings if available"))
+        self.assertEqual(reply["reply"], "Try Garden. Ratings unavailable.")
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"][1]["options"]), 3)
+
+    def test_blank_supervisor_recovers_in_same_round_without_searching(self):
+        question = "is there any glight to bhubaneshwar 4 days later"
+        self.model.responses += [
+            AIMessage(content=" ", usage_metadata=dict(input_tokens=100, output_tokens=8, total_tokens=108)),
+            AIMessage(
+                content="Which city are you flying from?",
+                usage_metadata=dict(input_tokens=120, output_tokens=9, total_tokens=129),
+            ),
+        ]
+        response = self.c.post("/chat/stream", json=self.payload(question))
+        events = [json.loads(line) for line in response.iter_lines()]
+        self.assertEqual(events[-1]["response"]["reply"], "Which city are you flying from?")
+        steps = [e for e in events if e.get("type") == "step" and e.get("status") == "done"]
+        self.assertEqual([e["data"]["tokens"] for e in steps if e["kind"] == "model"], [237])
+        self.assertEqual(sum(e["kind"] == "model_attempt" for e in steps), 2)
+        self.assertFalse(any(e["kind"] in ("tool", "provider") for e in steps))
+        self.assertEqual(self.model.seen[1][-1].content, question)
+        self.assertNotEqual(self.model.seen[0][0].content, self.model.seen[1][0].content)
+
+    def test_persistent_blank_has_failed_status_and_does_not_loop(self):
+        self.model.responses += ["", AIMessage(content=[])]
+        reply = self.ask(self.payload("Any flights into BBI in four days?"))
+        self.assertEqual(reply["completion"]["status"], "failed")
+        self.assertEqual(len(self.model.seen), 2)
+        self.lookup.assert_not_called()
+
+    def test_text_block_is_not_empty_and_internal_blocks_stay_hidden(self):
+        self.model.responses.append(
+            AIMessage(
+                content=[
+                    {"type": "reasoning", "text": "private"},
+                    {"type": "text", "text": "Where are you starting?"},
+                ]
+            )
+        )
+        reply = self.ask(self.payload("Can I fly there next Friday?"))
+        self.assertEqual(reply["reply"], "Where are you starting?")
+        self.assertEqual(len(self.model.seen), 1)
+
+    def test_filtered_reply_not_retried(self):
+        self.model.responses.append(
+            AIMessage(content="", response_metadata={"finish_reason": "content_filter"})
+        )
+        reply = self.ask(self.payload("Check travel options"))
+        self.assertEqual(reply["completion"]["status"], "failed")
+        self.assertEqual(len(self.model.seen), 1)
+
+    def test_blank_after_lookup_never_repeats_provider(self):
+        self.model.responses += [DISCOVER, "", "Try [r1.1]."]
+        reply = self.ask(self.payload("Suggest a landmark"))
+        self.assertEqual(reply["reply"], "Try Fort.")
+        self.assertEqual(reply["completion"]["status"], "complete")
+        self.assertIsInstance(self.model.seen[2][-1], ToolMessage)
+        self.lookup.assert_called_once()
+
+    def test_only_one_empty_retry_per_turn_and_preserve_cards(self):
+        self.model.responses += ["", DISCOVER, ""]
+        reply = self.ask(self.payload("What can I see?"))
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"][0]["options"]), 3)
+        self.assertEqual(len(self.model.seen), 3)
+        self.lookup.assert_called_once()
+
+    @patch("assistant.flights.serp_flight")
+    def test_missing_departure_keeps_tool_question_on_blank_summary(self, provider):
+        self.model.responses += [
+            {"calls": [dict(tool="flights", action="quote", destination="Bhubaneswar", outbound=[4])]},
+            "",
+            "",
+        ]
+        reply = self.ask(self.payload("flight to Bhubaneswar in four days"))
+        self.assertEqual(reply["completion"]["status"], "needs_input")
+        self.assertIn("origin", reply["reply"])
+        provider.assert_not_called()
+
+    def test_direct_answer(self):
+        self.model.responses.append("A stop between flights.")
+        self.assertIn("stop", self.ask(self.payload("Explain a layover"))["reply"])
+        self.lookup.assert_not_called()
+
+    def test_owner_pilot_routes_other_users_to_v5(self):
+        with patch.dict(os.environ, {"VOYAGER_ASSISTANT_ACCOUNTS": ""}):
+            with TestClient(
+                create_app(model=self.model, database=self.path, accounts=True), base_url="https://testserver"
+            ) as pilot:
+                pilot.headers["X-Voyager"] = "1"
+                pilot.cookies.update(self.c.cookies)
+                self.assertIn('data-assistant="true"', pilot.get("/").text)
+                pilot.cookies.clear()
+                self.access(pilot, "traveler")
+                self.assertNotIn("data-assistant", pilot.get("/").text)
+                self.model.responses.append("A stop between flights.")
+                r = pilot.post("/chat", json=self.payload("Explain a layover"))
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertFalse(r.json().get("assistant"))
+                self.assertEqual(
+                    422,
+                    pilot.post("/chat", json=dict(self.payload("discuss"), discussion="fake")).status_code,
+                )
+
+    def test_shared_form_to_chat_and_reuse(self):
+        from assistant.handoff import _issue
+
+        token = _issue(self.c.headers["X-Voyager-Account"], entries=[("places", sample())])
+        self.model.responses += ["I recommend [r1.1].", "[r1.2] is another option."]
+        self.assertIn("Fort", self.ask(dict(self.payload("What is first?"), discussion=token))["reply"])
+        self.assertIn("Garden", self.ask(self.payload("And second?"))["reply"])
+        self.assertNotIn(token, str(self.model.seen))
+        self.lookup.assert_not_called()
+
+    def test_partial_when_last_model_call_times_out(self):
+        self.model.responses += [DISCOVER, TimeoutError()]
+        reply = self.ask(self.payload("Places in Delhi"))
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertEqual(len(reply["sections"][0]["options"]), 3)
+
+    def propose(self):
+        trip = self.put(self.c, self.new(self.c), title="Lunch", note="do-not-share", status="booked")
+        self.model.responses += [
+            DISCOVER,
+            "Try [r1.2].",
+            {"calls": [], "edits": [{"op": "add", "option": "r1.2"}]},
+            "Review below.",
+        ]
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
+        self.ask(dict(self.payload("Ideas"), attachment=attachment))
+        payload = dict(self.payload("Add the second"), attachment=attachment)
+        reply = self.ask(payload)
+        self.assertNotIn("do-not-share", str(self.model.seen))
+        self.assertIn("Lunch", str(self.model.seen))
+        self.assertIn("proposal", reply["assistant"], reply)
+        url = "/api/trips/" + trip["id"]
+        self.assertEqual(trip, self.c.get(url).json())
+        return url, dict(thread_id=self.trip, turn_id=payload["turn_id"], revision=trip["revision"]), trip
+
+    def test_atomic_apply_replay_and_undo(self):
+        url, body, trip = self.propose()
+        post = lambda action: self.c.post(url + "/assistant/" + action, json=body)
+        r = post("apply")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), post("apply").json())
+        self.assertEqual({"Garden", "Lunch"}, {i["title"] for i in self.c.get(url).json()["items"]})
+        body["revision"] += 1
+        self.assertTrue(post("undo").json()["undone"])
+        self.assertTrue(post("undo").json()["undone"])
+        self.assertEqual(trip["items"], self.c.get(url).json()["items"])
+        self.assertEqual(len(self.model.seen), 4)
+
+    def test_stale_and_wrong_account(self):
+        url, body, trip = self.propose()
+        self.put(self.c, trip, title="New stop")
+        self.assertEqual(409, self.c.post(url + "/assistant/apply", json=body).status_code)
+        self.c.cookies.clear()
+        self.c.headers.pop("X-Voyager-Account")
+        self.access(self.c, "seconduser")
+        self.assertEqual(404, self.c.post(url + "/assistant/apply", json=body).status_code)
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
+        self.assertEqual(
+            404, self.c.post("/chat", json=dict(self.payload("Ideas"), attachment=attachment)).status_code
+        )
+        self.assertEqual(len(self.model.seen), 4)
+
+
+class Batches(unittest.TestCase):
+    def test_reject_invalid_fields_without_dropping_valid_sibling(self):
+        tools = {"itinerary": (handlers()["itinerary"][0], sample)}
+        turn = Turn(tools, Inputs(today=date.today()), Catalog({}))
+        job = DISCOVER["calls"][0]
+        result = turn.batch(
+            {"calls": [dict(job, **{"untrusted-field": 1}), dict(job, category="bad-value"), job]}
+        )
+        self.assertEqual(len(turn.shown), 1)
+        self.assertIn("Allowed fields", str(result))
+        self.assertIn("Field: category", str(result))
+        self.assertNotIn("untrusted-field", str(result))
+        self.assertNotIn("bad-value", str(result))
+
+    def test_parallel_order_and_dedup(self):
+        ready = Barrier(2, timeout=2)
+
+        def wait(job, ctx):
+            ready.wait()
+            return Result(message=job.tool)
+
+        tools = {name: (cls, wait) for name, (cls, _) in handlers().items()}
+        turn = Turn(tools, Inputs(today=date.today()), Catalog({}))
+        a = dict(tool="flights", action="quote")
+        b = dict(tool="stays", action="areas")
+        result = turn.batch({"calls": [a, b, a, {"tool": "unknown"}, "malformed"]})
+        self.assertEqual([r.get("message") for r in result["results"][:3]], ["flights", "stays", "flights"])
+        self.assertEqual(len(turn.shown), 2)
+        self.assertTrue(turn.errors)

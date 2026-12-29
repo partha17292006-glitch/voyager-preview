@@ -109,4 +109,6 @@ class TravelResponse(BaseModel):
     left_out: list[str] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    links: dict[str, str] = Field(default_factory=dict)
     requests: dict[str, int] = Field(default_factory=dict)
+    discussion: str | None = Field(None, exclude_if=lambda value: value is None)

@@ -1,0 +1,151 @@
+/* The Figma treatment. Only loaded by the local review server. */
+:root[data-design=figma] {
+    --display:"Times New Roman",Georgia,serif;
+    --ink:light-dark(#202c30,#f9f4ea);
+    --canvas:light-dark(#f8f6ef,#1a2122);
+    --surface:light-dark(#fffefb,#222b2c);
+    --muted:light-dark(#535e5b,#becbc7);
+    --green:light-dark(#202e32,#c6e2d9);
+    --green-dark:light-dark(#3a494d,#ddf9ef);
+    --clay:light-dark(#a9472a,#ffb092);
+    --border:light-dark(#dedbd1,#394345);
+    --pine:#202e32;
+    --radius:6px;
+    --control:5px;
+    --sand:light-dark(#eee8db,#2c3536);
+}
+:root[data-screen=discover],:root[data-screen=trips] {
+    --green:light-dark(#204733,#b1debe);
+    --ink:light-dark(#19342b,#ebf3ed);
+    --muted:light-dark(#4a6056,#bdd0c6);
+}
+.brand {font:600 29px/1.1 var(--display);letter-spacing:-.06em}
+#sidebar {--rail-selected:#354448;--border:#3c494c;--rail-muted:#c3c9c8;background:#202e32}
+#sidebar .brand-mark {width:34px;height:34px}
+#sidebar .new-trip {justify-content:space-between;padding-inline:16px;background:#f8f3e7;color:#202e32}
+#sidebar .new-trip:hover {background:#eed9bf}
+#sidebar .side-links [aria-current] {background:var(--rail-selected)}
+.topbar {box-shadow:inset 0 -1px var(--border)}
+.topbar-inner {min-height:66px}
+.workspace-title {font-size:15px;font-weight:550}
+.workspace:not(.chat-full) .workspace-title::after {content:" / Home";white-space:pre;color:var(--muted);font-weight:400}
+.plan-chat {margin-left:auto;background:none;color:var(--ink);display:flex;align-items:center;gap:8px;font-weight:570;font-size:14px}
+.chat-full .plan-chat {display:none}
+.chat-dock:not(:hover):not(:focus-within) .chat-hint {visibility:hidden}
+.welcome {padding-top:28px}
+.hero {display:grid;grid-template-columns:47% 53%;background:var(--sand);color:var(--ink);border-radius:6px;min-height:0}
+.hero::after {display:none}
+.hero .hero-image {left:47%;width:53%;object-position:64% center}
+.hero-content {padding:clamp(26px,3.2cqw,44px) 8%;grid-column:1}
+.kicker {font-size:11px;font-weight:700;letter-spacing:.17em}
+.hero h1 {font:400 clamp(54px,6.8cqw,86px)/.95 var(--display);letter-spacing:-.058em;margin:16px 0}
+.hero h1 em,.coast h2 em {color:var(--clay);font:italic 400 1em/.96 var(--display);letter-spacing:-.055em}
+.hero h1 em {display:block;width:fit-content}
+.pen-line {display:none}
+.hero p {font-size:clamp(15px,1.45cqw,17px);color:var(--muted);text-shadow:none;font-weight:400;text-wrap:pretty}
+.journal-start,.open-trip {display:inline-flex;align-items:center;gap:22px;background:var(--green);color:var(--surface);padding:0 20px;min-height:44px;font-size:15px;font-weight:600;border-radius:5px;text-decoration:none}
+.journal-start {margin-top:24px}
+.journal-start::after {content:"→";font-size:21px;font-weight:400}
+.journal-start:hover {background:var(--green-dark)}
+#hero-place {inset:auto auto 18px calc(47% + 18px);background:#fffdf1f2;color:#233235;border-radius:4px;padding:9px 12px}
+.plan-ways {width:100%;margin:20px 0 0;box-shadow:none;border:1px solid var(--border);border-radius:6px}
+.plan-way {padding-block:19px}
+.way-icon {border-radius:5px}
+.inspiration {margin-top:32px}
+.section-head {margin:8px 0 16px}
+.section-head h2,.trip-library .trip-group h2 {font:400 clamp(30px,3.2cqw,42px)/1.1 var(--display);letter-spacing:-.05em}
+#destinations .open-place {min-height:188px;height:clamp(195px,22cqw,274px);border:1px solid var(--border);background:var(--surface);border-radius:7px}
+#destinations img {border-radius:0}
+#destinations .place-label {padding:12px 29px 13px 14px}
+#destinations .place-label strong {font:400 clamp(22px,2.25cqw,29px)/1.06 var(--display);letter-spacing:-.045em}
+#destinations .place-label::after {right:12px;top:calc(50% - 10px)}
+.save-place {box-shadow:none}
+.gallery-actions button:not(#all-places) {width:31px;height:31px}
+.planning-form .plan-top {width:100%;padding-inline:max(5%,calc((100% - 1160px)/2));background:var(--surface)}
+.planning-form .plan-main[data-view=form] .plan-hero h1,.trip-library .trips-head h1,.access h1 {
+    font:400 clamp(46px,4.8vw,70px)/1 var(--display);letter-spacing:-.055em
+}
+#plan-form .search-card,#plan-form fieldset.card,.plan-guide {border-radius:6px}
+#plan-form .card-title,.plan-guide #guide-title {font:400 33px/1.1 var(--display);letter-spacing:-.045em}
+#plan-form .field label .glyph {color:var(--clay)}
+#plan-form .field :is(input,select),#plan-form .stepper button,.access input {background-color:var(--surface);border-color:light-dark(#cdcac0,#455755)}
+.plan-guide {background:var(--sand)}
+.guide-steps li::before {font-family:"DM Sans",sans-serif;font-size:14px;font-weight:620}
+#plan-form .plan-bar {box-shadow:none}
+.access {background:var(--canvas)}
+.access .coast {background:#202e32;padding:clamp(32px,4vw,76px);gap:36px;display:flex}
+.coast .brand {font:500 34px var(--display);letter-spacing:-.055em}
+.inset-photo {object-fit:cover;object-position:62% center;height:0;flex:auto;min-height:280px;max-height:60vh;width:100%;border-radius:4px}
+.login-caption {display:flex;flex-direction:column-reverse;gap:24px}
+.coast .login-caption p {display:flex;align-items:center;gap:22px;font:600 11px "DM Sans",sans-serif;letter-spacing:.17em;text-transform:uppercase;color:#ede5d7}
+.login-caption p::after {content:"";height:1px;flex:1;background:#607074}
+.coast .login-caption h2 {font:400 clamp(43px,4.4vw,72px)/1.05 var(--display);letter-spacing:-.055em;margin:0;color:#fffaf0}
+.coast h2 em {color:#eea181}
+.access-box {width:min(420px,100%)}
+.access-box .switches button,.privacy-link a {color:var(--clay)}
+.access-submit {background:var(--green);color:var(--surface)}
+.access h1 {font-size:clamp(42px,4.1vw,64px)}
+.atlas-header .brand,.atlas-footer>span {font:550 28px var(--display);letter-spacing:-.055em}
+.trip-library,.field-guide {--page-width:min(1264px,88%)}
+.guide-banner {background:#193b30}
+.guide-banner h2 {font:400 clamp(50px,5.1vw,78px)/.96 var(--display);letter-spacing:-.05em}
+.field-guide .compact strong {font:400 clamp(23px,2.15vw,32px)/1.08 var(--display);letter-spacing:-.045em}
+.field-guide #plan-body .place-section-head h3 {font:400 clamp(31px,2.95vw,44px)/1.1 var(--display);letter-spacing:-.05em}
+.field-guide .compact .place-label::after {content:"→"}
+.trip-library .trips-head {margin-bottom:34px}
+.trip-library .upcoming .saved-trip:first-child strong {font:400 clamp(34px,3.2vw,48px)/1.05 var(--display);letter-spacing:-.05em}
+.trip-library .upcoming .saved-trip:first-child .photo {min-height:clamp(300px,24vw,360px)}
+.saved-trip .photo img {object-position:50% 4%}
+.trip-soon {border-radius:4px}
+.planning .planner-welcome::before {width:42px;height:42px}
+.planning .planner-welcome h2 {font:400 clamp(40px,4.3vw,64px)/1.06 var(--display);letter-spacing:-.055em}
+.planning .planner-welcome {padding-top:16vh}
+.planning .planner-welcome button {background:var(--surface);color:var(--ink);border:1px solid var(--border)}
+.planning .planner-welcome button:hover {background:var(--sand)}
+.planning .composer {box-shadow:none;border-radius:7px}
+.planning .send-button {background:var(--green);color:var(--surface)}
+@media(max-width:960px){
+    .trip-library,.field-guide {--page-width:94%}
+    .guide-banner h2 {font-size:5.6vw}
+    .access .coast {padding:28px;gap:24px}
+}
+@container planner (max-width:720px){
+    .plan-chat {font-size:13px}
+    .hero h1 {font-size:48px}
+    .hero-content {padding:24px}
+    .hero p {font-size:14px}
+    .journal-start {margin-top:18px}
+    #destinations .open-place {height:38cqw}
+}
+@container planner (max-width:540px){
+    .welcome {padding-top:16px}
+    .workspace-title::after {display:none}
+    .plan-chat {font-size:12px;gap:5px}
+    .hero {display:flex;flex-direction:column;align-items:stretch}
+    .hero-content {order:-1;padding:22px 20px}
+    .hero .hero-image {position:static;z-index:auto;width:100%;height:42cqw}
+    .hero h1 {margin:10px 0;font-size:clamp(37px,9.6cqw,50px)}
+    .hero h1 em {display:inline}
+    .hero .kicker {font-size:10px}
+    #hero-place {left:12px;bottom:12px;font-size:12px}
+    .plan-ways {margin-top:14px}
+    .gallery-actions #all-places {font-size:12px}
+    .section-head {flex-wrap:wrap}
+    .section-head h2 {font-size:27px}
+    #destinations .open-place {height:48cqw;min-height:155px}
+    #destinations .place-label {padding:10px}
+    #destinations .place-label strong {font-size:20px}
+}
+@media(max-width:700px){
+    .access .coast {padding:18px 22px;gap:12px}
+    .inset-photo {min-height:0;height:16vh}
+    .access {grid-template-rows:auto 1fr;grid-template-columns:1fr}
+    .coast .brand {font-size:25px}
+    .login-caption {display:none}
+    .planning-form .plan-top {padding-inline:14px}
+    .trip-library .upcoming .saved-trip:first-child .photo {min-height:0}
+}
+@media(max-width:620px){
+    .trip-library,.field-guide {--page-width:calc(100% - 32px)}
+    .guide-banner h2 {font-size:clamp(36px,9vw,46px)}
+}

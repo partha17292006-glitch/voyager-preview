@@ -1,25 +1,24 @@
 /* Route planner. Everything shared with Plan My Trip is in plan.css. Only theme colour variables. */
-.trip-grid > .full, .trip-grid > .date-field { grid-column: span 2; }
-#find { min-width: 200px; }
+.trip-grid > .date-field, .trip-grid > .field:has(#pace) { grid-column: 1 / -1; }
 
 .choice { min-width: 0; }
 .choices { display: grid; gap: 8px; margin: 10px 0 4px; }
-.plan-main .choices button { min-height: 48px; padding: 10px 14px; text-align: left; border: 1px solid var(--muted); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 15px; }
-.plan-main .choices button[aria-pressed="true"] { background: var(--sage); border: 2px solid var(--green); font-weight: 700; }
+.plan-main .choices button { min-height: 48px; padding: 10px 14px; text-align: left; border: 1px solid var(--field-line); border-radius: var(--control); background: var(--surface); color: var(--ink); font-size: 15px; }
+.plan-main .choices button[aria-pressed="true"] { background: var(--sage); border: 2px solid var(--green); font-weight: 620; }
 
 .route-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .route-card { overflow-wrap: anywhere; }
 .hop { display: inline-flex; align-items: center; gap: 10px; }
-.plan-main .changes p { margin: 6px 0 0; font-size: 14px; font-weight: 700; }
+.plan-main .changes p { margin: 6px 0 0; font-size: 14px; font-weight: 620; }
 .plan-main .tickets { margin: 8px 0 4px; font-size: 14px; }
 .mode { display: inline-flex; align-items: center; gap: 7px; }
 .plan-main .mode .glyph, .plan-main .step-icon .glyph { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .route-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; margin-top: 10px; }
 .plan-main .route-head p { margin: 0; }
 .price { font: 650 25px/1.25 "DM Sans",sans-serif; letter-spacing: -.02em; }
-.total-time { font-size: 17px; font-weight: 700; }
+.total-time { font-size: 17px; font-weight: 620; }
 .plan-main .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0; }
-.chips li { font-size: 12px; font-weight: 700; border: 1px solid var(--border); border-radius: 20px; padding: 2px 10px; }
+.chips li { font-size: 13px; font-weight: 580; background: var(--sidebar); border-radius: 6px; padding: 2px 10px; }
 .chips .good { background: var(--sage); border-color: var(--green); }
 .chips .warn { background: var(--peach); border-color: var(--muted); }
 .route-card > details > summary { margin-top: 4px; }
@@ -30,7 +29,7 @@
 .step-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--sage); color: var(--ink); }
 .plan-main .step p { margin: 0 0 3px; }
 .step-facts, .step-detail { font-size: 13px; color: var(--muted); }
-.step-when { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.step-when { font-size: 14px; font-weight: 620; font-variant-numeric: tabular-nums; }
 .plan-main .step.wait { padding-bottom: 10px; }
 .wait .step-icon { background: none; }
 .wait .step-icon::after { content: ""; width: 9px; height: 9px; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); }
@@ -42,7 +41,7 @@
 /* The progress card. Every row has a fixed height, so the card never jumps while a search runs. */
 /* The page heading keeps to the card's width, so the two line up. */
 #progress-view, .plan-main[data-view="progress"] .plan-hero { max-width: 620px; margin-inline: auto; }
-.trip-card { padding: 22px 24px 12px; box-shadow: 0 18px 40px -22px #0b2a2040; }
+.trip-card { padding: 22px 24px 12px; border: 0; box-shadow: var(--lift); }
 .trip-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .plan-main .trip-end { margin: 0; min-width: 0; }
 .trip-end.to { text-align: right; }
@@ -64,11 +63,11 @@
 .stages > li:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 24px; bottom: 2px; border-left: 2px solid var(--border); }
 .stages > li.done:not(:last-child)::before { border-color: var(--green); }
 .plan-main .stage-head p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stage-name { font-size: 15px; line-height: 22px; font-weight: 700; }
+.stage-name { font-size: 15px; line-height: 22px; font-weight: 620; }
 .waiting .stage-name { font-weight: 500; color: var(--muted); }
 .stage-note { font-size: 13px; line-height: 18px; color: var(--muted); }
 .plan-main .active .stage-note { color: var(--green); font-weight: 650; }
-.plan-main .stopped .stage-note { color: var(--ink); font-weight: 700; }
+.plan-main .stopped .stage-note { color: var(--ink); font-weight: 620; }
 
 /* Waiting is a ring, working has a dot, done has a tick and stopped a bar: the shape tells them apart without colour. */
 .stage-mark { position: relative; width: 22px; height: 22px; border: 2px solid var(--muted); border-radius: 50%; }
@@ -95,8 +94,8 @@
 .check-to { flex: none; font-weight: 400; color: var(--muted); }
 .check-result { max-width: 205px; font-size: 13px; line-height: 18px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .checks .running .check-result, .checks .none .check-result, .checks .skipped .check-result, .checks .stopped .check-result { color: var(--muted); }
-.checks .done .check-result { font-weight: 700; color: var(--green); }
-.checks .failed .check-result { font-weight: 700; white-space: normal; }
+.checks .done .check-result { font-weight: 620; color: var(--green); }
+.checks .failed .check-result { font-weight: 620; white-space: normal; }
 
 .plan-main .trip-foot { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
 #elapsed { font-variant-numeric: tabular-nums; }
@@ -117,10 +116,6 @@
 .credits { margin-top: 32px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .credits p:first-child { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .credits a { display: inline-flex; align-items: center; min-height: 40px; color: var(--green); }
-
-@media (max-width: 759px) {
-    .trip-grid > .full, .trip-grid > .date-field { grid-column: 1 / -1; }
-}
 
 /* Narrow screens: the answer of a search goes under its two places, and a long reason may take both lines. */
 @media (max-width: 559px) {

@@ -86,6 +86,15 @@ async function run() {
         await page.waitForSelector("#destinations .leaving",{state:"detached"});
         assert.equal(await page.locator("#destinations .destination").count(),4);
         await page.click("#browse");
+        assert.equal(await page.locator("#plan-dialog").evaluate(d =>
+            d.clientHeight === innerHeight && d.offsetWidth === innerWidth), true);
+        assert.equal(await page.locator(".field-guide .atlas-nav [aria-current]").innerText(), "Discover");
+        assert.equal(await page.locator(".place-section .atlas-count").first().innerText(), "9 destinations");
+        const themeBefore = await page.getAttribute("html","data-theme");
+        await page.click(".field-guide .theme-toggle");
+        assert.notEqual(await page.getAttribute("html","data-theme"), themeBefore);
+        await page.click(".field-guide .theme-toggle");
+        assert.equal(await page.getAttribute("html","data-theme"), themeBefore);
         const discover = await page.evaluate(async () => {
             const broken = [];
             for (const place of places) {
@@ -116,6 +125,14 @@ async function run() {
             assert.deepEqual(spill,{scroll:false,cards:0,labels:[]},"Discover at "+width+"px");
         }
         await page.setViewportSize({width:1280,height:720});
+        const repeated = page.locator("#places-culture-jaipur .open-place");
+        await repeated.evaluate(button => button.scrollIntoView({block:"center"}));
+        const position = await page.locator("#plan-dialog").evaluate(d => d.scrollTop);
+        assert(position > 0);
+        await repeated.click();
+        await page.getByRole("button",{name:"Back to collection"}).click();
+        assert(await repeated.evaluate(button => button === document.activeElement));
+        assert(Math.abs(await page.locator("#plan-dialog").evaluate(d => d.scrollTop) - position) < 2);
         await page.getByRole("button",{name:"India",exact:true}).click();
         assert.equal(await page.locator(".compact .destination").count(),11);
         assert.equal(await page.evaluate(() => document.activeElement.textContent),"India");
@@ -161,6 +178,8 @@ async function run() {
         await page.reload();
         assert.equal(await page.evaluate(()=>activeTrip().mode),"trip");
         assert.equal(await page.locator("#prompt").isVisible(),false);
+        await page.hover("#chat-bubble");
+        await page.locator("#chat-hint").waitFor({state:"visible"});
         assert.match(await page.innerText("#chat-hint"),/chatting/);
         for (const width of [320,390,1280]) {
             await page.setViewportSize({width,height:700});
@@ -442,6 +461,12 @@ async function run() {
         await page.mouse.move(grip.x-300, grip.y+200, {steps:4});
         await page.mouse.up();
         assert.equal(await railWidth(),200);
+        const themeButton = page.locator("#theme-toggle");
+        const hitbox = await themeButton.boundingBox();
+        const sidebar = await page.locator("#sidebar").boundingBox();
+        assert.ok(hitbox.x + hitbox.width <= sidebar.x + sidebar.width - 8, "theme switch clears the resize handle");
+        await themeButton.click();
+        await themeButton.click();
         await page.reload();
         assert.equal(await railWidth(),200);
         await page.locator(".rail-resizer").dblclick();

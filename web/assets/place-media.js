@@ -24,6 +24,14 @@ window.PlaceView = (() => {
         const source = item.source_url || item.url || media?.source_url;
         const sources = [[media?.website_url, "Website"],
             [source, source === media?.maps_url ? label + " on map" : label], [media?.maps_url, "Map"]];
+        if (item.kind === "activity" && Array.isArray(item.guide_urls)) {
+            for (const value of item.guide_urls) {
+                const href = safe(value);
+                if (href) sources.push([href, "Guide · " + new URL(href).hostname.replace(/^www\./, "")]);
+            }
+        }
+        if (item.kind === "activity" && item.photo?.credit)
+            sources.push([item.photo.credit, "Photo credit"]);
         const seen = new Set(), group = node("div", "place-links");
         for (const [value, title] of sources) {
             const href = safe(value);
@@ -62,7 +70,7 @@ window.PlaceView = (() => {
         const head = node("div", "place-gallery-head");
         const heading = node("div", "place-gallery-title");
         heading.append(node("h2", "", item.title), node("span", "place-credit",
-            item.kind === "hotel" ? "Photos via Google Hotels" : "Photos via Google"));
+            item.kind === "hotel" ? "Photos via Google Hotels" : item.photo ? "Wikimedia Commons" : "Photos via Google"));
         head.append(heading, button("", "Close photos", "×", () => dialog.close()));
         const frame = node("div", "place-frame");
         const count = node("span", "place-counter");
@@ -107,6 +115,11 @@ window.PlaceView = (() => {
     function attach(host, item, label = "View place", actions = host) {
         const photos = Array.isArray(item.media?.photos) ? item.media.photos.slice(0, 5)
             .map(p => ({thumb: safe(p?.thumbnail, true), full: safe(p?.original, true)})).filter(p => p.thumb) : [];
+        const wiki = item.kind === "activity" && safe(item.photo?.url);
+        if (wiki && /^https:\/\/(thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(wiki)
+            && safe(item.photo.credit)?.startsWith("https://commons.wikimedia.org/wiki/File:")) {
+            photos.unshift({thumb: wiki, full: null});
+        }
         const group = links(item, label);
         if (group.childElementCount) actions.append(group);
         if (!photos.length) return host;
@@ -134,5 +147,5 @@ window.PlaceView = (() => {
         show();
         return host;
     }
-    return {attach};
+    return {attach, safe};
 })();

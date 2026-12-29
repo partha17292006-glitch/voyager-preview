@@ -55,6 +55,9 @@ async function run() {
     try {
         const context = await browser.newContext({reducedMotion: "reduce"}), page = await context.newPage(), errors = [];
         page.on("pageerror", error => errors.push(error.message));
+        await context.route("**/api/trips/explore", route => route.fulfill({json: [
+            {title: "City Palace", kind: "place", reference: {photo: {url: "/assets/places/udaipur.webp", credit: "/assets/places/credits.html"}}}
+        ]}));
         page.setDefaultTimeout(6500);
         const press = (name, where = page) => where.getByRole("button", {name, exact: true}).click();
         const dialog = page.locator("dialog");
@@ -73,6 +76,7 @@ async function run() {
         await page.fill('[name="code"]', owner);
         await page.click("#submit");
         await page.click("#recovery a");
+        await page.waitForFunction(() => typeof document.getElementById("my-trips")?.onclick === "function");
         await page.click("#my-trips");
 
         // The form asks for the first day only, and suggests places while typing.
@@ -126,6 +130,42 @@ async function run() {
         assert.equal(await page.locator("h1").innerText(), "Jaipur trip");
         assert.equal(await page.getByLabel("Remove day 1").count(), 0, "the last day stays");
         await layout(page, "new-trip");
+        // Check both sides of the breakpoint where the compass reappears.
+        await page.evaluate(() => document.fonts.ready);
+        for (const width of [320, 355, 390, 480, 481, 520, 1280]) {
+            await page.setViewportSize({width, height: 900});
+            const aligned = await page.locator(".plan-top").evaluate(header => {
+                const centers = [...header.children].filter(el => el.checkVisibility()).map(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.y + rect.height / 2;
+                });
+                return Math.max(...centers) - Math.min(...centers) < 2;
+            });
+            assert(aligned, "Trip header buttons should stay together at " + width);
+        }
+        for (const width of [320, 390, 768, 1280]) {
+            await page.setViewportSize({width, height: 760});
+            await page.evaluate(() => scrollTo(0, 0));
+            const add = await page.getByLabel("Add to day 1").boundingBox();
+            const shelf = await page.locator(".idea-shelf").boundingBox();
+            assert(add.y >= 0 && add.y + add.height <= 760, "first day action fits " + width);
+            assert(width > 820 ? shelf.x > add.x + add.width : shelf.y > add.y, "day leads ideas " + width);
+        }
+        const firstDay = page.locator(".one-day summary");
+        await firstDay.press("Enter");
+        assert.equal(await page.getByLabel("Add to day 1").isVisible(), false);
+        await firstDay.press("Enter");
+        await page.getByLabel("Add to day 1").click();
+        await layout(page, "picker");
+        await press("Custom", dialog);
+        await layout(page, "add-plan");
+        await page.setViewportSize({width: 320, height: 700});
+        const dayWidth = async () => (await dialog.getByLabel("Day", {exact: true}).boundingBox()).width;
+        assert(await dayWidth() >= 230, "use the available width for the date");
+        await dialog.getByLabel("What is it?").selectOption("stay");
+        assert(await dayWidth() >= 230, "stack check-in and check-out on a small screen");
+        await page.setViewportSize({width: 1280, height: 900});
+        await press("Close");
         for (let count = 2; count <= 5; count++) {
             await press("Add day");
             await page.locator(".one-day").nth(count - 1).waitFor();
@@ -136,6 +176,7 @@ async function run() {
         // Things in a day are placed by their time, and hostile words stay words.
         const addTo = async (on, values, kind) => {
             await page.locator(`#day-${on} .add-button`).click();
+            await page.getByRole("button", {name:"Custom", exact:true}).click();
             if (kind) await dialog.getByLabel("What is it?").selectOption(kind);
             for (const [label, value] of Object.entries(values)) await fill(label, value);
             await press("Save", dialog);
@@ -147,6 +188,7 @@ async function run() {
         await settled(day(10), ["Amber Fort", "Lunch at the old market"]);
         assert.equal(await page.evaluate(() => window.hacked), undefined);
         await page.locator(`#day-${day(10)} .add-button`).click();
+        await page.getByRole("button", {name:"Custom", exact:true}).click();
         await dialog.getByLabel("What is it?").selectOption("stay");
         await fill("Name", "Haveli guest house");
         await dialog.getByLabel("Check-out day").selectOption(day(12));
@@ -183,13 +225,20 @@ async function run() {
         // Delete and undo, then ideas, checklist and notes that save themselves.
         await menu("Lunch at the old market", "Delete");
         await settled(day(11), ["Amber Fort"]);
+        await page.locator("#tab-notes").click();
         await press("Undo");
+        await page.locator("#tab-itinerary").click();
         await settled(day(11), ["Lunch at the old market", "Amber Fort"]);
         await page.getByLabel("Add an idea").click();
+        await page.getByRole("button", {name:"Custom", exact:true}).click();
         await fill("Name", "Block printing class");
         await press("Save", dialog);
         await page.locator(".card-idea").waitFor();
         await layout(page, "trip");
+        assert.equal(await page.locator("#tab-ideas .total").innerText(), "1");
+        await page.locator("#tab-ideas").click();
+        assert.equal(await page.locator("#toast.shown").count(), 0, "old success notices clear on tab change");
+        await layout(page, "ideas");
         await page.getByRole("tab", {name: "Notes"}).click();
         assert.equal(await page.inputValue("#trip-notes"), "Ask about early check-in");
         await page.getByLabel("Add to the checklist").fill("Carry student ID");
@@ -209,6 +258,7 @@ async function run() {
         await other.locator(".one-day").first().waitFor();
         await addTo(day(12), {"Name": "Lake walk"});
         await other.locator(`#day-${day(12)} .add-button`).click();
+        await other.getByRole("button", {name:"Custom", exact:true}).click();
         await other.locator("dialog").getByLabel("Name", {exact: true}).fill("Boat ride");
         await press("Save", other.locator("dialog"));
         await press("Get the newest version", other.locator("dialog"));
@@ -221,6 +271,7 @@ async function run() {
         // No connection: the words stay, and the same save works afterwards.
         await context.setOffline(true);
         await page.locator(`#day-${day(13)} .add-button`).click();
+        await page.getByRole("button", {name:"Custom", exact:true}).click();
         await fill("Name", "Sunset point");
         await press("Save", dialog);
         await dialog.getByText("could not be reached").waitFor();
@@ -252,7 +303,7 @@ async function run() {
         await dialog.waitFor({state: "detached"});
         await settled(day(20), ["Lunch at the old market", "Amber Fort"]);
         await page.getByText("Outside your trip dates").waitFor();
-        await page.locator(".fold > summary").first().click();
+        await page.locator(".idea-shelf > summary").click();
         await press("Add day");
         await page.locator(".one-day").nth(3).waitFor();
         assert.equal(await page.locator(".card-idea").isVisible(), false, "a closed part stays closed");
@@ -261,6 +312,100 @@ async function run() {
         await page.locator(".saved-trip").waitFor();
         await layout(page, "list");
         await page.goto(url);
+        // A recommendation is saved only on confirmation, without replacing the draft or calling a model.
+        await page.locator("#plan-with-chat").click();
+        const panel = page.locator("#trip-panel"), picker = panel.locator(".picker");
+        await panel.locator(".day-date").first().waitFor();
+        const divider = page.getByRole("separator", {name:"Resize trip panel"});
+        const panelWidth = async () => Math.round((await panel.boundingBox()).width);
+        const originalWidth = await panelWidth();
+        const edge = await divider.boundingBox();
+        await page.mouse.move(edge.x + edge.width / 2, edge.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(edge.x + edge.width / 2 - 70, edge.height / 2, {steps:5});
+        await page.mouse.up();
+        assert.equal(await panelWidth(), originalWidth + 70);
+        await page.reload();
+        await panel.locator(".day-date").first().waitFor();
+        assert.equal(await panelWidth(), originalWidth + 70);
+        await divider.press("ArrowRight");
+        assert.equal(await panelWidth(), originalWidth + 54);
+        await divider.dblclick();
+        assert.equal(await panelWidth(), originalWidth);
+        await press("Find things to do");
+        assert.match(await page.inputValue("#prompt"), /Jaipur/);
+        await page.fill("#prompt", "Keep this question");
+        await page.route("https://lh3.googleusercontent.com/fixture", route => route.fulfill({
+            path:path.join(root, "web/assets/places/jaipur.webp"), contentType:"image/webp"
+        }));
+        await page.evaluate(date => {
+            activeTrip().messages.push({role:"assistant", content:"Try these.", sections:[
+                {section:"activity", options:[{kind:"activity", title:"Hawa Mahal", source_url:"https://example.com/hawa",
+                    media:{photos:[{thumbnail:"https://lh3.googleusercontent.com/fixture"}]}}]},
+                {section:"flight", historical:true, options:[{kind:"flight", title:"Test Air", numbers:["TA1"],
+                    departure:date+"T09:00", arrival:date+"T10:15", stops:0, price:3000,currency:"INR"}]},
+                {section:"hotel", options:[{kind:"hotel", title:"Sample stay", currency:"INR", price:6000}]}
+            ]});
+            render("keep");
+        }, day(20));
+        await page.locator(".save-to-trip").first().click();
+        await picker.getByLabel("Add to day or Ideas").selectOption(day(21));
+        await press("Place", picker);
+        assert.equal(await picker.locator(".pick-card").count(), 1);
+        await page.route("**/api/trips/*/items/*", r => r.fulfill({status:503,json:{detail:"Could not save"}}), {times:1});
+        await press("Add Hawa Mahal", picker);
+        await picker.getByText("Could not save").waitFor();
+        await press("Add Hawa Mahal", picker);
+        const added = panel.locator("#day-" + day(21)).getByText("Hawa Mahal", {exact:true});
+        await added.waitFor();
+        assert.equal(await panel.locator(".entry").filter({hasText:"Hawa Mahal"}).locator("img").getAttribute("src"),
+            "https://lh3.googleusercontent.com/fixture");
+        await page.locator(".save-to-trip").nth(1).click();
+        assert.equal(await picker.getByLabel("Add to day or Ideas").inputValue(), day(20));
+        await press("Add Test Air · TA1", picker);
+        await panel.locator("#day-" + day(20)).getByText("Test Air · TA1").waitFor();
+        await page.locator(".save-to-trip").first().click();
+        assert.ok(await picker.getByRole("button", {name:"Added Hawa Mahal"}).isDisabled());
+        await page.keyboard.press("Escape");
+        await page.setViewportSize({width:390,height:844});
+        await panel.getByLabel("Add to day 2").click();
+        await press("Add City Palace", picker);
+        await panel.locator(".entry").filter({hasText:"City Palace"}).locator(".stop-photo").waitFor();
+        await press("Back to chat", panel);
+        assert.equal(await page.inputValue("#prompt"), "Keep this question");
+        await page.locator(".save-to-trip").last().click();
+        await press("Add Sample stay", picker);
+        await panel.locator(".card-idea").filter({hasText:"Sample stay"}).waitFor();
+        await panel.getByRole("tab",{name:"Itinerary"}).click();
+        await panel.getByLabel("Add to day 3").click();
+        await press("Ideas", picker);
+        await press("Move Sample stay", picker);
+        await panel.locator("#day-" + day(22)).getByText("Sample stay").waitFor();
+        await page.reload();
+        await added.waitFor();
+        assert.equal(await panel.getByText("Hawa Mahal", {exact:true}).count(), 1);
+        await panel.locator(".standalone").click();
+        await page.waitForURL(url);
+        await page.locator("#day-" + day(21)).waitFor();
+        assert.ok((await titles(day(21))).includes("City Palace"));
+        assert.ok((await titles(day(22))).includes("Sample stay"));
+        await page.setViewportSize({width:1280,height:900});
+        // Blank chat on a different thread can choose a trip and recover from destination search failure.
+        await page.goto(origin + "/");
+        await page.click("#new-trip");
+        await page.fill("#prompt", "My draft from the small chat");
+        await page.click(".chat-head #open-planner");
+        await panel.locator(".choose-row").first().click();
+        await page.locator(".topbar #open-planner").waitFor();
+        assert.equal(await page.inputValue("#prompt"), "My draft from the small chat");
+        await page.route("**/api/trips/explore", route => route.fulfill({status:503, json:{detail:"Place search offline"}}), {times:1});
+        await panel.getByLabel("Add to day 1").click();
+        await picker.getByText("Place search offline").waitFor();
+        await press("Custom", picker);
+        await panel.getByLabel("Name", {exact:true}).waitFor();
+        await page.keyboard.press("Escape");
+        await page.goto(url);
+        await page.locator(".one-day").first().waitFor();
         await page.getByLabel("Options for this trip").click();
         await press("Copy trip");
         await page.getByRole("heading", {name: "Jaipur trip (copy)"}).waitFor();
@@ -269,6 +414,10 @@ async function run() {
         await press("Delete trip", dialog);
         await page.locator(".saved-trip").waitFor();
         assert.equal(await page.locator(".saved-trip").count(), 1);
+        assert.equal(await page.locator(".saved-trip .open-trip").innerText(), "Open trip");
+        assert.equal(await page.locator(".saved-trip .trip-facts .trip-fact").count(), 2);
+        assert.equal(await page.locator(".atlas-nav [aria-current]").innerText(), "My trips");
+        assert.equal(await page.locator(".atlas-nav a[href='/#discover']").innerText(), "Discover");
         await page.goto(origin + "/trips/00000000-0000-4000-8000-000000000000");
         await page.getByText("This trip was not found.").waitFor();
         assert.deepEqual(errors, []);

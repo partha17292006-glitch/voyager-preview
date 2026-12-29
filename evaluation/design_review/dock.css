@@ -1,0 +1,14 @@
+:host { --cover-ink:var(--ink); }
+.cover {background:var(--sand);padding:28px 42% 20px 22px;min-height:178px}
+.plan-main .cover h1 {font:400 clamp(30px,7.7cqw,46px)/1.04 var(--display);letter-spacing:-.05em}
+.pills button {font-size:14px}
+.tabs button {border-radius:0}
+.tabs [aria-selected=true] {color:var(--clay)}
+.plan-main .plan-title {font:400 34px/1.16 var(--display);letter-spacing:-.045em}
+.day-date {background:var(--sand);border:none}
+.day-date span {background:transparent;color:var(--clay)}
+.day-date strong {font-family:var(--display)}
+.one-day {padding:18px;border-radius:6px}
+.one-day .add-button {border-radius:5px}
+.trip-workspace .idea-shelf {background:var(--surface);border:1px solid var(--border);border-radius:6px}
+@media(max-width:540px){.cover{padding:18px 40% 12px 14px}.one-day{padding:12px}}

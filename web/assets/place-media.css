@@ -15,7 +15,7 @@
     margin: 2px 18px 8px 0;
     background: var(--sage);
     border: 0;
-    border-radius: 13px;
+    border-radius: 10px;
     overflow: hidden;
     cursor: zoom-in;
     color: white;
@@ -63,13 +63,13 @@
 .place-gallery {
     padding: 0;
     border: 0;
-    border-radius: 22px;
+    border-radius: 16px;
     color: var(--ink);
     background: var(--surface);
     width: min(850px, 94vw);
     max-height: 94dvh;
     overscroll-behavior: contain;
-    box-shadow: 0 18px 90px #02171442;
+    box-shadow: 0 18px 90px #00000040;
 }
 .place-gallery::backdrop { background: #021714bc; }
 .place-gallery-head, .place-gallery-foot { padding: 12px 20px; justify-content: space-between; }

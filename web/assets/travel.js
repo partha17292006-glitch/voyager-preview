@@ -2,7 +2,7 @@
 // Route planner. All data is inserted as text, never as HTML. What is typed stays in the boxes and in
 // memory: nothing about the journey is saved in the browser or put in the address.
 (() => {
-    const {el, add, api, rupees, when, link} = window.Voyager;
+    const {el, add, api, rupees, when, link, discuss} = window.Voyager;
     const WAIT_MS = 200000;
     const SIDES = [["from", "start", "From"], ["to", "end", "To"]];
     const WORDS = {cab: "Cab", walk: "Walk", train: "Train", flight: "Flight"};
@@ -72,6 +72,7 @@
     }
 
     function showSummary() {
+        Voyager.searchSummary(form);
         const chosen = $("train_class").value;
         const parts = [
             value("max_price") ? "Up to " + (price() > 0 ? rupees(price() * 100) : "the price you typed") : "",
@@ -688,7 +689,8 @@
                 el("p", "hint", `${when(request.date, false)} · ${people(count)}`));
             if (response.missing.length) {
                 body.append(add(el("div", "notice problem missing"), el("h3", "", "Could not be checked"),
-                    list(response.missing)));
+                    list(response.missing),
+                    ...Object.entries(response.links || {}).map(([label, url]) => link(url, label))));
             }
             body.append(...response.options.map(route => card(route, count, response.options.some(other => !other.sure))));
             if (response.unpriced.length) {
@@ -699,7 +701,7 @@
                 body.append(el("h3", "results-group", "Left out"), list(response.left_out, "notes"));
             }
             if (response.notes.length) body.append(add(el("div", "notice"), list(response.notes)));
-            body.append(add(el("div", "actions"), button("Edit form", "primary edit", editForm)));
+            body.append(add(el("div", "actions"), button("Edit form", "primary edit", editForm), discuss(response.discussion)));
         } catch {
             throw new BadAnswer();
         }

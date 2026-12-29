@@ -132,6 +132,7 @@ def simulated_travel():
 
     with ExitStack() as stack:
         for target, value in (
+                ("travel.limits.rail_enabled", lambda: True),
                 ("travel.network.network", lambda: invented),
                 ("travel.hubs.load", lambda: (STATIONS, stops, calls)),
                 ("travel.places.geocode", geocode),

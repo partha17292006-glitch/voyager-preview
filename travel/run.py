@@ -18,7 +18,7 @@ from travel import flights as flight_search
 from travel.cache import TravelCache
 from travel.costs import with_estimates
 from travel.models import Hub, Service, TravelForm, TravelResponse
-from travel.search import PLURAL, Search, Spent, why_failed
+from travel.search import KINDS, PLURAL, Search, Spent, why_failed
 from trip_agent.search import Cache
 
 # What to change, by the reason routes were left out
@@ -122,8 +122,11 @@ class Sources:
 
 class _Run:
     """The roads, fares and answer around one Search."""
-    def __init__(self, form, now, sources):
+    def __init__(self, form, now, sources, modes, rail_enabled, excluded_modes):
         self.form, self.now, self.sources = form, now, sources
+        self.modes, self.excluded_modes = modes, excluded_modes
+        self.rail_unchecked = "train" in modes and not rail_enabled
+        self.kinds = tuple(kind for kind in KINDS if kind in modes and not (kind == "train" and self.rail_unchecked))
         self.direct = None
         self.table = {}  # (point, point) -> Drive, or None for no road
         self.rough = False
@@ -132,6 +135,8 @@ class _Run:
 
     def measure(self, origins, targets):
         try:
+            if not limits.time_for_provider():
+                raise TimeoutError
             rows = self.sources.drives(origins, targets)
         except Exception as exc:
             log.warning("Road distances failed: %s", type(exc).__name__)
@@ -172,7 +177,12 @@ class _Run:
                     self.table.update({(a, b): drive for b, drive in zip(columns, row) if (a, b) in near})
 
     def road(self, a, b):
-        return Drive(0, 0, False) if a == b else self.table[a, b]
+        drive = Drive(0, 0, False) if a == b else self.table[a, b]
+        if drive and drive.km:
+            mode = "walk" if drive.km < limits.SKIP_CAB_KM else "cab"
+            if mode in self.excluded_modes:
+                return None
+        return drive
 
     def join(self, form):
         services = [found.service for found in self.search.services.values()]
@@ -206,10 +216,12 @@ class _Run:
                 self.search.services[key] = found._replace(service=with_estimates(service, fares))
 
     def find(self):
-        with tracing.step(None, "Measuring the road", kind="road") as output:
-            self.direct = self.measure([self.form.start], [self.form.end])[0][0]
-            output["rough"] = self.rough
-        self.search = Search(self.form, self.sources, self.direct)
+        if self.kinds or "cab" in self.modes:
+            with tracing.step(None, "Measuring the road", kind="road") as output:
+                self.direct = self.measure([self.form.start], [self.form.end])[0][0]
+                output["rough"] = self.rough
+        self.search = Search(self.form, self.sources, self.direct, self.kinds, self.excluded_modes,
+                             compare_cab="cab" in self.modes)
         self.search.run()
         with tracing.step(None, "Joining and comparing routes", kind="compare"):
             self.measure_roads(self.search.services.values())
@@ -218,11 +230,12 @@ class _Run:
 
     def response(self, routes, refused):
         search = self.search
-        cab = combine.cab_only(self.form, self.direct, self.now)
-        if isinstance(cab, str):
-            search.leave_out("cab", cab, None)
-        else:
-            routes = [cab, *routes]
+        if "cab" in self.modes:
+            cab = combine.cab_only(self.form, self.direct, self.now)
+            if isinstance(cab, str):
+                search.leave_out("cab", cab, None)
+            else:
+                routes = [cab, *routes]
         options = combine.choose([route for route in routes if route.high is not None])
         unpriced = sorted((r for r in routes if r.high is None), key=lambda r: r.minutes)[:limits.SHOWN]
         shown = options + unpriced
@@ -234,7 +247,7 @@ class _Run:
             who = "Cab only" if kind == "cab" else f"{count} {kind if count == 1 else PLURAL[kind]}"
             left.append(f"{who} left out: {reason}.")
 
-        missing = []
+        missing = ["Train services were not checked. Search IRCTC for train schedules and availability."] if self.rail_unchecked else []
         for kind, why in search.failed.items():
             rest = [PLURAL[name] for name in PLURAL if name in modes]
             so = f", so only {' and '.join(rest)} are shown" if rest and kind not in modes else ""
@@ -266,13 +279,17 @@ class _Run:
             notes.append(f"To find a route, {', or '.join(advice)}.")
 
         return TravelResponse(status="options" if shown else "nothing", options=options, unpriced=unpriced,
-                              left_out=left, missing=missing, notes=notes, requests=dict(self.sources.requests))
+                              left_out=left, missing=missing, notes=notes, requests=dict(self.sources.requests),
+                              links={"Check trains on IRCTC": limits.IRCTC} if self.rail_unchecked else {})
 
 
-def find_routes(form: TravelForm, now, sources, emit=None) -> TravelResponse:
+def find_routes(form: TravelForm, now, sources, emit=None, *, modes=("cab", *KINDS),
+                rail_enabled=True, excluded_modes=frozenset()) -> TravelResponse:
     """The one entry point. `now` is naive Indian time and `emit` receives the steps for the page."""
-    tokens = [(turn_limits.current, turn_limits.current.set(  # TurnLimits allows 65 s from its start
-        turn_limits.TurnLimits(monotonic() - (65 - limits.RUN_SECONDS))))]
+    tokens = []
+    if turn_limits.current.get() is None:
+        tokens.append((turn_limits.current, turn_limits.current.set(  # 65 s from its start
+            turn_limits.TurnLimits(monotonic() - (65 - limits.RUN_SECONDS)))))
     if emit:
         lock = Lock()
 
@@ -283,7 +300,7 @@ def find_routes(form: TravelForm, now, sources, emit=None) -> TravelResponse:
         tokens += [(tracing.enabled, tracing.enabled.set(True)),
                    (tracing.outer_writer, tracing.outer_writer.set(one_at_a_time))]
     try:
-        return _Run(form, now, sources).find()
+        return _Run(form, now, sources, modes, rail_enabled, excluded_modes).find()
     finally:
         for variable, token in reversed(tokens):
             variable.reset(token)

@@ -12,7 +12,7 @@ from providers.provider import ProviderError, mapping, objects, request_json, te
 
 SHOWN = 5
 # How far, in km, Wikipedia's point may be from the suggestion's. A state's middle is a matter of opinion.
-NEAR = {"city": 40, "county": 100, "state": 300, "country": 1500}
+NEAR = {"landmark": 0.5, "city": 40, "county": 100, "state": 300, "country": 1500}
 OWN = Path(__file__).resolve().parents[1] / "web" / "assets" / "places"
 
 
@@ -81,7 +81,7 @@ def _own_photo(place):
     title = place["name"].split(",")[0].casefold()
     key = city_key(title)
     file = title.replace(" ", "-") + ".webp"
-    if key and distance((place["lat"], place["lon"]), CITIES[key]) <= 60 and (OWN / file).is_file():
+    if place["kind"] != "landmark" and key and distance((place["lat"], place["lon"]), CITIES[key]) <= 60 and (OWN / file).is_file():
         return dict(url="/assets/places/" + file, credit="/assets/places/credits.html")
 
 
@@ -118,6 +118,14 @@ def _find_photos(places):
     return found
 
 
+def landmark_photos(options):
+    """One batched lookup for already verified points, with a tight landmark radius."""
+    return _find_photos([
+        dict(name=o.title, region="", lat=o.coordinates[0], lon=o.coordinates[1], kind="landmark")
+        for o in options
+    ])
+
+
 def photos(typed):
     """One photo or None for each suggestion. A photo is a nicety, so a failure only means no photos."""
     typed = typed.casefold()
@@ -125,3 +133,40 @@ def photos(typed):
         return _photos.get(typed, lambda: _find_photos(_places.get(typed, lambda: _find(typed))))
     except ProviderError:
         return []
+
+
+_sights = Remembered(150)
+
+
+def sights(destination, query):
+    """Public place pages only. A missing image never hides the place."""
+    def lookup():
+        search = (query or "tourist attractions") + " " + destination
+        result = mapping(request_json("Wikipedia", "GET", "https://en.wikipedia.org/w/api.php",
+            headers={"User-Agent": "trip-planner/1.0"}, params=dict(
+                action="query", format="json", formatversion=2, generator="search", gsrsearch=search,
+                gsrlimit=18, prop="pageimages|coordinates", pilicense="free", piprop="name|thumbnail",
+                pithumbsize=500, colimit="max")))
+        city = destination.split(",")[0].strip()
+        center = CITIES.get(city_key(city)) if destination.casefold() == city.casefold() or destination.casefold().endswith(", india") else None
+        rows = []
+        for page in sorted(objects(mapping(result.get("query")).get("pages")), key=lambda p: p.get("index", 99)):
+            title = text(page.get("title"))
+            point = next(iter(objects(page.get("coordinates"))), {})
+            if not title or len(title) > 200 or title.casefold() in {city.casefold(), destination.casefold()}:
+                continue
+            if not all(isinstance(point.get(k), (int, float)) for k in ("lat", "lon")):
+                continue
+            if center and distance(center, (point["lat"], point["lon"])) > NEAR["city"]:
+                continue
+            ref = dict(source="https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_")))
+            file, url = text(page.get("pageimage")), text(mapping(page.get("thumbnail")).get("source"))
+            if file.lower().endswith((".jpg", ".jpeg", ".webp")) and url.startswith("https://thumb.wikimedia.org/wikipedia/commons/"):
+                thumbnail = url.split("?")[0].replace("(", "%28").replace(")", "%29")
+                credit = "https://commons.wikimedia.org/wiki/File:" + quote(file.replace(" ", "_"))
+                if max(len(thumbnail), len(credit)) <= 600:
+                    ref["photo"] = dict(url=thumbnail, credit=credit)
+            rows.append(dict(title=title, kind="place", reference=ref))
+        return sorted(rows, key=lambda row: "photo" not in row["reference"])
+
+    return _sights.get((destination.casefold(), query.casefold()), lookup)

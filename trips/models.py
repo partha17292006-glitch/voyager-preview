@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from providers.place_media import https
+
 TRIPS = 50  # for each person
 ITEMS = 300  # in each trip
 DAYS = 90  # in each trip
@@ -68,6 +70,27 @@ class Trip(About, Dates):
     pass
 
 
+class Reference(Strict):
+    """A snapshot of the recommendation, never a booking or a live price."""
+    coordinates: tuple[Annotated[float,Field(ge=-90,le=90)], Annotated[float,Field(ge=-180,le=180)]] | None = Field(None,exclude_if=lambda v:v is None)
+    option_id: str | None = Field(None, max_length=180,exclude_if=lambda v:v is None)
+    price_minor: int | None = Field(None, ge=0,exclude_if=lambda v:v is None)
+    currency: str | None = Field(None,pattern="^[A-Z]{3}$",exclude_if=lambda v:v is None)
+    quoted_at: str | None = Field(None,max_length=48,exclude_if=lambda v:v is None)
+    photo: Photo | None = None
+    thumbnail: str | None = None
+    source: str | None = None
+    quote: str = Field("", max_length=180)
+
+    @model_validator(mode="after")
+    def safe_links(self):
+        if self.thumbnail is not None and not https(self.thumbnail, photo=True):
+            raise ValueError("Invalid provider image.")
+        if self.source is not None and not https(self.source):
+            raise ValueError("Invalid source.")
+        return self
+
+
 class Item(Strict):
     kind: Literal["place", "food", "stay", "travel", "activity", "note"] = "place"
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -78,6 +101,7 @@ class Item(Strict):
     where: str = Field("", max_length=300)
     note: str = Field("", max_length=2000)
     status: Literal["planned", "booked"] = "planned"
+    reference: Reference | None = None
 
     @model_validator(mode="after")
     def in_order(self):

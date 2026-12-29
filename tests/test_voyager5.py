@@ -35,7 +35,7 @@ class PlanRules(unittest.TestCase):
 
     def test_hotel_only_needs_stay_dates_not_origin(self):
         plan = TripPlan(scope=["hotel"], brief=Brief(destination="Goa", adults=2))
-        self.assertEqual([f for f, _ in missing(plan)], ["check_in"])
+        self.assertEqual([f for f, _ in missing(plan)], ["check_in", "nights"])  # asked together, once
         plan.brief.check_in = date(2027, 1, 5)
         self.assertEqual([f for f, _ in missing(plan)], ["nights"])
         plan.brief.nights = 3
@@ -50,6 +50,20 @@ class PlanRules(unittest.TestCase):
         self.assertEqual((built["hotel"]["check_in"], built["hotel"]["check_out"]), ("2027-01-09", "2027-01-12"))
         self.assertEqual((built["activity"]["start_date"], built["activity"]["days"]), ("2027-01-09", 4))
         self.assertEqual(built["hotel"]["currency"], "INR")
+
+    def test_one_question_settles_the_length_of_the_trip(self):
+        def fields(**brief):
+            return [f for f, _ in missing(TripPlan(scope=brief.pop("scope", ["flight", "hotel", "activity"]), brief=Brief(
+                origin="Delhi", destination="Jaipur", **brief)))]
+        self.assertEqual(fields(), ["departure_date", "nights"])
+        self.assertEqual(fields(departure_date=date(2027, 1, 9)), ["nights"])
+        for known in (dict(nights=2), dict(days=3), dict(return_date=date(2027, 1, 12))):
+            self.assertEqual(fields(**known), ["departure_date"], known)
+        self.assertEqual(fields(scope=["flight"], round_trip=True), ["departure_date", "return_date"])
+        self.assertEqual(fields(scope=["flight"], round_trip=True, nights=2), ["departure_date"])
+        self.assertEqual(fields(scope=["activity"]), ["days"])
+        self.assertEqual(fields(scope=["activity"], return_date=date(2027, 1, 12)), ["days"])
+        self.assertEqual(fields(scope=["activity"], days=1), [])
 
     def test_one_way_flight_with_stay_is_respected(self):
         plan = TripPlan(scope=["flight", "hotel"], brief=Brief(origin="Delhi", destination="Goa", round_trip=False,
@@ -94,7 +108,8 @@ class PlanRules(unittest.TestCase):
         self.assertEqual(read_date("2026-01-09", {}, TODAY), date(2027, 1, 9))  # the next one, never a past day
         self.assertEqual(read_date("2026-12-19", {}, TODAY), TODAY)
         self.assertEqual(read_date(RelativeDate(unit="friday", value=2), {}, TODAY), date(2027, 1, 1))
-        for bad in ("next friday", "2027-02-31"):
+        self.assertEqual(read_date("2027-01-09 Saturday", {}, TODAY), date(2027, 1, 9))  # as the tools show it
+        for bad in ("next friday", "2027-02-31", " ", "9 jan"):
             with self.assertRaises(ValueError):
                 read_date(bad, {}, TODAY)
 
@@ -229,6 +244,17 @@ class Conversation(unittest.TestCase):
         self.assertEqual(set(self.reports[0]["data"]["not_saved"]), {"departure_date"})
         self.assertIn("relative date", self.reports[0]["data"]["not_saved"]["departure_date"])
 
+    def test_an_open_day_is_compared_and_an_unknown_field_is_explained(self):
+        self.turn("cheapest flight delhi to jaipur next week",
+                  calls(("update_brief", dict(services=["flight"], origin="DEL"))),
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI"))), "Comparing.")
+        self.assertIn("only these fields: scope, add_services", self.reports[0]["error"])
+        self.assertNotIn("services=", self.reports[0]["error"])
+        self.assertIn("do not ask for a date", self.reports[1]["data"]["hint"])
+        self.turn("somewhere warm", calls(("update_brief", dict(destination="None", origin="null", adults=2))), "Goa?")
+        self.assertEqual(self.reports[0]["data"]["changed"], {"adults": 2})  # "None" is not a place
+        self.assertIn("Then come Sun 20 Dec, Mon 21 Dec,", self.context[0].content)  # the model never counts weekdays
+
     def test_party_size_never_blocks_a_search(self):
         data = self.turn("flights delhi to jaipur 9 jan",
                          calls(("update_brief", dict(scope=["flight"], origin="Delhi", destination="Jaipur",
@@ -277,9 +303,11 @@ class Conversation(unittest.TestCase):
                   calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI")),
                         ("search_travel", dict(services=["flight"], departure_dates=["2027-01-09", "2027-01-10"]))),
                   "9 or 10 Jan.")
-        self.assertIn("Days checked: Sat 09 Jan 2027, Sun 10 Jan 2027.", self.reports[-1]["message"])
+        self.assertIn("Days checked: Sat 09 Jan 2027 (from INR 3,500), Sun 10 Jan 2027 (from INR 3,500).",
+                      self.reports[-1]["message"])
+        both_days = self.reports[-1]["data"]["dataset_id"]
         data = self.turn("the 10th", calls(("update_brief", dict(departure_date="2027-01-10")),
-                                           ("choose_option", dict(service="flight", position=1))), "Ok.")
+                                           ("choose_option", dict(service="flight", position=1, dataset_id=both_days))), "Ok.")
         self.assertIn("the trip is saved for Sun 10 Jan", self.reports[-1]["message"])
         self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-10")
 
@@ -554,6 +582,243 @@ class Conversation(unittest.TestCase):
         data = self.turn("no, one way only", calls(("update_brief", brief("one way only", round_trip=False))), "Ok.")
         self.assertNotIn("return_date", data["trip_plan"]["brief"])
         self.assertEqual(data["trip_plan"]["brief"]["journey"], "one way")
+
+    # ------------------------------------------------------------ ask, never guess
+
+    TRIP = dict(scope=["flight", "hotel", "activity"], origin="DEL", destination="Jaipur", destination_airport="JAI", adults=1)
+
+    def fares(self, **prices):
+        """Give each departure day its own fare, such as d28=9000 for the 28th."""
+        original = self.provider.search
+
+        def search(params):
+            data = original(params)
+            if params["engine"] == "google_flights":
+                for group in ("best_flights", "other_flights"):
+                    for option in data.get(group) or []:
+                        option["price"] = prices.get("d" + params["outbound_date"][-2:], 9999)
+            return data
+        self.enterContext(patch("providers.serp_flight.serp_search", search))
+
+    def test_a_guess_is_never_saved_and_nothing_is_searched(self):
+        data = self.turn("complete trip delhi to jaipur 9 jan, only me",
+                         calls(("update_brief", dict(self.TRIP, departure_date="2027-01-09", nights=2, guessed=["nights"])),
+                               ("search_travel", dict(services=["flight", "hotel", "activity"]))),
+                         calls(("update_brief", dict(return_date="2027-01-11"))),  # the same guess in other words
+                         "How many nights will you stay?")
+        self.assertEqual(self.provider.calls, [])
+        self.assertEqual(data["trip_plan"]["missing"], ["How many nights will you stay?"])
+        self.assertNotIn("nights", data["trip_plan"]["brief"])
+        self.assertNotIn("return_date", data["trip_plan"]["brief"])
+        self.assertIn("never saved", self.reports[0]["data"]["not_saved"]["nights"])
+        self.assertIn("never saved", self.reports[2]["data"]["not_saved"]["return_date"])
+        self.assertEqual(data["completion"]["status"], "needs_input")
+        data = self.turn("3 nights", calls(("update_brief", dict(nights=3)),
+                                           ("search_travel", dict(services=["flight", "hotel", "activity"]))), "Ready.")
+        self.assertEqual(self.services_called(), ["activity", "flight", "hotel"])
+        self.assertEqual(data["trip_plan"]["brief"]["nights"], 3)
+
+    def test_filling_a_reported_gap_without_a_new_message_is_questioned_once(self):
+        first = calls(("update_brief", dict(self.TRIP, departure_date="2027-01-09")))
+        fill = dict(nights=2)
+        data = self.turn("complete trip delhi to jaipur 9 jan, only me", first,
+                         calls(("update_brief", fill), ("search_travel", dict(services=["flight", "hotel"]))),
+                         "How many nights?")
+        self.assertEqual(self.provider.calls, [])
+        self.assertEqual(data["trip_plan"]["missing"], ["How many nights will you stay?"])
+        self.assertIn("Otherwise ask them", self.reports[1]["data"]["not_saved"]["nights"])
+        # A detail the traveler did give, but the model first overlooked, still gets through.
+        self.thread = str(uuid4())
+        data = self.turn("complete trip delhi to jaipur 9 jan 2 nights, only me", first, calls(("update_brief", fill)),
+                         calls(("update_brief", fill)), "Saved.")
+        self.assertEqual(data["trip_plan"]["brief"]["nights"], 2)
+        # So does a corrected format, which was never a gap.
+        self.thread = str(uuid4())
+        data = self.turn("flights delhi to jaipur 9 jan",
+                         calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", departure_date="9 jan"))),
+                         calls(("update_brief", dict(departure_date="2027-01-09"))), "Saved.")
+        self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-09")
+
+    def test_more_days_than_the_limit_are_checked_in_parts(self):
+        week = [f"2026-12-{d}" for d in (28, 29, 30, 31)] + ["2027-01-01", "2027-01-02", "2027-01-03"]
+        self.fares(d28=9000, d29=7000, d30=8000, d31=9500, d01=5000, d02=6000, d03=6500)
+        compare = calls(("search_travel", dict(services=["flight"], departure_dates=week)))
+        data = self.turn("cheapest return flight DEL to JAI next week for 2 nights",
+                         calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", nights=2, round_trip=True))),
+                         compare, "29 Dec is the cheapest of the three days checked.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, set(week[:3]))
+        self.assertLessEqual(len(self.provider.calls), 6)
+        note = data["trip_plan"]["assumptions"][0]
+        self.assertIn("Tue 29 Dec 2026 (from INR 7,000)", note)
+        self.assertIn("Not checked yet: Thu 31 Dec 2026 to Sun 03 Jan 2027.", note)
+        self.assertIn(note, data["sections"][0]["message"])  # code shows it beside the cards
+        # The preview starts with the cheapest flight of every day.
+        page = self.reports[-1]["data"]
+        self.assertEqual([row[page["columns"].index("departure")][:10] for row in page["rows"][:3]], week[:3])
+
+        data = self.turn("check the rest", compare, "31 Dec, 1 and 2 Jan are done too.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, set(week[3:6]))  # nothing is paid for twice
+        self.assertEqual(data["trip_plan"]["services"]["flight"]["from_price"], 5000)
+        data = self.turn("and the last one", compare, "All seven days are checked.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2027-01-03"})
+        self.assertNotIn("Not checked", data["trip_plan"]["assumptions"][0])
+
+    def test_flight_and_stay_always_share_the_chosen_day(self):
+        self.fares(d09=9000, d10=4000, d11=7000)
+        days = ["2027-01-09", "2027-01-10", "2027-01-11"]
+        everything = dict(services=["flight", "hotel", "activity"])
+        # A saved day must not pull the stay away from the days being compared.
+        data = self.turn("complete trip delhi to jaipur, 2 nights, whichever of 9-11 jan is cheapest",
+                         calls(("update_brief", dict(self.TRIP, nights=2, departure_date="2027-01-09"))),
+                         calls(("search_travel", dict(everything, departure_dates=days))),
+                         calls(("update_brief", dict(departure_date="2027-01-10")), ("search_travel", everything)),
+                         "10 Jan is the cheapest.")
+        self.assertEqual({p["outbound_date"] for s, p in self.provider.calls if s == "flight"}, set(days))
+        self.assertEqual(sum(s == "flight" for s, _ in self.provider.calls), 6)  # the chosen day is not searched again
+        self.assertEqual([(p["check_in_date"], p["check_out_date"]) for s, p in self.provider.calls if s == "hotel"],
+                         [("2027-01-10", "2027-01-12")])
+        flight = data["trip_plan"]["services"]["flight"]
+        self.assertEqual((flight["from_price"], flight["stale"]), (4000, False))
+        shown = next(s for s in data["sections"] if s["section"] == "flight")
+        self.assertEqual({o["departure"][:10] for o in shown["options"]}, {"2027-01-10"})
+        self.assertIn("Days checked", shown["message"])
+
+        # Moving to another compared day drops the flight picked for the old one.
+        data = self.turn("take the first flight", calls(("choose_option", dict(service="flight", position=1))), "Chosen.")
+        self.assertTrue(data["trip_plan"]["services"]["flight"]["selected"]["departure"].startswith("2027-01-10"))
+        data = self.turn("no, go on the 11th", calls(("update_brief", dict(departure_date="2027-01-11"))), "Moved.")
+        services = data["trip_plan"]["services"]
+        self.assertEqual((services["flight"]["from_price"], services["flight"]["stale"]), (7000, False))
+        self.assertNotIn("selected", services["flight"])
+        self.assertTrue(services["hotel"]["stale"])
+
+    def test_a_span_of_days_is_an_answer_not_a_gap(self):
+        self.fares(d21=9000, d22=7000, d23=8000, d24=3000, d25=9500, d26=9600, d27=9700)
+        everything = dict(services=["flight", "hotel", "activity"])
+        week = dict(earliest_departure={"unit": "monday", "value": 1},
+                    latest_departure={"reference": "earliest_departure", "unit": "days", "value": 6})
+        data = self.turn("complete trip delhi to jaipur, only me, cheapest flight next week",
+                         calls(("update_brief", dict(self.TRIP, **week)), ("search_travel", everything)),
+                         "How many nights will you stay?")
+        self.assertEqual(data["trip_plan"]["missing"], ["How many nights will you stay?"])  # the day is not asked again
+        self.assertEqual(self.provider.calls, [])
+        self.assertEqual(data["trip_plan"]["brief"]["latest_departure"], "2026-12-27")
+
+        # The span is remembered, so the short answer is enough to search.
+        data = self.turn("2 nights", calls(("update_brief", dict(nights=2)), ("search_travel", everything)),
+                         "22 Dec is the cheapest so far.")
+        self.assertEqual({(p["outbound_date"], p["return_date"]) for _, p in self.provider.calls},
+                         {("2026-12-21", "2026-12-23"), ("2026-12-22", "2026-12-24"), ("2026-12-23", "2026-12-25")})
+        self.assertIn("Not checked yet: Thu 24 Dec 2026 to Sun 27 Dec 2026.", data["trip_plan"]["assumptions"][0])
+        self.assertEqual(self.reports[0]["data"]["ready_to_search"], ["flight"])  # stays wait for the day
+        data = self.turn("check the other days too", calls(("search_travel", dict(services=["flight"]))), "24 Dec is cheaper.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2026-12-24", "2026-12-25", "2026-12-26"})
+        self.assertIn("Mon 21 Dec 2026 (from INR 9,000)", data["trip_plan"]["assumptions"][0])  # earlier days are kept
+        self.assertEqual(data["trip_plan"]["services"]["flight"]["from_price"], 3000)
+
+        data = self.turn("ok the 24th", calls(("update_brief", dict(departure_date="2026-12-24")),
+                                              ("search_travel", everything)), "All set.")
+        self.assertEqual({s: (p.get("check_in_date"), p.get("check_out_date")) for s, p in self.provider.calls},
+                         {"hotel": ("2026-12-24", "2026-12-26"), "activity": (None, None)})
+        self.assertNotIn("earliest_departure", data["trip_plan"]["brief"])
+        self.assertEqual(data["trip_plan"]["services"]["flight"]["from_price"], 3000)
+
+    def test_an_open_flight_day_never_blocks_the_rest(self):
+        week = dict(earliest_departure="2026-12-22", latest_departure="2026-12-24")
+        self.turn("cheapest flight DEL to JAI from 22 to 24 dec",
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", round_trip=False, **week)),
+                        ("search_travel", dict(services=["flight"]))), "The 23rd.")
+        # The model settles the stay on a compared day without saving that day for the flight.
+        data = self.turn("2 nights", calls(("update_brief", dict(add_services=["hotel"], destination="Jaipur", check_in="2026-12-23",
+                                                                 nights=2))),
+                         calls(("search_travel", dict(services=["hotel"]))), "Here are stays.")
+        self.assertIn("save it as departure_date", self.reports[0]["data"]["hint"])
+        self.assertEqual([(p["check_in_date"], p["check_out_date"]) for _, p in self.provider.calls], [("2026-12-23", "2026-12-25")])
+        self.assertEqual(data["trip_plan"]["issues"], [])
+        # Only the days that fit the rest of the trip are compared.
+        self.turn("and flights again", calls(("search_travel", dict(services=["flight"], refresh=True))), "Compared.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2026-12-22", "2026-12-23"})
+        self.thread = str(uuid4())
+        self.turn("DEL to JAI 14 jan, back on the 17th",
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", return_date="2027-01-17"))),
+                  calls(("search_travel", dict(services=["flight"], departure_dates=["2027-01-18"]))), "Which day?")
+        self.assertIn("The return date is before departure. Which date is wrong?", self.reports[-1]["data"]["missing"])
+
+    def test_checking_more_days_never_pays_again_for_saved_ones(self):
+        self.turn("cheapest DEL to JAI from 21 to 28 dec",
+                  calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", round_trip=False,
+                                              earliest_departure="2026-12-21", latest_departure="2026-12-28")),
+                        ("search_travel", dict(services=["flight"]))), "So far.")
+        self.assertEqual(len({p["outbound_date"] for _, p in self.provider.calls}), 6)
+        data = self.turn("check the other days also", calls(("search_travel", dict(services=["flight"], refresh=True))), "Done.")
+        self.assertEqual({p["outbound_date"] for _, p in self.provider.calls}, {"2026-12-27", "2026-12-28"})
+        self.assertNotIn("Not checked", data["trip_plan"]["assumptions"][0])
+        # A day that cannot fit the stay is named, not dropped silently.
+        self.turn("2 nights from the 26th, hotel too", calls(("update_brief", dict(
+            add_services=["hotel"], destination="Jaipur", check_in="2026-12-26", nights=2))), "Ok.")
+        data = self.turn("flights again", calls(("search_travel", dict(services=["flight"]))), "Done.")
+        self.assertIn("do not fit the other trip dates: Sun 27 Dec 2026 to Mon 28 Dec 2026.", data["trip_plan"]["assumptions"][0])
+
+    def test_unsaved_facts_and_outdated_results_are_said_first(self):
+        self.turn("delhi to jaipur next week", calls(("update_brief", dict(
+            scope=["flight"], origin="DEL", destination="JAI", departure_date="next week"))), "Which days?")
+        self.assertTrue(self.reports[0]["message"].startswith("NOT saved: departure_date."))
+        self.assertIn("earliest_departure", self.reports[0]["data"]["not_saved"]["departure_date"])
+        self.thread = str(uuid4())
+        self.turn("DEL to JAI 23 to 30 dec", calls(
+            ("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI", departure_date="2026-12-23",
+                                  return_date="2026-12-30")), ("search_travel", dict(services=["flight"]))), "Flights.")
+        self.turn("only 2 nights, and a hotel", calls(
+            ("update_brief", dict(add_services=["hotel"], destination="Jaipur", nights=2)),
+            ("search_travel", dict(services=["hotel"]))), "Hotels.")
+        self.assertIn("The earlier flight results are for other dates or details.", self.reports[1]["message"])
+
+    def test_a_stay_follows_its_flight(self):
+        self.turn("hotel in jaipur 14 jan 1 night, 2 of us",
+                  calls(("update_brief", dict(scope=["hotel"], destination="Jaipur", check_in="2027-01-14", nights=1, adults=2))), "Ok.")
+        self.turn("and flights from delhi that day",
+                  calls(("update_brief", dict(add_services=["flight"], origin="DEL", departure_date="2027-01-14"))), "Ok.")
+        data = self.turn("make it the 15th", calls(("update_brief", dict(departure_date="2027-01-15"))), "Ok.")
+        self.assertEqual(data["trip_plan"]["brief"]["check_in"], "2027-01-15")
+        data = self.turn("hotel from the 13th", calls(("update_brief", dict(check_in="2027-01-13"))), "Hm.")
+        self.assertEqual(data["trip_plan"]["issues"], ["The stay starts before the flight leaves. Which date is right?"])
+
+    def test_a_comparison_never_passes_for_a_day_it_did_not_check(self):
+        data = self.turn("flights DEL to JAI on 9 jan. how about 11 or 12?",
+                         calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI",
+                                                     departure_date="2027-01-09")),
+                               ("search_travel", dict(services=["flight"], departure_dates=["2027-01-11", "2027-01-12"]))),
+                         "11 or 12?")
+        self.assertTrue(data["trip_plan"]["services"]["flight"]["stale"])
+        self.assertEqual(data["trip_plan"]["brief"]["departure_date"], "2027-01-09")
+
+    def test_a_day_without_flights_is_named(self):
+        self.provider.fault = "flight"
+        data = self.turn("DEL to JAI on 9 or 10 jan",
+                         calls(("update_brief", dict(scope=["flight"], origin="DEL", destination="JAI")),
+                               ("search_travel", dict(services=["flight"], departure_dates=["2027-01-09", "2027-01-10"]))),
+                         "Both searches failed.")
+        self.assertIn("Sat 09 Jan 2027 (search failed)", data["trip_plan"]["assumptions"][0])
+        self.assertEqual(data["trip_plan"]["services"]["flight"]["status"], "error")
+
+    def test_the_last_step_answers_with_what_was_found(self):
+        facts = dict(scope=["hotel"], destination="Jaipur", check_in="2027-01-09", nights=2, adults=2)
+        busy = [calls(("query_results", dict(dataset_id=f"unknown_{i}"))) for i in range(6)]
+        data = self.turn("hotel in jaipur 9 jan 2 nights",
+                         calls(("update_brief", facts), ("search_travel", dict(services=["hotel"]))), *busy,
+                         "**Garden** fits best.")
+        self.assertEqual(data["reply"], "**Garden** fits best.")
+        self.assertEqual(self.model.invoke.call_count, 8)
+        self.assertIn("no more tool calls", self.model.invoke.call_args.args[0][-1].content)
+        self.assertEqual(self.model.bind_tools.call_args_list[-1].kwargs, {"tool_choice": "none"})
+        # Even an empty last step leaves the traveler with something useful.
+        data = self.turn("add flights from DEL", calls(("update_brief", dict(add_services=["flight"], origin="DEL"))), "")
+        self.assertEqual(data["reply"], "Which date do you want to fly, or which days should I compare?")
+        self.assertEqual(data["completion"]["status"], "partial")
+        # Too many calls at once also ends in an answer.
+        self.thread = str(uuid4())
+        data = self.turn("hello", calls(*[("query_results", dict(dataset_id=f"x{i}")) for i in range(5)]), "Where to?")
+        self.assertEqual(data["reply"], "Where to?")
 
     # ------------------------------------------------------------ replays of hosted chats that stalled
 

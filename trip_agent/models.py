@@ -362,3 +362,4 @@ class PlanResponse(BaseModel):
     searches: int = 0
     ai_calls: int = 0
     oldest_quote: datetime | None = None
+    discussion: str | None = Field(None, exclude_if=lambda value: value is None)

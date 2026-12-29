@@ -15,13 +15,12 @@
     <link rel="stylesheet" href="/assets/place-media.css">
     <script src="/assets/place-media.js" defer></script>
     <script src="/assets/appearance.js"></script>
-    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/shared.js" defer></script>
     <script src="/assets/plan.js" defer></script>
     <script src="/assets/logout.js" defer></script>
 </head>
-<body>
+<body class="planning-form">
     <header class="plan-top">
         <a class="brand" href="/" aria-label="Voyager home">
             <span class="brand-mark" aria-hidden="true"></span>
@@ -36,10 +35,10 @@
 
     <main class="plan-main" data-view="form">
         <div class="plan-hero">
-            <img src="/assets/amalfi-coast.webp" alt="">
             <div class="plan-hero-text">
+                <span class="kicker">Trip planning</span>
                 <h1>Plan my trip</h1>
-                <p class="lead">Fill in one form. We search flights, hotels and places, then suggest up to 3 complete plans.</p>
+                <p class="lead">Compare up to three trips with flights, hotels and a daily itinerary.</p>
             </div>
         </div>
         <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
@@ -49,7 +48,7 @@
             <form id="plan-form" novalidate autocomplete="off">
                 <div class="card search-card" role="group" aria-labelledby="trip-title">
                     <div class="notice problem" id="form-summary" role="alert" hidden></div>
-                    <h3 class="card-title" id="trip-title">Your trip <span class="tag needed">Needed</span></h3>
+                    <h3 class="card-title" id="trip-title">Your trip <span class="tag needed">Required</span></h3>
                     <div class="trip-grid">
                         <div class="field full">
                             <label for="origin"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> From</label>
@@ -104,11 +103,23 @@
                     <p class="visually-hidden" role="status" id="traveler-count"></p>
                 </div>
 
-                <p class="notice">Leave a box empty to skip it. Once you fill it, every plan must follow it.</p>
+                <aside class="plan-guide" aria-labelledby="guide-title">
+                    <span class="kicker">Before you start</span>
+                    <h3 id="guide-title">Make it yours</h3>
+                    <p>Every plan will follow the preferences you set. Leave anything else blank.</p>
+                    <div class="guide-steps">
+                        <h4>How it works</h4>
+                        <ol>
+                            <li>Add your trip details</li>
+                            <li>Check your choices</li>
+                            <li>Start planning when ready</li>
+                        </ol>
+                    </div>
+                </aside>
 
                 <fieldset class="card">
                     <legend><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h14v3M4 6a2 2 0 0 0 0 4h16v10H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 15h.01"/></svg> Budget <span class="tag">Optional</span></legend>
-                    <p class="hint">Fill any of these. Flexibility is how far above your amount a plan may go. Strict means not one rupee over.</p>
+                    <p class="hint">Set a spending limit, then choose how much you can go over. Choose Strict to stay within budget.</p>
                     <div id="budgets"></div>
                     <details class="more" id="budget-parts">
                         <summary>

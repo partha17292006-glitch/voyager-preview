@@ -1,9 +1,9 @@
 "use strict";
 // One trip: its days, ideas, notes and checklist. The server keeps the order and the dates.
-(() => {
+window.mountTrip = function (id, dock) {
     const T = window.VoyagerTrips, {el, add, accountId} = window.Voyager;
-    const page = document.getElementById("trip"), toast = document.getElementById("toast");
-    const id = location.pathname.split("/").pop(), path = "/trips/" + id;
+    const root = T.root(), page = root.getElementById("trip"), toast = root.getElementById("toast");
+    const path = "/trips/" + id;
     const KINDS = [["place", "Place to visit"], ["food", "Food"], ["stay", "Stay"], ["travel", "Travel"],
         ["activity", "Activity"], ["note", "Note"]];
     let state, tab = "itinerary", shut = new Set(), queue = Promise.resolve(), typing = null, timer, dragged = null, toastTimer;
@@ -35,7 +35,7 @@
     async function quick(method, more, body) {
         try { await change(method, more, body); T.problem(""); draw(); return true; } catch (error) {
             T.problem(error.message, ...(error.action ? [error.action] : []));
-            document.getElementById("problem").scrollIntoView({block: "center"});
+            root.getElementById("problem").scrollIntoView({block: "center"});
             return false;
         }
     }
@@ -45,11 +45,17 @@
         draw();
     }
 
+    function clearToast() {
+        clearTimeout(toastTimer);
+        toast.classList.remove("shown");
+        toast.replaceChildren();
+    }
+
     function say(words, action) {
         clearTimeout(toastTimer);
         toast.replaceChildren(words, ...(action ? [action] : []));
         toast.classList.add("shown");
-        toastTimer = setTimeout(() => { toast.classList.remove("shown"); toast.replaceChildren(); }, 10000);
+        toastTimer = setTimeout(clearToast, action ? 10000 : 2800);
     }
 
     // ---- Things in the trip --------------------------------------------------------------------
@@ -92,7 +98,7 @@
         const dialog = T.ask(item ? "Edit" : "Add to your trip", [T.field("What is it?", kind), T.field("Name", title), dayRow, times,
             T.field("Address or area (optional)", where), T.field("Note (optional)", note), tick], "Save", async () => {
             if (!title.value.trim()) throw new Error("Type a name.");
-            await change("PUT", `/items/${key}`, {item: {kind: kind.value, title: title.value.trim(), day: on.value || null,
+            await change("PUT", `/items/${key}`, {item: {reference: item?.reference, kind: kind.value, title: title.value.trim(), day: on.value || null,
                 end_day: !untilField.hidden && until.value || null, start: start.value || null, end: end.value || null,
                 where: where.value.trim(), note: note.value.trim(),
                 status: booked.checked && !tick.hidden ? "booked" : "planned"}});
@@ -140,14 +146,20 @@
         const node = el("li", "entry"), time = add(el("span", "entry-icon"), T.icon(item.kind)), body = el("div", "entry-body");
         node.dataset.kind = item.kind;
         const title = T.button(item.title, "entry-title", () => edit(item)), facts = [];
-        if (item.end && !item.end_day) facts.push("Until " + item.end);
+        if (item.end && !item.start && !item.end_day) facts.push("Until " + item.end);
         if (item.end_day) facts.push(`${item.kind === "stay" ? "Check out" : "Arrive"} ${dayName(item.end_day)}${item.end ? " at " + item.end : ""}`);
         if (item.where) facts.push(item.where);
         const kind = el("span", "entry-kind", KINDS.find(([key]) => key === item.kind)[1]);
         const line = el("p", "entry-line");
-        add(line, item.start && el("strong", "entry-time", item.start), kind, item.status === "booked" && el("strong", "booked", "Booked"));
+        const timeLabel = item.end && !item.end_day ? item.start + " – " + item.end : item.start;
+        add(line, item.start && el("strong", "entry-time", timeLabel), kind, item.status === "booked" && el("strong", "booked", "Booked"));
         add(body, title, line, ...facts.map(words => el("p", "entry-fact", words)), item.note && el("p", "entry-note", item.note));
-        add(node, time, body, menu(item, group));
+        T.reference(body, item);
+        if (dock && item.day && item.kind !== "note" && document.documentElement.dataset.assistant === "true") {
+            body.append(T.button("Ask about this stop", "ask-stop", () => dockAsk(item.day, item)));
+        }
+        add(node, T.thumbnail(item) || time, body, menu(item, group));
+        node.dataset.item = item.id;
         node.draggable = matchMedia("(pointer: fine)").matches;
         node.ondragstart = event => { dragged = item; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.title); node.classList.add("dragging"); };
         node.ondragend = () => { dragged = null; node.classList.remove("dragging"); };
@@ -172,8 +184,16 @@
 
     // ---- Days ------------------------------------------------------------------------------------
 
+    function dockAsk(day, item) {
+        const at = days().indexOf(day);
+        const label = (state.trip.destinations.map(p => p.name).join(", ") || state.trip.title) + " · Day " + (at + 1) + (item ? " · " + item.title : "");
+        T.ask(item ? "Share this day and focus on this stop?" : "Share this day?", [el("p", "", "Chat receives the trip dates, destinations, party size, child ages and this day’s stops, booking status, coordinates and times. Notes and checklists stay private. Shared facts can remain in chat history.")], "Share with chat", () => {
+            window.assistantUI.attach({trip_id: id, revision: state.revision, day, ...(item ? {item_id: item.id} : {})}, label);
+        });
+    }
+
     async function addDay() {
-        if (await quick("POST", "/days", {})) document.getElementById("add-day").scrollIntoView({block: "nearest"});
+        if (await quick("POST", "/days", {})) root.getElementById("add-day").scrollIntoView({block: "nearest"});
     }
 
     async function removeDay(day, at) {
@@ -211,17 +231,23 @@
             top.append(credit);
         }
         top.append(el("h1", "", trip.title));
-        const start = days().length === 1 ? T.show(trip.start, {day: "numeric", month: "short"}) : `${T.show(trip.start, {day: "numeric", month: "short"})} to ${T.show(trip.end, {day: "numeric", month: "short"})}`;
-        const pill = (words, label, act) => { const node = T.button(words, "", act); node.setAttribute("aria-label", `${label}: ${words}. Change`); return node; };
-        add(pills, pill(names(), "Where", () => T.askWhere(trip.destinations, value => saveAbout({destinations: value}))),
-            pill(start, "When", changeDates), pill(T.people(trip), "Who", () => T.askWho(trip, saveAbout)));
+        const start = T.range(trip.start, trip.end, "short");
+        const pill = (words, label, icon, act) => {
+            const node = T.button("", "", act);
+            node.setAttribute("aria-label", label + ": " + words + ". Change");
+            node.title = "Edit " + ({Where: "destinations", When: "dates", Who: "travelers"})[label] + " · " + words;
+            return add(node, T.icon(icon), el("span", "", words));
+        };
+        add(pills, pill(names(), "Where", "pin", () => T.askWhere(trip.destinations, value => saveAbout({destinations: value}))),
+            pill(start, "When", "calendar", changeDates), pill(T.people(trip), "Who", "people", () => T.askWho(trip, saveAbout)));
         const open = el("summary"), list = el("div", "menu-list");
         open.setAttribute("aria-label", "Options for this trip");
         open.append(el("span", "dots"));
         const row = (words, act, kind) => T.button(words, kind || "", () => { options.open = false; act(); });
         add(list, row("Rename", rename), row("Copy trip", copy), row("Delete trip", deleteTrip, "danger"));
         add(options, open, list);
-        add(box, top, add(el("div", "trip-bar"), pills, options));
+        top.append(pills);
+        add(box, top, options);
         return box;
     }
 
@@ -229,7 +255,15 @@
         const list = el("div", "tabs"), all = [["itinerary", "Itinerary"], ["ideas", "Ideas"], ["notes", "Notes"]];
         list.setAttribute("role", "tablist");
         list.append(...all.map(([key, words], at) => {
-            const node = T.button(words, "", () => { tab = key; draw(); document.getElementById("tab-" + key).focus(); });
+            const node = T.button(words, "", () => {
+                if (key !== tab && !toast.querySelector("button")) clearToast();
+                tab = key;
+                draw();
+                root.getElementById("tab-" + key).focus();
+            });
+            node.prepend(T.icon(key === "notes" ? "note" : key));
+            const count = key === "ideas" && inOrder(null).length;
+            if (count) node.append(el("span", "total", String(count)));
             node.id = "tab-" + key;
             node.setAttribute("role", "tab");
             node.setAttribute("aria-controls", "panel");
@@ -255,10 +289,29 @@
         return box;
     }
 
+    function pick(day, suggestion) {
+        T.pick({state, day, choices: dayChoices(), suggestion, dock, edit,
+            async save(item, idea, key) {
+                if (idea) await change("POST", "/items/" + idea.id + "/move", {day: item.day, before: null});
+                else {
+                    const original = dock?.results().find(option => option.reference?.option_id && option.reference.option_id === item.reference?.option_id);
+                    if (original && item.day === original.date) Object.assign(item, {start: original.start || null, end: original.end || null, end_day: original.end_day || null});
+                    await change("PUT", "/items/" + key, {item});
+                }
+                tab = item.day ? "itinerary" : "ideas";
+                shut.delete(item.day || "ideas");
+                draw();
+                const target = [...page.querySelectorAll("[data-item]")].find(n => n.dataset.item === (idea?.id || key));
+                target?.classList.add("just-added");
+                target?.scrollIntoView({block: "center"});
+                say(item.day ? "Added to " + dayName(item.day) : "Saved to Ideas");
+            }});
+    }
+
     function addCard(words, day) {
-        const node = T.button("", "add-card", () => edit(null, day));
+        const node = T.button("", "add-card", () => pick(day));
         node.setAttribute("aria-label", words);
-        add(node, T.icon("plus"), el("span", "", "Add"));
+        add(node, T.icon("plus"), el("span", "", words));
         return node;
     }
 
@@ -267,7 +320,9 @@
         list.append(...items.map(item => {
             const card = el("li", "card-idea"), open = T.button("", "card-open", () => edit(item));
             card.dataset.kind = item.kind;
-            add(open, T.icon(item.kind), el("strong", "", item.title), item.where && el("span", "", item.where));
+            add(open, T.thumbnail(item) || T.icon(item.kind), el("strong", "", item.title), item.where && el("span", "", item.where));
+            card.dataset.item = item.id;
+            T.reference(card, item);
             add(card, open, menu(item, items));
             return card;
         }), add(el("li"), addCard("Add an idea", "")));
@@ -276,52 +331,70 @@
         return list;
     }
 
-    function daySection(day, at) {
+    function daySection(day, at, all) {
         const items = inOrder(day), wrap = el("section", "one-day"), body = el("div", "day-body");
         wrap.id = "day-" + day;
         for (const item of state.items.filter(item => item.end_day === day)) {
             body.append(el("p", "ending", `${item.kind === "stay" ? "Check out of" : "Arrive:"} ${item.title}${item.end ? " at " + item.end : ""}`));
         }
-        const more = T.button("Add", "add-button", () => edit(null, day));
+        const more = T.button("Add a plan", "add-button", () => pick(day));
         more.setAttribute("aria-label", `Add to day ${at + 1}`);
         more.prepend(T.icon("plus"));
-        add(body, group(items, day), more);
-        add(wrap, fold(day, `Day ${at + 1}`, T.show(day, {weekday: "short", day: "numeric", month: "short"}), body),
-            days().length > 1 && T.cross(`Remove day ${at + 1}`, () => removeDay(day, at)));
+        add(body, group(items, day), at === 0 && starter(), more);
+        if (dock && document.documentElement.dataset.assistant === "true") body.append(T.button("Ask about this day", "ask-day", () => dockAsk(day)));
+        const section = fold(day, "Day " + (at + 1), T.show(day, {weekday: "long"}), body);
+        const date = el("span", "day-date");
+        date.setAttribute("aria-hidden", "true");
+        add(date, el("span", "", T.show(day, {month: "short"})), el("strong", "", T.show(day, {day: "numeric"})));
+        const summary = section.querySelector("summary");
+        summary.prepend(date);
+        summary.setAttribute("aria-label", "Day " + (at + 1) + ", " + T.show(day, {dateStyle: "full"}));
+        wrap.append(section);
+        if (all.length > 1) {
+            const remove = T.button("", "cross remove-day", () => removeDay(day, at));
+            remove.title = "Remove day " + (at + 1);
+            remove.setAttribute("aria-label", remove.title);
+            remove.append(T.icon("trash"));
+            wrap.append(remove);
+        }
         return wrap;
     }
 
     const HIDDEN = "voyager-trip-start-" + id;
     function starter() {
         if (state.items.length || window.Voyager.stored(HIDDEN)) return null;
-        const box = el("div", "starter"), pictures = el("div", "starter-photos");
-        pictures.setAttribute("aria-hidden", "true");
-        for (const name of ["jaipur", "bali"]) pictures.append(T.photo({photo: {url: `/assets/places/${name}.webp`}}, 330));
-        add(box, T.cross("Hide this", () => { window.Voyager.store(HIDDEN, "1"); box.remove(); }), pictures,
-            el("h3", "", "Start shaping your trip."), el("p", "", "Lay out your days by adding places you plan to visit."));
+        const box = el("div", "starter");
+        add(box, el("p", "", "Start with a place to visit, a meal or a booking."),
+            T.cross("Hide this", () => { window.Voyager.store(HIDDEN, "1"); box.remove(); }));
         return box;
     }
 
     function itinerary() {
-        const box = el("div"), ideas = inOrder(null), all = days(), title = el("h2", "plan-title", "Itinerary");
+        const box = el("div", "trip-workspace"), schedule = el("div", "schedule");
+        const ideas = inOrder(null), all = days(), title = el("h2", "plan-title", "Day by day");
         const outside = state.items.filter(item => item.day && (item.day < state.trip.start || item.day > state.trip.end))
             .sort((a, b) => a.day < b.day ? -1 : 1);
         title.append(el("span", "", T.counted(all.length, "day")));
-        add(box, fold("ideas", "Ideas", T.counted(ideas.length, "item"), ideaCards(ideas)), title, starter());
+        const shelf = fold("ideas", "Ideas", String(ideas.length),
+            el("p", "hint", ideas.length ? "Use the menu on an idea to move it to a day." : "Save places here until you know which day to visit."), ideaCards(ideas));
+        shelf.classList.add("idea-shelf");
+        shelf.querySelector("h2").prepend(T.icon("ideas"));
+        add(box, schedule, shelf);
+        schedule.append(title);
         if (outside.length) {
             const section = el("section", "outside");
             add(section, el("h3", "", "Outside your trip dates"), el("p", "hint", "These are booked, so they keep their own dates."), group(outside));
-            box.append(section);
+            schedule.append(section);
         }
         const more = T.button("Add day", "add-day", addDay);
         more.id = "add-day";
         more.prepend(T.icon("plus"));
-        add(box, ...all.map(daySection), more);
+        add(schedule, ...all.map(daySection), more);
         return box;
     }
 
     const ideasTab = () => add(el("div"), el("h2", "plan-title", "Ideas"),
-        el("p", "hint", "Places you like but have not given a day. Drag one onto a day, or use its menu."), ideaCards(inOrder(null)));
+        el("p", "hint", "Save ideas for later. Use the menu on an idea to move it to a day."), ideaCards(inOrder(null)));
     const notesTab = () => add(el("div", "notes-tab"), notes(), checklist());
 
     function about(more) {
@@ -347,7 +420,7 @@
         form.onsubmit = async event => {
             event.preventDefault();
             if (!text.value.trim()) return;
-            if (await save([...ticks, {text: text.value.trim(), done: false}])) document.querySelector(".add-tick input").focus();
+            if (await save([...ticks, {text: text.value.trim(), done: false}])) root.querySelector(".add-tick input").focus();
         };
         add(form, T.field("Add to the checklist", text), go);
         add(section, el("h2", "", "Checklist"), list, form);
@@ -358,12 +431,13 @@
         const section = el("section", "side-part"), text = T.input("textarea", typing ?? state.trip.notes, {maxLength: 10000, rows: 6});
         const status = el("p", "hint note-status", typing === null ? "" : "Not saved yet");
         text.id = "trip-notes";
+        text.placeholder = "Write down reminders, addresses or packing tips…";
         status.setAttribute("role", "status");
         const save = async () => {
             clearTimeout(timer);
             const sent = typing;
             if (sent === null) return;
-            const now = () => document.querySelector(".note-status") || el("p");
+            const now = () => root.querySelector(".note-status") || el("p");
             now().textContent = "Saving…";
             try {
                 await change("PUT", "/about", about({notes: sent}));
@@ -380,15 +454,16 @@
     }
 
     function draw() {
-        document.title = state.trip.title + " · Voyager";
-        const focus = document.activeElement, hadNotes = focus?.id === "trip-notes" && [focus.selectionStart, focus.selectionEnd];
+        if (!dock) document.title = state.trip.title + " · Voyager";
+        else { dock.named(state.trip); window.assistantUI?.invalidate(id, state.revision); }
+        const focus = root.activeElement, hadNotes = focus?.id === "trip-notes" && [focus.selectionStart, focus.selectionEnd];
         const panel = el("div");
         panel.id = "panel";
         panel.setAttribute("role", "tabpanel");
         panel.setAttribute("aria-labelledby", "tab-" + tab);
         panel.append({itinerary, ideas: ideasTab, notes: notesTab}[tab]());
         page.replaceChildren(head(), tabs(), panel);
-        if (hadNotes && tab === "notes") { const text = document.getElementById("trip-notes"); text.focus(); text.setSelectionRange(...hadNotes); }
+        if (hadNotes && tab === "notes") { const text = root.getElementById("trip-notes"); text.focus(); text.setSelectionRange(...hadNotes); }
     }
 
     function rename() {
@@ -438,18 +513,28 @@
     }
 
     if (!accountId) { page.replaceChildren(T.signedOut()); return; }
-    window.addEventListener("beforeunload", event => { if (typing !== null) event.preventDefault(); });
-    document.addEventListener("click", event => {
-        for (const open of document.querySelectorAll(".item-menu[open]")) if (!open.contains(event.target)) open.open = false;
+    const listeners = new AbortController();
+    const listen = (target, type, handler) => target.addEventListener(type, handler, {signal: listeners.signal});
+    listen(window, "beforeunload", event => { if (typing !== null) event.preventDefault(); });
+    listen(root, "click", event => {
+        for (const open of root.querySelectorAll(".item-menu[open]")) if (!open.contains(event.target)) open.open = false;
     });
-    document.addEventListener("keydown", event => {
-        const open = event.key === "Escape" && document.querySelector(".item-menu[open]");
+    listen(root, "keydown", event => {
+        const open = event.key === "Escape" && root.querySelector(".item-menu[open]");
         if (open) { open.open = false; open.querySelector("summary").focus(); }
     });
-    load().catch(error => {
+    const ready = load().then(() => true).catch(error => {
         page.replaceChildren();
         const back = el("a", "", "Back to My trips");
         back.href = "/trips";
         T.problem(error.message, back);
     });
-})();
+    return {ready, pick, reload: load, canLeave: () => typing === null,
+        dispose() { listeners.abort(); clearToast(); clearTimeout(timer); }};
+};
+
+if (document.getElementById("trip")) {
+    const id = location.pathname.split("/").pop();
+    document.getElementById("plan-with-chat").href = "/#trip=" + id;
+    window.mountTrip(id);
+}

@@ -1,0 +1,247 @@
+"""The model chooses operations. Independent reads share a budget but never write to the same catalog."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from assistant.catalog import Catalog, order, rows
+from assistant.contracts import Inputs, Result
+from core import tracing
+from providers.provider import ProviderError, SearchesFinished, refresh_fares
+
+
+class Batch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    calls: list = Field(max_length=6)
+    edits: list[dict] = Field(default_factory=list, max_length=24)
+    draft: bool = False
+    budget: int | None = Field(None, gt=0, le=10**10)
+    currency: str | None = Field(None, pattern="^[A-Z]{3}$")
+
+
+def handlers():
+    from assistant.flights import Flights, flights
+    from assistant.places import Itinerary, itinerary
+    from assistant.stays import Stays, stays
+    from assistant.routes import Routes, routes
+
+    return {
+        "itinerary": (Itinerary, itinerary),
+        "stays": (Stays, stays),
+        "flights": (Flights, flights),
+        "routes": (Routes, routes),
+    }
+
+
+def perform(worker, job, ctx):
+    with tracing.step(None, job.tool.title(), kind="tool", action=job.action) as trace:
+        token = refresh_fares.set(job.refresh)
+        try:
+            response = worker(job, ctx)
+            if job.tool == "itinerary" and job.action in ("schedule", "revise"):
+                response.facts["operation"] = job.action
+            if getattr(job, "places", None) and ctx.previous and ctx.previous.facts.get("unverified"):
+                response.facts["unverified"] = ctx.previous.facts["unverified"]
+                note = "Some selected stops could not be verified and were omitted."
+                response.message = note + " " + response.message
+                if response.status == "ok":
+                    response.status = "partial"
+                for section in response.sections:
+                    section.message = response.message
+        except SearchesFinished as exc:
+            response = Result(status="error", message=exc.message)
+        except (ProviderError, TimeoutError):
+            response = Result(
+                status="error", message="Lookup unavailable or quota reached. Retry this search later."
+            )
+        except (ValueError, OverflowError):
+            response = Result(status="needs_input", message="Check the supplied dates and constraints.")
+        finally:
+            refresh_fares.reset(token)
+        if response.status != "ok":
+            trace["status"] = {"error": "failed", "needs_input": "clarify"}.get(response.status, "partial")
+        trace["options"] = len(rows(response))
+        return response
+
+
+def prepare(raw, tools, ctx, catalog):
+    if not isinstance(raw, dict) or not isinstance(raw.get("tool"), str) or raw["tool"] not in tools:
+        raise ValueError("Unknown tool")
+    schema, worker = tools[raw["tool"]]
+    job = schema.model_validate(raw)
+    refs = [r for r in job.refs if r.startswith("r")]
+    if any(r not in refs and r not in {s["id"] for s in ctx.attached.get("items", [])} for r in job.refs):
+        raise KeyError("Unknown item")
+    locations = refs if job.tool == "routes" and job.action != "reuse" else []
+    if locations:
+        refs = []
+    if getattr(job, "anchor_ref", None) and job.anchor_ref.startswith("r"):
+        locations.append(job.anchor_ref)
+    ctx = ctx.model_copy(deep=True)
+    for ref in locations:
+        point = catalog.option(ref)
+        if getattr(point, "kind", None) not in {"hotel", "activity"}:
+            raise KeyError(ref)
+        ctx.attached.setdefault("items", []).append(
+            dict(
+                id=ref,
+                title=point.title,
+                coordinates=point.coordinates,
+                kind="stay" if point.kind == "hotel" else "place",
+            )
+        )
+    source = job.source_ref or (refs[0].partition(".")[0] if refs else None)
+    if (job.action == "reuse" and not source) or (source and catalog.entries[source]["tool"] != job.tool):
+        raise KeyError("Missing source")
+    previous = catalog.previous(source, refs)
+    if previous and refs and job.tool != "routes":
+        job = job.model_copy(
+            update={
+                "refs": [o.id for o in rows(previous) if hasattr(o, "id")]
+                + [r for r in job.refs if r not in refs]
+            }
+        )
+    key = sha256(
+        json.dumps(
+            [job.model_dump(exclude={"refresh"}), source, ctx.today.isoformat(), ctx.attached],
+            sort_keys=True,
+            default=str,
+        ).encode()
+    ).hexdigest()
+    ctx.previous = previous
+    return key, worker, job, ctx, source
+
+
+class Turn:
+    def __init__(self, tools, ctx: Inputs, catalog: Catalog):
+        self.tools, self.ctx, self.catalog = tools, ctx, catalog
+        self.shown = []
+        self.statuses = []
+        self.errors = []
+        self.keys = {}
+        self.edits = []
+        self.draft = False
+        self.budget = self.currency = None
+        self.summary = {}
+        self.calls = 0
+        self.previews_left = 12
+        self.enrichment = None
+
+    def batch(self, raw):
+        try:
+            batch = Batch.model_validate(raw, strict=True)
+        except ValidationError:
+            return self.issue("Invalid batch. Use calls with tool and action.")
+        if self.calls + len(batch.calls) > 8 or not (batch.calls or batch.edits or batch.draft):
+            return self.issue("No runnable calls or turn limit reached.")
+        self.calls += len(batch.calls)
+        self.edits.extend(batch.edits)
+        self.draft |= batch.draft
+        if batch.budget:
+            self.budget, self.currency = batch.budget, batch.currency
+        pending, sequence = {}, []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for call in batch.calls:
+                try:
+                    key, worker, job, ctx, source = prepare(call, self.tools, self.ctx, self.catalog)
+                except (ValueError, KeyError, TypeError) as exc:
+                    detail = (
+                        "Use the visible result and item references."
+                        if isinstance(exc, KeyError)
+                        else "Check the tool arguments."
+                    )
+                    if isinstance(exc, ValidationError):
+                        fields = self.tools[call["tool"]][0].model_fields
+                        detail += " Allowed fields: " + ", ".join(fields) + "."
+                        location = exc.errors(include_input=False)[0]["loc"]
+                        if location and location[0] in fields:
+                            detail += " Field: " + location[0]
+                    sequence.append(self.issue(detail))
+                    continue
+                if key not in pending and key not in self.keys:
+                    existing = next(
+                        (
+                            ref
+                            for ref, entry in reversed(self.catalog.entries.items())
+                            if entry["key"] == key
+                            and entry["data"]["status"] == "ok"
+                            and (
+                                datetime.now(timezone.utc) - datetime.fromisoformat(entry["at"])
+                            ).total_seconds()
+                            < 900
+                        ),
+                        None,
+                    )
+                    selections = getattr(job, "places", None)
+                    if selections:
+                        if (
+                            self.enrichment is None
+                            or job.action not in ("schedule", "revise")
+                            or ctx.previous
+                            or job.refs
+                        ):
+                            sequence.append(
+                                self.issue("Choose existing references or fresh selections for a schedule.")
+                            )
+                            continue
+                        from assistant.places import result
+
+                        options, missed = self.enrichment.resolve(selections)
+                        ctx.previous = result(
+                            "partial" if missed else "ok",
+                            "",
+                            options,
+                            facts={"unverified": missed},
+                            attribution=True,
+                        )
+                        existing = None
+                    if existing and not job.refresh:
+                        self.keys[key] = existing
+                    else:
+                        pending[key] = job, source, pool.submit(copy_context().run, perform, worker, job, ctx)
+                sequence.append(key)
+        results = []
+        for key in sequence:
+            if isinstance(key, dict):
+                results.append(key)
+                continue
+            if key in self.keys:
+                tracing.event(None, "Reused search", "reused", kind="cache")
+            else:
+                job, source, future = pending[key]
+                try:
+                    value = future.result()
+                except Exception:
+                    value = Result(
+                        status="error", message="This lookup failed. Other results are still usable."
+                    )
+                order(value, job.sort)
+                stamp = self.catalog.entries[source]["at"] if job.action == "reuse" and source else None
+                if (
+                    stamp
+                    and (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds() >= 900
+                ):
+                    for section in value.sections:
+                        section.historical = True
+                    value.message = "Earlier results. Recheck current availability. " + value.message
+                self.keys[key] = self.catalog.add(job.tool, value, key, job.limit, stamp)
+            ref = self.keys[key]
+            if ref not in self.shown:
+                self.shown.append(ref)
+            preview = self.catalog.preview(ref, min(self.previews_left, 12 // len(sequence)))
+            self.previews_left -= len(preview["options"])
+            self.statuses.append(preview["status"])
+            results.append(preview)
+        if self.draft and any(self.catalog.entries[r]["tool"] in ("flights", "stays") for r in self.shown):
+            from assistant.draft import assemble
+
+            self.summary = assemble(self)
+        return {"results": results, "edits_requested": bool(batch.edits), "draft": self.summary}
+
+    def issue(self, message):
+        self.errors.append(message)
+        return {"status": "invalid", "message": message}

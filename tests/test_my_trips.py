@@ -192,6 +192,37 @@ class Web(Accounts):
                         "https://upload.wikimedia.org.evil.test/wikipedia/commons/a.jpg"):
                 self.new(c, status=422, destinations=[dict(name="x", photo=good | dict(url=url))])
 
+    def test_chat_recommendation_is_a_snapshot(self):
+        with self.running() as c:
+            self.start(c)
+            s = self.new(c)
+            ref = dict(source="https://example.com/hotel", thumbnail="https://lh3.googleusercontent.com/room",
+                       quote="INR 12500")
+            for bad in (dict(source="javascript:alert(1)"), dict(thumbnail="https://googleusercontent.com.evil.test/x"),
+                        dict(thumbnail="https://tracker.test/x"), dict(quote="x" * 181)):
+                self.put(c, s, expect=422, reference=ref | bad)
+            saved = self.put(c, s, kind="stay", reference=ref)
+            item = c.get("/api/trips/" + saved["id"]).json()["items"][0]
+            self.assertEqual(item["status"], "planned")
+            self.assertEqual(item["reference"], ref | {"photo": None})
+
+    def test_place_search_requires_an_account_and_handles_a_provider_failure(self):
+        from providers.provider import ProviderError
+
+        with self.running() as c, patch("trips.api.sights") as search:
+            path = "/api/trips/explore"
+            body = {"destination": " Jaipur ", "query": " fort "}
+            self.assertIn(c.post(path, json=body).status_code, (401, 403))
+            self.start(c)
+            self.assertEqual(c.post(path, json=body | {"query": "x" * 101}).status_code, 422)
+            search.assert_not_called()
+            search.side_effect = ProviderError("Wikipedia", retryable=False)
+            self.assertEqual(c.post(path, json=body).status_code, 503)
+            search.assert_called_once_with("Jaipur", "fort")
+            search.side_effect = None
+            search.return_value = [{"title": "Amber Fort", "kind": "place"}]
+            self.assertEqual(c.post(path, json=body).json(), search.return_value)
+
     def test_another_account_finds_nothing(self):
         with self.running() as c:
             self.start(c)

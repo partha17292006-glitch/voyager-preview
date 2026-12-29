@@ -31,11 +31,11 @@ window.VoyagerTrips = (() => {
         return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
     }
 
-    function range(start, end) {
-        const last = {day: "numeric", month: "long", year: "numeric"};
+    function range(start, end, month = "long") {
+        const last = {day: "numeric", month, year: "numeric"};
         if (start === end) return show(start, last);
         const first = {day: "numeric"};
-        if (start.slice(0, 7) !== end.slice(0, 7)) first.month = "long";
+        if (start.slice(0, 7) !== end.slice(0, 7)) first.month = month;
         if (start.slice(0, 4) !== end.slice(0, 4)) first.year = "numeric";
         return `${show(start, first)} to ${show(end, last)}`;
     }
@@ -50,6 +50,14 @@ window.VoyagerTrips = (() => {
     // ---- Small drawings ----------------------------------------------------------------------
 
     const DRAWN = {
+        search: "M17 17l4 4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0",
+        chat: "M21 11a9 9 0 0 1-13 8l-5 2 1-5A9 9 0 1 1 21 11ZM8 10h8m-8 4h5",
+        trash: "M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7",
+        calendar: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h.1M8 17h1m3 0h1",
+        people: "M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20q0-5 8-5t8 5M17 4a4 4 0 0 1 0 8m2 3q3 1 3 5",
+        itinerary: "M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9m5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+        ideas: "M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5z",
+        right: "m9 6 6 6-6 6",
         pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0", plus: "M12 5v14M5 12h14",
         close: "M6 6l12 12M18 6 6 18", down: "M6 9l6 6 6-6",
         bag: "M9 6V4h6v2M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1M12 10v6M9 13h6",
@@ -80,6 +88,8 @@ window.VoyagerTrips = (() => {
         box.append(picture);
         return box;
     }
+
+    const root = () => document.getElementById("trip-panel")?.shadowRoot || document;
 
     // ---- Forms in a dialog -------------------------------------------------------------------
 
@@ -156,7 +166,7 @@ window.VoyagerTrips = (() => {
         form.addEventListener("input", () => { if (!problem.querySelector("button")) problem.hidden = true; });
         dialog.onclose = event => { if (event.target === dialog) dialog.remove(); };
         dialog.append(form);
-        document.querySelector(".plan-main").append(dialog);  // so the form styles of the page apply
+        root().querySelector(".plan-main").append(dialog);  // so the form styles of the page apply
         dialog.showModal();
         return dialog;
     }
@@ -322,7 +332,7 @@ window.VoyagerTrips = (() => {
     }
 
     function problem(words, ...actions) {
-        const box = document.getElementById("problem");
+        const box = root().getElementById("problem");
         box.replaceChildren(words, ...actions.flatMap(node => [" ", node]));
         box.hidden = !words;
     }
@@ -333,27 +343,27 @@ window.VoyagerTrips = (() => {
         return box;
     }
 
-    return {call, show, nextDay, between, today, range, counted, people, icon, photo, field, input, choice, button, cross,
+    return {root, call, show, nextDay, between, today, range, counted, people, icon, photo, field, input, choice, button, cross,
         ask, askWhere, askWhen, askWho, problem, signedOut};
 })();
 
 (() => {
     const list = document.getElementById("trips");
-    if (!list) return;
     const T = window.VoyagerTrips, {el, add, accountId} = window.Voyager;
 
     let draft = {notes: "", destinations: [], start: "", adults: 1, child_ages: []};  // kept when the form is closed halfway
 
-    function create() {
+    function create(created) {
         const id = crypto.randomUUID(), rows = el("div", "ask-rows"), count = el("p", "count");
-        const notes = T.input("textarea", draft.notes, {maxLength: 2000, rows: 4, placeholder: "Somewhere warm with 3 kids"});
+        const notes = T.input("textarea", draft.notes, {maxLength: 2000, rows: 3, placeholder: "Interests, budget or reminders (optional)"});
         notes.setAttribute("aria-label", "What to keep in mind (optional)");
         const counted = () => { draft.notes = notes.value; count.textContent = `${notes.value.length}/2000`; };
         notes.oninput = counted;
         counted();
         const row = (name, value, hint, act) => {
             const node = T.button("", "ask-row", act);
-            add(node, el("strong", "", name), el("span", value ? "answer" : "", value || hint));
+            add(node, T.icon({Where: "pin", When: "calendar", Who: "people"}[name]),
+                el("strong", "", name), el("span", value ? "answer" : "", value || hint), T.icon("right"));
             return node;
         };
         const draw = () => {
@@ -370,15 +380,23 @@ window.VoyagerTrips = (() => {
         draw();
         const name = document.documentElement.dataset.name;
         dialog = T.ask(`What should I keep in mind for this trip${name ? ", " + name : ""}?`,
-            [notes, count, el("p", "hint", "Have details? Share what you know."), rows], "Create", async () => {
+            [notes, count, rows], "Create", async () => {
                 const {start, destinations} = draft;
                 await T.call("POST", "/trips", {id, trip: {...draft, end: start, notes: draft.notes.trim(),
                     title: destinations[0].name.split(",")[0].slice(0, 110) + " trip"}});
+                if (created) {
+                    draft = {notes: "", destinations: [], start: "", adults: 1, child_ages: []};
+                    created(id);
+                    return;
+                }
                 location.href = "/trips/" + id;
                 return false;
             }, {kind: "create-dialog", top: add(el("span", "badge"), T.icon("bag"))});
         draw();
     }
+
+    T.create = create;
+    if (!list) return;
 
     function away(trip, today) {
         if (trip.end < today) return "";
@@ -392,9 +410,13 @@ window.VoyagerTrips = (() => {
     function row(trip, today) {
         const item = el("li", "saved-trip"), link = el("a"), words = el("span", "trip-words"), soon = away(trip, today);
         link.href = "/trips/" + trip.id;
-        add(words, el("strong", "", trip.title), el("span", "", trip.destinations.map(place => place.name.split(",")[0]).join(", ")),
-            el("span", "", T.range(trip.start, trip.end)), el("span", "", trip.items ? T.counted(trip.items, "thing") + " saved" : "Nothing added yet"));
-        add(link, add(T.photo(trip.destinations.find(place => place.photo), 500), soon && el("span", "trip-soon", soon)), words);
+        const fact = (icon, text) => add(el("span", "trip-fact"), T.icon(icon), el("span", "", text));
+        add(words, soon && el("span", "trip-soon", soon), el("strong", "", trip.title),
+            fact("pin", trip.destinations.map(place => place.name.split(",")[0]).join(", ")),
+            add(el("span", "trip-facts"), fact("calendar", T.range(trip.start, trip.end)),
+                fact("ideas", trip.items ? T.counted(trip.items, "item") + " saved" : "Nothing added yet")),
+            el("span", "open-trip", "Open trip"));
+        add(link, T.photo(trip.destinations.find(place => place.photo), 960), words);
         item.append(link);
         return item;
     }
@@ -408,11 +430,12 @@ window.VoyagerTrips = (() => {
         }
         T.problem("");
         document.getElementById("new-trip").hidden = !trips.length;
+        document.querySelector(".trips-head").hidden = !trips.length;
         if (!trips.length) {
-            const box = el("div", "empty");
-            add(box, el("h2", "", "Start your first trip"),
-                el("p", "", "Choose a place and the first day. Then add days, and fill them with places, stays and notes."),
-                T.button("Create a trip", "primary", create));
+            const box = el("section", "first-trip"), start = T.button("Create a trip", "primary", () => create());
+            start.prepend(T.icon("plus"));
+            add(box, el("h1", "", "Start your first trip"),
+                el("p", "", "Choose a destination and a start date. Save ideas, plan each day and keep your notes together."), start);
             list.replaceChildren(box);
             return;
         }
@@ -423,13 +446,16 @@ window.VoyagerTrips = (() => {
         list.replaceChildren(...groups.filter(([, found]) => found.length).map(([name, found]) => {
             const section = el("section"), rows = el("ul", "saved-trips");
             rows.append(...found.map(trip => row(trip, today)));
-            add(section, el("h2", "", name), rows);
+            if (name !== "Past") rows.classList.add("upcoming");
+            add(section, add(el("div", "trip-group"), el("h2", "", name),
+                el("span", "atlas-count", T.counted(found.length, "trip"))), rows);
             return section;
         }));
     }
 
     if (!accountId) { list.replaceChildren(T.signedOut()); return; }
-    document.getElementById("new-trip").onclick = create;
+    document.getElementById("new-trip").prepend(T.icon("plus"));
+    document.getElementById("new-trip").onclick = () => create();
     window.addEventListener("pageshow", event => { if (event.persisted) draw(); });
     draw();
 })();

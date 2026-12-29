@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 280" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <linearGradient id="water">
+      <stop stop-color="#083f37"/><stop offset="1" stop-color="#258679"/>
+    </linearGradient>
+    <pattern id="lines" width="150" height="15" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+      <path d="M0 8Q38 1 75 8T150 8" fill="none" stroke="#b7e5d8" stroke-opacity=".2"/>
+    </pattern>
+    <path id="shore" d="M440 -84C508 79 671 14 647 85S502 185 551 266 902 218 874 165 990 68 1039 122 1138 204 1225 86"/>
+  </defs>
+  <path fill="url(#water)" d="M0 0h1120v280H0z"/>
+  <path fill="url(#lines)" d="M0 0h1120v280H0z"/>
+  <path fill="#195b54" d="M440 -84C508 79 671 14 647 85S502 185 551 266 902 218 874 165 990 68 1039 122 1138 204 1225 86V-100Z"/>
+  <g fill="none" stroke="#91cbbb" stroke-opacity=".36">
+    <use href="#shore"/><use href="#shore" y="-8"/><use href="#shore" y="-16"/><use href="#shore" y="-24"/>
+    <use href="#shore" y="-32"/><use href="#shore" y="-40"/><use href="#shore" y="-48"/><use href="#shore" y="-56"/>
+  </g>
+  <path d="M510 288C790 210 651 96 803 135S909 50 985 74" fill="none" stroke="#fcf0c4" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 9"/>
+  <circle cx="803" cy="135" r="8" fill="#ffdb98" stroke="#154b41" stroke-width="3"/>
+  <path d="m973 54 41 30-24-3-17 15 6-20z" fill="#ffdb98"/>
+</svg>

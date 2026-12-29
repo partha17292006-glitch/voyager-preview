@@ -16,14 +16,13 @@
     <link rel="stylesheet" href="/assets/place-media.css">
     <script src="/assets/place-media.js" defer></script>
     <script src="/assets/appearance.js"></script>
-    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/shared.js" defer></script>
     <script src="/assets/finder.js" defer></script>
     <script src="/assets/hotels.js" defer></script>
     <script src="/assets/logout.js" defer></script>
 </head>
-<body>
+<body class="planning-form">
     <header class="plan-top">
         <a class="brand" href="/" aria-label="Voyager home">
             <span class="brand-mark" aria-hidden="true"></span>
@@ -38,10 +37,10 @@
 
     <main class="plan-main" data-view="form">
         <div class="plan-hero">
-            <img src="/assets/amalfi-coast.webp" alt="">
             <div class="plan-hero-text">
+                <span class="kicker">Trip planning</span>
                 <h1>Hotels</h1>
-                <p class="lead">Find places to stay for your dates, with your budget and must-haves.</p>
+                <p class="lead">Find a stay that fits your dates, budget and must-haves.</p>
             </div>
         </div>
         <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
@@ -51,22 +50,22 @@
             <form id="finder-form" novalidate autocomplete="off">
                 <div class="card search-card" role="group" aria-labelledby="stay-title">
                     <div class="notice problem" id="form-summary" role="alert" hidden></div>
-                    <h3 class="card-title" id="stay-title">Your stay <span class="tag needed">Needed</span></h3>
+                    <h3 class="card-title" id="stay-title">Your stay <span class="tag needed">Required</span></h3>
                     <div class="trip-grid">
                         <div class="field wide">
-                            <label for="place">Where</label>
+                            <label for="place"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> Where</label>
                             <input id="place" name="place" maxlength="200" placeholder="City, town or area" required>
                         </div>
                         <div class="field">
-                            <label for="check_in">Check-in</label>
+                            <label for="check_in"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Check-in</label>
                             <input id="check_in" name="check_in" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="check_out">Check-out</label>
+                            <label for="check_out"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Check-out</label>
                             <input id="check_out" name="check_out" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="adults">Adults</label>
+                            <label for="adults"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Adults</label>
                             <div class="stepper">
                                 <button type="button" data-step="adults" data-change="-1" aria-label="One adult fewer">&minus;</button>
                                 <input id="adults" name="adults" type="number" inputmode="numeric" min="1" max="9" step="1" value="1" required>
@@ -74,7 +73,7 @@
                             </div>
                         </div>
                         <div class="field">
-                            <label for="child_count">Children</label>
+                            <label for="child_count"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Children</label>
                             <div class="stepper">
                                 <button type="button" data-step="child_count" data-change="-1" aria-label="One child fewer">&minus;</button>
                                 <select id="child_count" name="child_count">
@@ -88,6 +87,20 @@
                     <div class="grid" id="child-ages" role="group" aria-label="Children's ages"></div>
                     <p class="visually-hidden" role="status" id="traveler-count"></p>
                 </div>
+
+                <aside class="plan-guide" aria-labelledby="guide-title">
+                    <span class="kicker">Before you start</span>
+                    <h3 id="guide-title">Find the right stay</h3>
+                    <p>Set a budget for the whole stay in More options. Choose only the facilities you need at every hotel.</p>
+                    <div class="guide-steps">
+                        <h4>How it works</h4>
+                        <ol>
+                            <li>Choose a location and dates</li>
+                            <li>Add everyone staying with you</li>
+                            <li>Compare prices and amenities</li>
+                        </ol>
+                    </div>
+                </aside>
 
                 <details class="card part" id="more-options">
                     <summary>
@@ -134,11 +147,12 @@
                     </fieldset>
                 </details>
 
-                <div class="actions">
+                <div class="plan-bar">
+                    <p id="trip-line"></p>
                     <button class="primary" id="find" type="submit">Find hotels</button>
+                    <p class="hint">What you type is used to find the place and is not saved.</p>
+                    <div class="notice problem" id="check-problem" role="alert" hidden></div>
                 </div>
-                <p class="hint">What you type is used to find the place and is not saved.</p>
-                <div class="notice problem" id="check-problem" role="alert" hidden></div>
             </form>
         </section>
 

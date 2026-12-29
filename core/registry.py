@@ -67,6 +67,8 @@ class Tool:
 
 
 class Registry:
+    always_answers = False  # True: the last model step loses its tools and must reply from what was found.
+
     def __init__(self, tools=()):
         self._tools = {}
         for tool in tools:
@@ -127,7 +129,10 @@ class Registry:
                     if hasattr(travel, "record"):
                         first = exc.errors(include_input=False, include_url=False, include_context=False)[0]
                         path = ".".join(map(str, first["loc"]))
-                        issue = f"Check {path} ({first['type']}). Nothing ran or was saved. Resend the complete call." if first["type"] != "extra_forbidden" else None
+                        issue = f"Check {path} ({first['type']}). Nothing ran or was saved. Resend the complete call."
+                        if first["type"] == "extra_forbidden":  # Name the valid fields, never the model's invented one.
+                            issue = ("Invalid arguments: one field does not exist. Nothing ran or was saved. Resend the complete "
+                                     "call with only these fields: " + ", ".join(spec.arguments.model_fields) + ".") if len(first["loc"]) == 1 else None
             if key is None:
                 error = issue or ("Invalid arguments. Check the tool schema." if spec else "Unavailable tool.")
                 tracing.event(node, spec.name if spec else "Unknown tool", "failed", kind="tool", reason=error)

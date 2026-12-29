@@ -1,0 +1,97 @@
+/* Conversation and its optional itinerary. */
+#trip-panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: var(--dock, 100%);
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--canvas);
+    border-left: 1px solid var(--border);
+    scroll-padding-top: 128px;
+}
+#open-planner, .option-actions button.save-to-trip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 42px;
+    padding: 0 15px;
+    background: var(--green);
+    color: var(--canvas);
+    border: 0;
+    border-radius: var(--control);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+#open-planner:hover, .option-actions button.save-to-trip:hover { background: var(--green-dark); }
+#open-planner[aria-expanded="true"] { background: var(--sage); color: var(--green); }
+#open-planner svg, .save-to-trip svg { width: 18px; height: 18px; }
+.chat-head #open-planner { width: auto; padding-inline: 12px; font-size: 14px; }
+@container planner (max-width: 390px) {
+    .chat-head #open-planner span { display: none; }
+    .chat-head #open-planner { width: 40px; padding: 0; }
+    .chat-head h2 { font-size: 16px; }
+}
+.planner-welcome { padding: 16vh 24px 36px; text-align: center; text-wrap: balance; }
+.planner-welcome::before { content: ""; display: block; margin: 0 auto 20px; width: 54px; height: 54px; background: url("compass.svg") center / contain no-repeat; }
+.planner-welcome h2 { font: 400 clamp(40px,4.3vw,64px)/1.06 var(--display); letter-spacing: -.055em; margin: 12px 0 0; overflow-wrap:anywhere; }
+.planner-welcome p { line-height: 1.55; color: var(--muted); max-width: 29em; margin: 16px auto; }
+.planner-welcome div { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.planner-welcome button { color: var(--green); background: var(--surface); border: 1px solid var(--border); border-radius: var(--control); min-height: 44px; padding: 0 16px; font-weight: 600; }
+.planner-welcome button:hover { color: var(--canvas); background: var(--green); }
+.workspace:has(#prompt:not(:placeholder-shown)) .planner-welcome div { display: none; }
+#trip-divider { display: none; }
+@media (min-width: 901px) {
+    .app {
+        --plan-rail: min(var(--rail), 21vw);
+        --dock: clamp(374px, var(--trip-width, clamp(414px, 38vw, 660px)), 100vw - var(--plan-rail) - 420px);
+    }
+    html[data-rail="folded"] .app { --plan-rail: 0px; }
+    html .app.planning { padding-right: var(--dock); grid-template-columns: var(--plan-rail) minmax(0, 1fr); }
+    .planning .sidebar { width: 100%; }
+    .planning #chat-shrink { display: none; }
+    .planning #trip-divider {
+        display: grid; place-items: center; position: fixed; z-index: 6;
+        inset: 0 var(--dock) 0 auto; width: 18px; transform: translateX(50%);
+        cursor: col-resize; touch-action: none; outline: none;
+    }
+    #trip-divider::after {
+        content: ""; width: 4px; height: 52px; border-radius: 4px;
+        background: var(--muted); box-shadow: 0 0 0 3px var(--canvas);
+    }
+    #trip-divider:is(:hover, :focus-visible, :active)::after { background: var(--green); width: 6px; }
+    .app.planning.resizing-trip { transition: none; cursor: col-resize; user-select: none; }
+}
+@media (min-width: 901px) and (max-width: 1179px) {
+    .app { --plan-rail: 0px; }
+    .planning .sidebar, .planning #rail-toggle { visibility: hidden; }
+    .planning #rail-toggle { display: none; }
+}
+@media (max-width: 900px) {
+    #trip-panel { z-index: 100; border: 0; }
+}
+@media (max-width: 1160px) {
+    .topbar-inner:has(#open-planner:not([hidden])) #chat-shrink span,
+    .topbar-inner:has(#open-planner:not([hidden])) #flow-toggle span { display: none; }
+}
+@media (max-width: 800px) {
+    #open-planner { padding-inline: 12px; font-size: 14px; }
+    .topbar-inner:has(#open-planner:not([hidden])) #edit-trip { font-size: 0; gap: 0; }
+}
+.planning .topbar #edit-trip { margin-left: 0; }
+.planning .conversation.has-plan { display: block; }
+.planning #trip-plan { position: static; }
+.planning .topbar #flow-toggle span { display: none; }
+.planning .topbar #edit-trip { font-size: 0; gap: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .app:not(.flow-open) { transition: grid-template-columns .28s var(--ease), padding-right .28s var(--ease); }
+    #trip-divider { transition: transform .28s var(--ease); }
+    #trip-panel { transition: transform .28s var(--ease), display .28s allow-discrete; }
+    #trip-panel[hidden] { transform: translateX(100%); pointer-events: none; }
+    @starting-style {
+        .planning #trip-divider { transform: translateX(calc(50% + var(--dock))); }
+        #trip-panel:not([hidden]) { transform: translateX(100%); }
+    }
+}

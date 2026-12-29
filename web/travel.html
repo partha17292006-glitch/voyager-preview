@@ -14,13 +14,12 @@
     <link rel="stylesheet" href="/assets/plan.css">
     <link rel="stylesheet" href="/assets/travel.css">
     <script src="/assets/appearance.js"></script>
-    <link rel="preload" href="/assets/fonts/fraunces-roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/assets/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <script src="/assets/shared.js" defer></script>
     <script src="/assets/travel.js" defer></script>
     <script src="/assets/logout.js" defer></script>
 </head>
-<body>
+<body class="planning-form">
     <header class="plan-top">
         <a class="brand" href="/" aria-label="Voyager home">
             <span class="brand-mark" aria-hidden="true"></span>
@@ -35,10 +34,10 @@
 
     <main class="plan-main" data-view="form">
         <div class="plan-hero">
-            <img src="/assets/amalfi-coast.webp" alt="">
             <div class="plan-hero-text">
+                <span class="kicker">Trip planning</span>
                 <h1>Route planner</h1>
-                <p class="lead">See ways to get from your door to your destination by cab, train and flight, cheapest first.</p>
+                <p class="lead">Compare door-to-door routes by cab, train and flight, cheapest first.</p>
             </div>
         </div>
         <noscript><p class="notice problem">This page needs JavaScript.</p></noscript>
@@ -48,22 +47,22 @@
             <form id="travel-form" novalidate autocomplete="off">
                 <div class="card search-card" role="group" aria-labelledby="journey-title">
                     <div class="notice problem" id="form-summary" role="alert" hidden></div>
-                    <h3 class="card-title" id="journey-title">Your journey <span class="tag needed">Needed</span></h3>
+                    <h3 class="card-title" id="journey-title">Your journey <span class="tag needed">Required</span></h3>
                     <div class="trip-grid">
                         <div class="field full">
-                            <label for="from">From</label>
+                            <label for="from"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> From</label>
                             <input id="from" name="from" maxlength="200" placeholder="Your area, town or address" required>
                         </div>
                         <div class="field full">
-                            <label for="to">To</label>
+                            <label for="to"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg> To</label>
                             <input id="to" name="to" maxlength="200" placeholder="Where you are going" required>
                         </div>
                         <div class="field date-field">
-                            <label for="date">Travel date</label>
+                            <label for="date"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"/></svg> Travel date</label>
                             <input id="date" name="date" type="date" required>
                         </div>
                         <div class="field">
-                            <label for="adults">Adults</label>
+                            <label for="adults"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Adults</label>
                             <div class="stepper">
                                 <button type="button" data-step="adults" data-change="-1" aria-label="One adult fewer">&minus;</button>
                                 <input id="adults" name="adults" type="number" inputmode="numeric" min="1" max="9" step="1" value="1" required>
@@ -71,7 +70,7 @@
                             </div>
                         </div>
                         <div class="field">
-                            <label for="child_count">Children</label>
+                            <label for="child_count"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg> Children</label>
                             <div class="stepper">
                                 <button type="button" data-step="child_count" data-change="-1" aria-label="One child fewer">&minus;</button>
                                 <select id="child_count" name="child_count">
@@ -85,6 +84,20 @@
                     <div class="grid" id="child-ages" role="group" aria-label="Children's ages"></div>
                     <p class="visually-hidden" role="status" id="traveler-count"></p>
                 </div>
+
+                <aside class="plan-guide" aria-labelledby="guide-title">
+                    <span class="kicker">Before you start</span>
+                    <h3 id="guide-title">Choose your route</h3>
+                    <p>Use an address or a neighbourhood at each end to compare the whole journey, including local transfers.</p>
+                    <div class="guide-steps">
+                        <h4>How it works</h4>
+                        <ol>
+                            <li>Add your start and end points</li>
+                            <li>Set a travel date and any limits</li>
+                            <li>Compare total cost and travel time</li>
+                        </ol>
+                    </div>
+                </aside>
 
                 <details class="card part" id="more-options">
                     <summary>
@@ -124,11 +137,12 @@
                     <label class="tick"><input type="checkbox" id="no_night_cabs" name="no_night_cabs"> No cabs at night (11 pm to 5 am)</label>
                 </details>
 
-                <div class="actions">
+                <div class="plan-bar">
+                    <p id="trip-line"></p>
                     <button class="primary" id="find" type="submit">Find routes</button>
+                    <p class="hint">What you type is used to find the places and is not saved.</p>
+                    <div class="notice problem" id="check-problem" role="alert" hidden></div>
                 </div>
-                <p class="hint">What you type is used to find the places and is not saved.</p>
-                <div class="notice problem" id="check-problem" role="alert" hidden></div>
             </form>
         </section>
 

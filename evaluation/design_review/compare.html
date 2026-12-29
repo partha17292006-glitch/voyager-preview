@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voyager · Design review</title>
+<link rel="icon" href="/assets/compass.svg">
+<link rel="stylesheet" href="/review/compare.css">
+<script defer src="/review/compare.js"></script>
+</head>
+<body>
+<header>
+    <div class="brand"><img src="/assets/compass.svg" width="31" height="31" alt="">Voyager.<span>Design review</span></div>
+    <div class="tools">
+        <div class="devices" role="group" aria-label="Preview size">
+            <button id="desktop" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3M7 21h10"/></svg>Desktop</button>
+            <button id="phone" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 19h2"/></svg>Phone</button>
+        </div>
+        <button id="theme" aria-pressed="false" aria-label="Dark preview" title="Dark preview"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg></button>
+        <button id="summary">My picks <span id="count">0 / 6</span></button>
+    </div>
+</header>
+<main>
+    <nav aria-label="Compare screens"></nav>
+    <div class="versions"></div>
+    <div class="foot">
+        <p id="hint">Scroll inside either preview. Use Expand to inspect it at full size.</p>
+        <button id="next">Next screen <span>→</span></button>
+    </div>
+    <p class="note">Local design preview with sample data. Sign-in, searches and trip changes are off. Picks stay in this browser.</p>
+</main>
+<template>
+    <article>
+        <div class="label">
+            <span class="letter"></span><h2></h2>
+            <button class="expand"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg><span>Expand</span></button>
+            <button class="choose" aria-pressed="false"></button>
+        </div>
+        <div class="window"><iframe></iframe></div>
+    </article>
+</template>
+<dialog aria-labelledby="picks-heading">
+    <button id="close" aria-label="Close picks">×</button>
+    <h2 id="picks-heading">Your Voyager picks</h2>
+    <p>Select a screen to revisit it. Copy your choices to share them in chat.</p>
+    <div id="list"></div>
+    <button id="copy">Copy picks</button>
+    <textarea aria-label="Picks to copy" hidden readonly></textarea>
+</dialog>
+<output role="status" hidden></output>
+</body></html>

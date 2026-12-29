@@ -17,13 +17,29 @@ def page(title, lat, lon, file="View.jpg", folder="commons"):
 
 class Suggestions(unittest.TestCase):
     def setUp(self):
-        for name in ("_places", "_photos"):
+        for name in ("_places", "_photos", "_sights"):
             self.enterContext(patch.object(places, name, places.Remembered()))
         self.found = self.enterContext(patch.object(places, "autocomplete", return_value=[]))
         self.wiki = self.enterContext(patch.object(places, "request_json", return_value={}))
 
     def names(self, typed):
         return [place["name"] for place in places.suggest(typed)]
+
+    def test_picker_excludes_distant_results_and_keeps_credits(self):
+        self.wiki.return_value = {"query": {"pages": [
+            page("Jaipur", 26.9, 75.8), page("Other city", 28.6, 77.2),
+            page("Market", 26.92, 75.8, folder="en"), page("Fort", 26.9, 75.8), {"title": "No map"}
+        ]}}
+        rows = places.sights("Jaipur, India", "")
+        self.assertEqual([p["title"] for p in rows], ["Fort", "Market"])
+        self.assertNotIn("photo", rows[1]["reference"])
+        image = rows[0]["reference"]["photo"]
+        self.assertTrue(image["credit"].endswith("File:View.jpg"))
+        self.assertNotIn("utm_", image["url"])
+        places.sights("JAIPUR, India", "")
+        self.wiki.assert_called_once()
+        places.sights("Jaipur, India", "museum")
+        self.assertIn("museum", self.wiki.call_args.kwargs["params"]["gsrsearch"])
 
     def test_towns_and_states_but_no_streets(self):
         self.found.return_value = [

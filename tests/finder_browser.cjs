@@ -60,16 +60,33 @@ async function itinerary(page, origin, heading) {
     assert(tops.length === 4 && new Set(tops).size === 1, "four in one row " + tops);
     await page.locator(".plan-ways a", {hasText: "Itinerary"}).click();
     await heading("Itinerary");
+    await checkPlanner(page);
     await page.click("#find");
     for (const id of ["place", "first_day", "last_day"]) {
         assert.equal(await page.getAttribute("#" + id, "aria-invalid"), "true", id);
     }
     await page.click("#more-options summary");
     await layout(page, "itinerary form");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 759, 760, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        const clipped = await page.locator("#pace").evaluate(select => {
+            const style = getComputedStyle(select);
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.font = style.font;
+            const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return [...select.options].filter(o => ctx.measureText(o.label).width > room).map(o => o.label);
+        });
+        assert.deepEqual(clipped, [], "Pace options must fit at " + width);
+    }
     await page.fill("#place", "Testpur");
     await page.fill("#first_day", day(30));
+    await page.fill("#last_day", day(30));
+    assert(!(await page.innerText("#trip-line")).includes(" – "), "Show a single day only once");
+    assert.equal(await page.locator("#more-line").textContent(), "Any interests");
     await page.fill("#last_day", day(32));
     await page.selectOption("#pace", "packed");
+    assert.match(await page.innerText("#trip-line"), /Testpur.* – .*Packed: 4 visits a day/);
     await page.fill("#interest_1", "old temples");
     await page.click("#find");
     await heading("Your days");
@@ -106,6 +123,18 @@ async function itinerary(page, origin, heading) {
     await layout(page, "itinerary long words");
 }
 
+async function checkPlanner(page) {
+    assert(await page.isVisible(".plan-bar #find"));
+    assert(await page.isVisible(".plan-guide .guide-steps"));
+    assert(await page.evaluate(() => document.querySelector(".plan-guide").getBoundingClientRect().left >
+        document.querySelector(".search-card").getBoundingClientRect().right));
+    await page.setViewportSize({width:390,height:844});
+    assert(await page.isHidden(".guide-steps"));
+    assert(await page.isVisible(".plan-guide p"));
+    assert(await page.evaluate(() => document.querySelector("#find").getBoundingClientRect().bottom <= innerHeight));
+    await page.setViewportSize({width:1280,height:900});
+}
+
 async function run(browser, origin) {
     const context = await browser.newContext({viewport: {width: 1280, height: 900}, reducedMotion: "reduce"});
     const page = await context.newPage(), errors = [];
@@ -135,6 +164,7 @@ async function run(browser, origin) {
     await page.setViewportSize({width: 1280, height: 900});
     await page.locator(".plan-ways a", {hasText: "Hotels"}).click();
     await heading("Hotels");
+    await checkPlanner(page);
     assert.equal(await page.getAttribute(".back-link", "href"), "/");
 
     await page.click("#find");
@@ -147,6 +177,7 @@ async function run(browser, origin) {
     await page.fill("#place", "Testpur");
     await page.fill("#check_in", day(30));
     await page.fill("#check_out", day(32));
+    assert.match(await page.innerText("#trip-line"), /Testpur.*1 traveler/);
     await page.fill("#budget", "4,200");
     await page.check('input[value="wifi"]');
     assert((await page.innerText("#more-line")).includes("₹4,200"));

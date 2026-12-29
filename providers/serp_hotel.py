@@ -30,8 +30,9 @@ def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None 
         tax_inclusive = price is not None
         if price is None:
             price = number(total_rate.get("extracted_lowest"))
+        hotel_class = text(property_data.get("hotel_class"))
         details = [
-            text(property_data.get("hotel_class")),
+            hotel_class,
             text(property_data.get("description"))[:240],
             *strings(property_data.get("amenities"))[:12],
             *(text(place.get("name")) for place in objects(property_data.get("nearby_places"))[:5]),
@@ -41,6 +42,7 @@ def serp_hotel(trip: Trip, check_in: date, check_out: date, country: str | None 
         hotels.append(HotelOption(
             id=option_id("hotel", name.casefold(), text(property_data.get("property_token")) or address.casefold()),
             title=name,
+            hotel_class=hotel_class or None,
             coordinates=coordinates(property_data),
             tax_inclusive=tax_inclusive,
             reviews=int(number(property_data.get("reviews")) or 0) or None,

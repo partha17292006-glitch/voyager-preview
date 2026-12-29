@@ -205,6 +205,7 @@ class PlaceOption(Option):
 
 
 class HotelOption(PlaceOption):
+    hotel_class: str | None = None
     free_cancellation: bool | None = None
     check_in_time: str | None = None
     check_out_time: str | None = None
@@ -220,6 +221,8 @@ class HotelOption(PlaceOption):
 
 
 class ActivityOption(PlaceOption):
+    photo: dict[str, str] | None = Field(None, exclude_if=lambda v: v is None)
+    guide_urls: list[str] = Field(default_factory=list, max_length=6)
     operating_hours: dict[str, str] = Field(default_factory=dict)
     visit_minutes: int = Field(90, ge=1, le=1440)
     kind: Literal["activity"] = "activity"
@@ -326,7 +329,16 @@ class FormSearch(BaseModel):
                         "flight_preferences", "hotel_preferences", "activity_preferences"]] = Field(default_factory=list)
 
 
+class Attachment(BaseModel):
+    trip_id: UUID
+    revision: int = Field(ge=1)
+    day: date
+    item_id: UUID | None = None
+
+
 class ChatRequest(BaseModel):
+    attachment: Attachment | None = Field(None, exclude_if=lambda v: v is None)
+    discussion: str | None = Field(None, max_length=180000, exclude_if=lambda v: v is None)
     search: FormSearch | None = None
     select_plan_id: str | None = Field(None, min_length=1, max_length=150)
     select_hotel_id: str | None = Field(None, min_length=1, max_length=150)
@@ -338,6 +350,7 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    assistant: dict | None = Field(None, exclude_if=lambda v: v is None)
     completion: dict | None = None
     trip_plan: dict | None = None
     comparison: Comparison | None = None
