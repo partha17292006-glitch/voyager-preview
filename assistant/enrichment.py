@@ -102,6 +102,12 @@ class Enrichment:
 
             fresh = [k for k in picks if k not in self.points]
             self.points.update(parallel(locate, fresh))
+            if lost := {k: picks[k][:2] for k in fresh if not self.points[k]}:
+                try:
+                    placed = discovery.articles(list(lost.values()))
+                    self.points.update({k: placed.get(pick) for k, pick in lost.items()})
+                except (ProviderError, TimeoutError, ValidationError, TypeError, KeyError, ValueError):
+                    tracing.event(None, "Optional place articles unavailable", "skipped")
             found = [self.points[k] for k in fresh if self.points[k]]
             if found:
                 try:

@@ -129,10 +129,83 @@ class WebDiscovery(unittest.TestCase):
         self.geocode.return_value["results"].append(label)
         point = discovery.named_landmark("Odisha", "Konark Sun Temple")
         self.assertEqual(point.coordinates, (sight["lat"], sight["lon"]))
-        label["result_type"] = "amenity"
+        label["result_type"] = "amenity"  # two entries for one spot
+        self.assertEqual(discovery.named_landmark("Odisha", "Konark Sun Temple").coordinates, point.coordinates)
+        label.update(category="tourism.sights", lat=sight["lat"] + 0.1)  # two sights, 11 km apart
         self.assertIsNone(discovery.named_landmark("Odisha", "Konark Sun Temple"))
-        label.update(result_type="suburb", lat=sight["lat"] + 0.01)
-        self.assertIsNone(discovery.named_landmark("Odisha", "Konark Sun Temple"))
+
+    def test_a_famous_place_is_found_among_its_namesakes(self):
+        def row(name, category, lat, lon, importance=0.0, **where):
+            where = dict(city="Jaipur", state="Rajasthan", result_type="amenity") | where
+            rank = {"importance": importance}
+            return dict(name=name, category=category, lat=lat, lon=lon, place_id=f"{lat}", rank=rank, **where)
+
+        # As Geoapify answered on 30 December 2026.
+        for area, name, rows, expected in (
+            (
+                "Agra",
+                "Taj Mahal",
+                [row("Taj Mahal", "building", 27.175, 78.0421, 0.58, city="Agra"),
+                 row("Taj Mahal", None, 27.1681, 78.036, 0.17, city="Agra"),
+                 row("Taj Mahal South Gate", None, 27.1712, 78.0429, city="Agra")],
+                27.175,
+            ),
+            (
+                "Jaipur",
+                "Jal Mahal",
+                [row("Jal Mahal", "catering.restaurant", 26.9422, 75.8375),
+                 row("Jal Mahal", "tourism.attraction", 26.9534, 75.8461)],
+                26.9534,
+            ),
+            (  # the city field holds the municipal corporation, and Jaipur is the district
+                "Jaipur",
+                "Amber Fort",
+                [row("Amber Fort", "tourism.sights.archaeological_site", 26.9863, 75.8507, 0.4,
+                     city="Jaipur Municipal Corporation", state_district="Jaipur")],
+                26.9863,
+            ),
+            (  # a park is mapped as an area
+                "Lakhimpur Kheri",
+                "Dudhwa National Park",
+                [row("Dudhwa National Park", "national_park", 28.5, 80.66, 0.41, city=None, result_type="county",
+                     state_district="Lakhimpur Kheri")],
+                28.5,
+            ),
+        ):
+            with self.subTest(name=name):
+                self.geocode.return_value = {"results": rows}
+                self.assertEqual(discovery.named_landmark(area, name).coordinates[0], expected)
+
+    def test_an_article_with_that_name_and_area_places_what_the_map_calls_something_else(self):
+        self.search.return_value["results"] = [
+            guide("https://a.example/", "Rumi Darwaza, Lucknow. Mint Fort, Lucknow. Old Gate, Lucknow. Far Gate, Lucknow.")
+        ]
+        pages = [
+            dict(title="Rumi Darwaza", extract="An imposing gateway in Lucknow, India.", coordinates=[dict(lat=26.87, lon=80.91)]),
+            dict(title="Old Gate (Lucknow)", extract="A gate in Lucknow.", coordinates=[dict(lat=26.8, lon=80.9)]),
+            dict(title="Mint Fort", extract="A fort in Lucknow."),  # no location
+            dict(title="Far Gate", extract="A gate in Peru.", coordinates=[dict(lat=-12, lon=-77)]),
+        ]
+        asked = []
+
+        def answer(provider, method, url, **kwargs):
+            if "wikipedia" not in url:
+                return {"results": []}
+            asked.append(kwargs["params"]["titles"])
+            return {"query": {"redirects": [{"from": "Old Gate", "to": "Old Gate (Lucknow)"}], "pages": pages}}
+
+        self.geocode.side_effect = answer
+        names = ["Rumi Darwaza", "Old Gate", "Mint Fort", "Far Gate"]
+        enrich = Enrichment(self.research(), "gates")
+        with patch("assistant.enrichment.landmark_photos", return_value=[None, None]):
+            options, missed = enrich.resolve([f"{name} | Lucknow | w1" for name in names])
+        self.assertEqual([o.title for o in options], ["Rumi Darwaza", "Old Gate"])
+        self.assertEqual(options[0].coordinates, (26.87, 80.91))
+        self.assertIn("wikipedia.org/wiki/Rumi_Darwaza", options[0].source_url)
+        self.assertEqual(missed, ["Mint Fort", "Far Gate"])
+        self.assertEqual(asked, ["|".join(names)], "one request for all of them")
+        self.geocode.side_effect = ProviderError("Wikipedia", retryable=True)
+        self.assertEqual(Enrichment(self.research(), "").resolve(["Mint Fort | Lucknow | w1"]), ([], ["Mint Fort"]))
 
     def test_ambiguous_or_unverified_names_never_create_cards(self):
         self.geocode.return_value["results"].append(
@@ -151,7 +224,7 @@ class WebDiscovery(unittest.TestCase):
         )
         self.assertEqual(options, [])
         self.assertEqual(missed, ["Missing", "Konark Sun Temple", "Konark Sun Temple"])
-        self.geocode.assert_called_once()
+        self.assertEqual(self.geocode.call_count, 2)  # the map, then one article lookup for what it missed
         self.geocode.return_value = {
             "results": [dict(name="Konark Sun Temple Road", result_type="street", lat=20, lon=85)]
         }

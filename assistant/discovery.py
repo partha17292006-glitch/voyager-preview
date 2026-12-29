@@ -15,6 +15,7 @@ PLACES_URL = "https://api.geoapify.com/v2/places"
 OSM = "https://www.openstreetmap.org/copyright"
 # Geoapify scores: how well a result matches the text, and how well known the place is, both from 0 to 1.
 CONFIDENT = 0.5  # "uttar predesh" gives small towns at 0.25
+SAME_SPOT_KM = 1  # entries this close with one name are parts of one place
 BETTER_KNOWN = 0.1  # Paris in France is 0.37 above Paris in Texas; towns called Bandra are level
 BOUNDARIES = {"city", "suburb", "district", "neighbourhood", "village", "town"} | REGIONS
 
@@ -95,12 +96,28 @@ def map_link(coords):
     return "https://www.openstreetmap.org/?" + urlencode({"mlat": coords[0], "mlon": coords[1]})
 
 
+def canonical(value):
+    return " ".join(value.replace("’", "'").casefold().split())
+
+
+def standout(matches) -> ActivityOption | None:
+    """The one place meant by a name that several map entries share, or None when the map cannot tell."""
+    if not matches:
+        return None
+    best, *others = sorted(matches, key=lambda m: -m[1])
+    if not others or best[1] - others[0][1] >= BETTER_KNOWN:
+        return best[0]
+    sights = [option for option, _ in matches if option.details[0].startswith("tourism.")]
+    if len(sights) == 1:
+        return sights[0]
+    chosen = (sights or [best[0]])[0]
+    if all(distance(chosen.coordinates, option.coordinates) <= SAME_SPOT_KM for option, _ in matches):
+        return chosen
+    return None
+
+
 def named_landmark(area: str, name: str) -> ActivityOption | None:
-    """Require one exact name and matching location in the provider's address fields."""
-
-    def canonical(value):
-        return " ".join(value.replace("’", "'").casefold().split())
-
+    """Require the exact name and matching location in the provider's address fields."""
     scope = {canonical(part) for part in area.split(",") if part.strip()}
     if not scope:
         return None
@@ -119,13 +136,10 @@ def named_landmark(area: str, name: str) -> ActivityOption | None:
     if data.get("error") or not isinstance(data.get("results"), list):
         raise ProviderError("Geoapify", retryable=False)
     matches = {}
-    kinds = {}
     for row in objects(data["results"]):
         coords = point((row.get("lat"), row.get("lon")))
         title = text(row.get("name"))
-        if not coords or row.get("result_type") not in {"amenity", "city", "suburb", "village", "town"}:
-            continue
-        if canonical(title) != canonical(name):
+        if not coords or canonical(title) != canonical(name):
             continue
         regions = {
             canonical(text(row.get(k)))
@@ -134,6 +148,7 @@ def named_landmark(area: str, name: str) -> ActivityOption | None:
                 "county",
                 "suburb",
                 "district",
+                "state_district",
                 "state",
                 "country",
                 "village",
@@ -145,8 +160,7 @@ def named_landmark(area: str, name: str) -> ActivityOption | None:
             continue
         key = text(row.get("place_id")) or f"{title.casefold()}:{coords[0]:.4f}:{coords[1]:.4f}"
         link = map_link(coords)
-        kinds[key] = row["result_type"]
-        matches[key] = ActivityOption(
+        option = ActivityOption(
             id=option_id("activity", "geoapify", key),
             title=title,
             coordinates=coords,
@@ -155,21 +169,54 @@ def named_landmark(area: str, name: str) -> ActivityOption | None:
             media=PlaceMedia(maps_url=link),
             details=[text(row.get("category")) or "Map location", text(row.get("formatted"))[:180]],
         )
-    if len(matches) == 1:
-        return next(iter(matches.values()))
-    # Some attractions are also mapped as a neighborhood with the same name.
-    # Collapse only co-located area labels into one categorized visitor attraction.
-    attractions = [
-        o for k, o in matches.items() if kinds[k] == "amenity" and o.details[0].startswith("tourism.")
-    ]
-    if len(attractions) == 1:
-        sight = attractions[0]
-        if all(
-            o is sight or (kinds[k] == "suburb" and distance(sight.coordinates, o.coordinates) <= 0.1)
-            for k, o in matches.items()
-        ):
-            return sight
-    return None
+        matches[key] = option, number(mapping(row.get("rank")).get("importance")) or 0
+    return standout(matches.values())
+
+
+def articles(picks) -> dict:
+    """Places the map lists under another name: the article called exactly that, if its opening names the area too."""
+    data = request_json(
+        "Wikipedia",
+        "GET",
+        "https://en.wikipedia.org/w/api.php",
+        headers={"User-Agent": "Voyager travel planner/1.0"},
+        params={
+            "action": "query",
+            "format": "json",
+            "formatversion": 2,
+            "redirects": 1,
+            "titles": "|".join(dict.fromkeys(name for name, _ in picks)),
+            "prop": "coordinates|extracts",
+            "colimit": "max",
+            "exintro": 1,
+            "explaintext": 1,
+            "exlimit": "max",
+        },
+    )
+    answer = mapping(data.get("query"))
+    follows = {row.get("from"): row.get("to") for step in ("normalized", "redirects") for row in objects(answer.get(step))}
+    pages = {page.get("title"): page for page in objects(answer.get("pages"))}
+    found = {}
+    for name, area in picks:
+        title = name
+        for _ in range(3):  # a spelling, then a redirect
+            title = follows.get(title, title)
+        page = pages.get(title, {})
+        loc = next(iter(objects(page.get("coordinates"))), {})
+        coords, opening = point((loc.get("lat"), loc.get("lon"))), canonical(text(page.get("extract")))
+        if not coords or not all(canonical(part) in opening for part in area.split(",")):
+            continue
+        url = "https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_"))
+        found[name, area] = ActivityOption(
+            id=option_id("activity", "wikipedia", title),
+            title=name,
+            source_url=url,
+            currency="INR",
+            coordinates=coords,
+            details=["Wikipedia landmark article"],
+            media=PlaceMedia(source_url=url, maps_url=map_link(coords)),
+        )
+    return found
 
 
 def nearby(
