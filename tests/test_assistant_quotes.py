@@ -79,6 +79,7 @@ class QuoteTools(unittest.TestCase):
         )
         self.asked = []
         self.replace(discovery.geoapify, "autocomplete", self.geocode)
+        self.replace(discovery.geoapify, "search", self.geocode)
 
     def geocode(self, name):
         self.asked.append(name)
@@ -168,6 +169,7 @@ class QuoteTools(unittest.TestCase):
             raise ProviderError("Geoapify", retryable=True)
 
         self.replace(discovery.geoapify, "autocomplete", down)
+        self.replace(discovery.geoapify, "search", down)
         self.replace(flight_tool, "serp_flight", forbidden)
         for place in ("Goa", "GOA", "Meghalaya"):
             result = self.fly(origin="Delhi", destination=place)

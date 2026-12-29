@@ -6,13 +6,16 @@ from urllib.parse import quote, urlencode
 from agents.routes import city, distance
 from providers import geoapify
 from providers.place_media import https
-from providers.provider import ProviderError, mapping, objects, option_id, request_json, strings, text
+from providers.provider import ProviderError, mapping, number, objects, option_id, request_json, strings, text
 from schemas.planner import ActivityOption, PlaceMedia
 from travel.places import REGIONS
 
 GEOAPIFY = "https://www.geoapify.com/"
 PLACES_URL = "https://api.geoapify.com/v2/places"
 OSM = "https://www.openstreetmap.org/copyright"
+# Geoapify scores: how well a result matches the text, and how well known the place is, both from 0 to 1.
+CONFIDENT = 0.5  # "uttar predesh" gives small towns at 0.25
+BETTER_KNOWN = 0.1  # Paris in France is 0.37 above Paris in Texas; towns called Bandra are level
 BOUNDARIES = {"city", "suburb", "district", "neighbourhood", "village", "town"} | REGIONS
 
 
@@ -40,19 +43,24 @@ def point(value):
 def resolve_area(name: str) -> Area | None:
     known = city(name, regions=False)
     try:
-        candidates = geoapify.autocomplete(name)
+        # For a directory city, its known position below discards names that only start the same way.
+        candidates = geoapify.autocomplete(name) if known else geoapify.search(name)
     except ProviderError:
         if known:
             return Area(name, tuple(known[:2]))
         raise
-    found = []
+    found, importance = [], {}
     for row in candidates:
         coords = point((row.get("lat"), row.get("lon")))
         label = text(row.get("formatted"))[:200]
-        if not coords or not label:
+        rank = mapping(row.get("rank"))
+        confidence = number(rank.get("confidence"))
+        if not coords or not label or (confidence is not None and confidence < CONFIDENT):
             continue
         boundary = text(row.get("place_id")) if row.get("result_type") in BOUNDARIES else None
-        found.append(Area(label, coords, boundary or None, row.get("result_type") in REGIONS))
+        area = Area(label, coords, boundary or None, row.get("result_type") in REGIONS)
+        found.append(area)
+        importance[area] = number(rank.get("importance")) or 0
     if known:
         return next(
             (
@@ -64,15 +72,23 @@ def resolve_area(name: str) -> Area | None:
         )
     if not found:
         return None
-    # An unqualified name shared by multiple distant places needs a region. A town does not rival a region.
-    head = found[0].label.split(",")[0].casefold()
+
+    def head(value):
+        return value.split(",")[0].strip().casefold()
+
+    # The exact name first: Bali before Bali Island.
+    best, *others = sorted(found, key=lambda area: head(area.label) != head(name))
+    # An unqualified name shared by distant places needs a region, unless this one is far better known.
+    # A town does not rival a region.
     if "," not in name and any(
-        area.label.split(",")[0].casefold() == head and distance(area.coordinates, found[0].coordinates) > 45
-        for area in found[1:]
-        if area.region or not found[0].region
+        head(area.label) == head(best.label)
+        and distance(area.coordinates, best.coordinates) > 45
+        and importance[best] - importance[area] < BETTER_KNOWN
+        for area in others
+        if area.region or not best.region
     ):
         return None
-    return found[0]
+    return best
 
 
 def map_link(coords):

@@ -47,14 +47,17 @@ def event(key, start=None, end=None, status="booked", coordinates=(28.61, 77.2))
     }
 
 
-def row(name, kind, lat, lon, country="India"):
-    """An assumed Geoapify result. The result_type values still need a live check."""
-    return dict(formatted=f"{name}, {country}", result_type=kind, place_id=f"{name}-{kind}", lat=lat, lon=lon)
+def row(name, kind, lat, lon, country="India", **rank):
+    """A Geoapify result. The kinds and scores used here were seen live on 30 December 2026."""
+    return dict(
+        formatted=f"{name}, {country}", result_type=kind, place_id=f"{name}-{kind}", lat=lat, lon=lon, rank=rank
+    )
 
 
 class PlacesTests(unittest.TestCase):
     @patch("assistant.discovery.geoapify.autocomplete")
-    def test_a_region_stays_a_region_and_a_city_stays_a_city(self, autocomplete):
+    @patch("assistant.discovery.geoapify.search")
+    def test_a_region_stays_a_region_and_a_city_stays_a_city(self, search, autocomplete):
         goa = [row("Goa", "state", 15.36, 74.0), row("Goa", "city", 13.7, 123.5, "Philippines")]
         for name, rows in (
             ("goa", goa),
@@ -68,12 +71,12 @@ class PlacesTests(unittest.TestCase):
             ("Singapore", [row("Singapore", "country", 1.35, 103.8, "Singapore")]),
         ):
             with self.subTest(name=name):
-                autocomplete.reset_mock()
-                autocomplete.return_value = rows
+                search.reset_mock()
+                search.return_value = rows
                 area = resolve_area(name)
                 self.assertTrue(area.region)
                 self.assertEqual(area.place_id, rows[0]["place_id"])
-                autocomplete.assert_called_once_with(name)
+                search.assert_called_once_with(name)
         for name, lat, lon in (
             ("Delhi", 28.65, 77.23),
             ("Bangalore", 12.97, 77.59),
@@ -89,11 +92,41 @@ class PlacesTests(unittest.TestCase):
             [row("Washington", "state", 47.5, -120.5), row("Washington", "county", 37.0, -90.0)],
             [row("New York", "city", 40.7, -74.0), row("New York", "state", 43.0, -75.5)],
         ):
-            autocomplete.return_value = rows
-            self.assertIsNone(resolve_area("Springfield"))
+            search.return_value = rows
+            self.assertIsNone(resolve_area(rows[0]["formatted"].split(",")[0] if rows else "Springfield"))
 
+    def test_the_geocoders_own_scores_settle_shared_names_and_weak_guesses(self):
+        paris = row("Paris", "city", 48.86, 2.35, "France", importance=0.9, confidence=1)
+        for name, rows, expected in (
+            (
+                "Bali",
+                [
+                    row("Bali Island", "amenity", -8.4, 115.1, "Indonesia", importance=0.61, confidence=1),
+                    row("Bali", "state", -8.4, 115.2, "Indonesia", importance=0.65, confidence=1),
+                    row("Bali", "county", 7.8, 10.9, "Nigeria", importance=0.27, confidence=1),
+                    dict(paris, rank={"importance": 0.9, "confidence": 0}),
+                ],
+                "Bali, Indonesia",
+            ),
+            ("Paris", [paris, row("Paris", "city", 33.7, -95.6, "USA", importance=0.53, confidence=1)], "Paris, France"),
+            (
+                "Bandra",
+                [
+                    row("Bandra", "city", 26.0, 73.0, importance=0.1467, confidence=1),
+                    row("Bandra", "city", 23.0, 78.0, importance=0.1467, confidence=1),
+                ],
+                None,
+            ),
+            ("uttar predesh", [row("Uttar Raypur", "city", 22.5, 88.2, confidence=0.25)], None),
+            ("गोवा", [row("Goa", "state", 15.36, 74.0, importance=0.65, confidence=1)], "Goa, India"),
+        ):
+            with self.subTest(name=name), patch("assistant.discovery.geoapify.search", return_value=rows):
+                area = resolve_area(name)
+                self.assertEqual(area and area.label, expected)
+
+    @patch("assistant.discovery.geoapify.search", side_effect=ProviderError("Geoapify", retryable=True))
     @patch("assistant.discovery.geoapify.autocomplete", side_effect=ProviderError("Geoapify", retryable=True))
-    def test_without_the_geocoder_a_city_works_and_a_region_is_not_guessed(self, autocomplete):
+    def test_without_the_geocoder_a_city_works_and_a_region_is_not_guessed(self, autocomplete, search):
         self.assertEqual(resolve_area("Delhi").coordinates, (28.65195, 77.23149))
         for name in ("Goa", "Meghalaya", "Coorg"):
             with self.assertRaises(ProviderError):
@@ -151,13 +184,13 @@ class PlacesTests(unittest.TestCase):
         self.assertEqual(previous.sections[0].options[0].id, "garden")
         nearby_.assert_called_once()
 
-    @patch("assistant.discovery.geoapify.autocomplete")
+    @patch("assistant.discovery.geoapify.search")
     @patch("assistant.discovery.geoapify._key", return_value="test-key")
     @patch("assistant.discovery.request_json")
-    def test_region_search_uses_boundary_instead_of_center(self, request, key, autocomplete):
+    def test_region_search_uses_boundary_instead_of_center(self, request, key, search):
         for area, kind in [("Odisha", "state"), ("India", "country"), ("West Sussex", "county"), ("Goa", "state")]:
             with self.subTest(area=area):
-                autocomplete.return_value = [
+                search.return_value = [
                     dict(formatted=area, result_type=kind, place_id="boundary", lat=20.3, lon=85.8)
                 ]
                 request.reset_mock()
