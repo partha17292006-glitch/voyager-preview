@@ -68,6 +68,7 @@ class Supervisor:
                 break
             messages = result["messages"]
             calls = messages[-1].tool_calls
+            turn.next_round()
             # Reuse research in card lookups even if the model listed assist first.
             reports = {
                 c["id"]: research.run(c["args"]) for c in calls if self.web and c["name"] == "web_search"
@@ -158,19 +159,14 @@ def run_turn(state, supervisor, history, timezone):
         search_batch.reset(quota)
         turn_limits.current.reset(deadline)
     model_failed = answer in (EMPTY, INVALID_TOOL, STOP)
-    failed = (
-        model_failed
-        or bool(missed)
-        or research.failed
-        or bool(turn.errors)
-        or any(status in ("error", "partial") for status in turn.statuses)
-    )
+    # How the turn ended. A missed place is only named in a note; one dropped from a schedule makes it partial.
+    failed = model_failed or research.failed or turn.failed or bool(turn.errors)
     sections, routes, facts, links = [], [], [], {}
-    clarification = None
+    clarification = next((question for _, question in turn.questions.values()), None)
     for ref in turn.shown:
         result = catalog.read(ref, True)
-        if result.status == "needs_input" and result.message and not clarification:
-            clarification = result.message
+        if result.status == "needs_input" and not rows(result):
+            continue  # Only a question: there is nothing to show.
         for section in result.sections:
             section.dataset_id = ref
             sections.append(section)
@@ -183,10 +179,10 @@ def run_turn(state, supervisor, history, timezone):
                 links["OpenStreetMap contributors"] = url
         if result.message and all(s.message != result.message for s in result.sections):
             facts.append(result.message)
-    if model_failed and (sections or routes or research.pages):
-        answer = "I couldn’t finish the summary. Here’s what I found."
-    elif model_failed and clarification:
+    if model_failed and clarification:
         answer = clarification
+    elif model_failed and (sections or routes or research.pages):
+        answer = "I couldn’t finish the summary. Here’s what I found."
     elif answer == STOP:
         answer = "I reached a limit. Please try again."
     allowed, unverified = set(previous + turn.shown), False
@@ -244,7 +240,7 @@ def run_turn(state, supervisor, history, timezone):
         if note:
             facts.append(note)
     info["notes"] = list(dict.fromkeys(x for x in facts if x not in reply))
-    status = "partial" if failed else "needs_input" if "needs_input" in turn.statuses else "complete"
+    status = "partial" if failed else "needs_input" if turn.questions else "complete"
     if model_failed and not (sections or routes or research.pages):
         status = "needs_input" if clarification else "failed"
     response = ChatResponse(

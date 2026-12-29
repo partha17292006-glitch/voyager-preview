@@ -11,7 +11,7 @@ from pydantic import Field, StringConstraints, field_validator
 from agents.routes import distance, road_matrix
 from agents.schedule import WEEK, clock, minutes, windows
 from agents.worker import rank_matches
-from assistant import discovery, web_search
+from assistant import discovery
 from assistant.contracts import Inputs, Job, Result, Text, When
 from providers.provider import ProviderError, SearchesFinished
 from providers.serp_maps import serp_maps
@@ -274,9 +274,10 @@ def discover(job, ctx):
             facts=facts,
         )
     options = sorted(diversify(unique(options)), key=lambda option: -rank_matches(option, job.preferences))
-    message = "Suggestions based on place type, location and available landmark sources. Hours and ratings are unchecked."
+    message = "Map listings chosen by place type, location and available landmark sources."
     if area.region:
-        message = "A sample of mapped places in this region. Popularity, hours and ratings are unchecked."
+        message = "A sample of map listings in this region."
+    message += " They do not show quality or popularity. Hours and ratings are unchecked."
     facts["basis"] = "place and landmark suggestions"
     if used_geo:
         message += " Map data by Geoapify and OpenStreetMap contributors."
@@ -637,11 +638,6 @@ def schedule(job, ctx):
 def itinerary(job: Itinerary, ctx: Inputs) -> Result:
     try:
         if job.action == "local":
-            if web_search.enabled() and not (job.anchor_ref or job.evidence == "rating" or job.require_open):
-                return result(
-                    "needs_input",
-                    "Use web_search to choose sights, then supply selected places or references.",
-                )
             return discover(job, ctx)
         if job.action == "inspect":
             return inspect(job, ctx)

@@ -112,6 +112,13 @@ New `evaluation/assistant_run.py` and `tests/test_assistant_run.py`. Build on `e
 - Remove the round-counting and "search once then" sentences from `WEB`.
 - **Tests:** search, read, schedule, reply; one-call plain answer; a long chain ends with a closing reply; a tool call while closing keeps cards; low time closes early; second batch shows options; oversized history still answers. Run **A**, `test_voyager5.py`, `test_travel_tools.py`, `test_prompts.py`, `test_local_guest.py`, `test_accounts.py`.
 
+### Step 5b · NVIDIA when Groq is limited (requested by Partha, 29 December)
+`config/models.py`, `.env.example`, `web/privacy.html`, model tests.
+- While Groq is rate limited, send the request to the same model, `gpt-oss-120b`, hosted by NVIDIA, instead of the smaller 20B model. Reuse `FallbackModel`. Without an NVIDIA key, nothing changes.
+- This replaces the old rule in `config/models.py` never to use a second vendor, so the privacy page must name NVIDIA.
+- First check live, with a few questions, that NVIDIA accepts the chat's tool calls and closing reply, and how long it takes. A turn has 65 seconds.
+- **Tests:** a Groq limit switches to NVIDIA and back; tools stay bound; no NVIDIA key keeps today's behaviour; an NVIDIA failure is reported normally.
+
 ### Step 6 · Errors the model can act on
 `dispatch.py`, `edits.py`, `core/supervisor.py`, `contracts.py`, `catalog.py`, `engine.py`, `prompt.py`.
 - Batch and job errors name the field and the reason, never the submitted value. Drop `strict=True` so "40000" works.

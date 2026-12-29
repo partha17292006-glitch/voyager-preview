@@ -15,7 +15,7 @@ Explain the tradeoff and uncertainties briefly. The app displays facts on cards.
 data. Never claim a change was saved or purchased. The traveler reviews and applies changes in the editor."""
 
 DESCRIPTIONS = {
-    "itinerary": "Schedule or revise only on request. Use refs for earlier cards, or places as an array of 'Name | Area | w1' selections from web results ('Name | Area' for stops explicitly named by the user). Use local only around an anchor or to verify ratings or hours. Inspect one place, or reuse to narrow existing cards.",
+    "itinerary": "Schedule or revise only on request. Use refs for earlier cards, or places as an array of 'Name | Area | w1' selections from web results ('Name | Area' for stops explicitly named by the user). local lists map places in an area or near an anchor, or checks ratings or hours; a map listing does not show quality or popularity. Inspect one place, or reuse to narrow existing cards.",
     "stays": "Compare areas or properties without dates. Quote needs check-in, checkout or nights and valid occupancy.",
     "flights": "Airport guidance needs no date. For availability or fares use quote. Confirm the departure city, destination and outbound day(s), plus return day for round trips. A visited or discussed place alone does not establish departure.",
     "routes": "Estimate a leg between two endpoints without dates. Journey compares transport on a given day.",

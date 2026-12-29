@@ -120,8 +120,10 @@ class Turn:
     def __init__(self, tools, ctx: Inputs, catalog: Catalog):
         self.tools, self.ctx, self.catalog = tools, ctx, catalog
         self.shown = []
-        self.statuses = []
-        self.errors = []
+        self.round = 0
+        self.errors = []  # requests rejected in the latest tool round
+        self.questions = {}  # tool -> (round asked, question), until that tool answers in a later round
+        self.failed = False  # a lookup came back partial or failed
         self.keys = {}
         self.edits = []
         self.draft = False
@@ -130,6 +132,10 @@ class Turn:
         self.calls = 0
         self.previews_left = 12
         self.enrichment = None
+
+    def next_round(self):
+        self.round += 1
+        self.errors = []
 
     def batch(self, raw):
         try:
@@ -234,7 +240,15 @@ class Turn:
                 self.shown.append(ref)
             preview = self.catalog.preview(ref, min(self.previews_left, 12 // len(sequence)))
             self.previews_left -= len(preview["options"])
-            self.statuses.append(preview["status"])
+            tool, status = preview["tool"], preview["status"]
+            self.failed |= status in ("error", "partial")
+            # A sibling job in the same round never answers it: the model has not seen the question yet.
+            asked = self.questions.get(tool)
+            if status != "error" and (not asked or asked[0] < self.round):
+                if status == "needs_input":
+                    self.questions[tool] = self.round, self.catalog.read(ref).message
+                else:
+                    self.questions.pop(tool, None)
             results.append(preview)
         if self.draft and any(self.catalog.entries[r]["tool"] in ("flights", "stays") for r in self.shown):
             from assistant.draft import assemble

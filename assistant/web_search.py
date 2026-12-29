@@ -75,7 +75,6 @@ class Research:
             trace.update(options=len(report.get("sources", {})), remaining=self.left)
             if report.get("errors"):
                 trace["status"] = "partial" if report.get("sources") else "failed"
-                self.failed = True
             return report
 
     def batch(self, args):
@@ -125,6 +124,7 @@ class Research:
                 continue
             result = self.cache[key]
             if result is None:
+                self.failed = True  # only the provider; a rejected request is for the model to fix
                 errors.append("Web lookup unavailable. Retain other results.")
                 continue
             if key[0] == "read":

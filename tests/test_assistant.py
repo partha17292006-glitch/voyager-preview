@@ -9,12 +9,13 @@ from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
-from groq import BadRequestError
+from groq import APIConnectionError, BadRequestError
 from langchain_core.messages import AIMessage, ToolMessage
 
 import test_my_trips
 from assistant.catalog import Catalog
 from assistant.contracts import Inputs, Result
+from assistant.discovery import Area
 from assistant.dispatch import Turn, handlers
 from assistant.places import itinerary
 from main import create_app
@@ -63,6 +64,16 @@ class Script:
 DISCOVER = {"calls": [{"tool": "itinerary", "action": "local", "area": "Delhi"}]}
 UNCHECKED = "An amount or reference in this reply could not be checked."
 UNSOURCED = "The search returned nothing, so this reply is not checked against a source."
+REJECTED = "Some requested details could not be matched. Please check the selection."
+ASK = Result(
+    status="needs_input",
+    message="Which town?",
+    sections=[SectionResult(section="activity", status="needs_input", message="Which town?")],
+)
+
+
+def search(area):
+    return {"calls": [dict(DISCOVER["calls"][0], area=area)]}
 
 
 class Chat(unittest.TestCase):
@@ -556,6 +567,104 @@ class Chat(unittest.TestCase):
         reply = self.ask(self.payload("Places in Delhi"))
         self.assertEqual(reply["completion"]["status"], "partial")
         self.assertEqual(len(reply["sections"][0]["options"]), 3)
+
+    def status_of(self, reply):
+        return reply["completion"]["status"], reply["assistant"]["notes"]
+
+    def test_local_lists_map_places_when_web_search_is_available(self):
+        self.lookup.side_effect = itinerary
+        park = ActivityOption(
+            id="p", title="Park", source_url="", currency="INR", coordinates=(28.6, 77.2), details=["leisure.park"]
+        )
+        self.enterContext(
+            patch("assistant.discovery.resolve_area", return_value=Area("Delhi", (28.6, 77.2), "p"))
+        )
+        self.enterContext(patch("assistant.discovery.nearby", return_value=[park]))
+        self.enterContext(patch("assistant.discovery.landmarks", return_value=[]))
+        self.model.responses += [DISCOVER, "Try [r1.1]."]
+        reply = self.ask(self.payload("Parks in Delhi"))
+        self.assertEqual(self.status_of(reply), ("complete", []))
+        (section,) = reply["sections"]
+        self.assertEqual([o["title"] for o in section["options"]], ["Park"])
+        self.assertIn("do not show quality or popularity", section["message"])
+        self.assertNotIn("Use web_search", json.dumps([reply, str(self.model.seen[-1][-1].content)]))
+
+    def test_only_the_last_tool_rounds_rejections_count(self):
+        bad = {"calls": [dict(DISCOVER["calls"][0], category="temples")]}
+        for rounds, outcome in (
+            ((bad, DISCOVER), ("complete", [])),
+            ((DISCOVER, bad), ("partial", [REJECTED])),
+        ):
+            with self.subTest(outcome=outcome):
+                self.model.responses += [*rounds, "Mornings are best."]
+                self.assertEqual(self.status_of(self.ask(self.payload("Places in Delhi"))), outcome)
+
+    def test_a_question_answered_by_a_later_lookup_is_closed(self):
+        self.lookup.side_effect = [ASK, sample()]
+        self.model.responses += [search("India"), search("Delhi"), "Try [r2.1]."]
+        reply = self.ask(self.payload("Places please"))
+        self.assertEqual(self.status_of(reply), ("complete", []))
+        self.assertEqual([s["dataset_id"] for s in reply["sections"]], ["r2"])
+        self.assertNotIn("Which town?", json.dumps(reply))
+
+    def test_a_question_left_open_needs_input_and_shows_no_empty_card(self):
+        self.lookup.side_effect = [ASK]
+        self.model.responses += [search("India"), "Which town should I use?"]
+        reply = self.ask(self.payload("Places please"))
+        self.assertEqual(self.status_of(reply), ("needs_input", []))
+        self.assertEqual(reply["sections"], [])
+
+    def test_a_timeout_or_lost_connection_after_a_question_asks_it(self):
+        lost = APIConnectionError(request=httpx.Request("POST", "https://example.org/"))
+        for error in (TimeoutError(), lost):
+            with self.subTest(error=type(error).__name__):
+                self.lookup.side_effect = [ASK]
+                self.model.responses += [search("India"), error]
+                reply = self.ask(self.payload("Places please"))
+                self.assertEqual(reply["reply"], "Which town?")
+                self.assertEqual(self.status_of(reply), ("needs_input", []))
+                self.assertEqual(reply["sections"], [])
+
+    def test_one_answered_flight_job_does_not_close_the_other_jobs_question(self):
+        unclear = dict(tool="flights", action="quote", destination="Bhubaneswar", outbound=[4])
+        answered = dict(tool="flights", action="airports", destination="Delhi")
+        for calls in ([unclear, answered], [answered, unclear]):
+            with self.subTest(first=calls[0]["action"]):
+                self.model.responses += [{"calls": calls}, "Where are you flying from?"]
+                reply = self.ask(self.payload("Flights please"))
+                self.assertEqual(reply["completion"]["status"], "needs_input")
+        # Still open: a later success from a different tool is not an answer.
+        self.model.responses += [{"calls": [unclear]}, DISCOVER, TimeoutError()]
+        reply = self.ask(self.payload("Flights and sights"))
+        self.assertEqual(reply["reply"], "What is your flight origin?")
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertTrue(reply["sections"][-1]["options"])
+        # The same tool succeeding in a later round closes it.
+        self.model.responses += [{"calls": [unclear]}, {"calls": [answered]}, "These airports serve Delhi."]
+        self.assertEqual(self.ask(self.payload("Airports then"))["completion"]["status"], "complete")
+
+    @patch("providers.tavily.request_json")
+    def test_only_a_failed_web_lookup_marks_the_turn_partial(self, request):
+        for args, outcome, status in (
+            ({"read": ["w9"]}, {"results": []}, "complete"),
+            ({"queries": ["mail a@example.com"]}, {"results": []}, "complete"),
+            ({"queries": ["quiet walks"]}, ProviderError("Tavily", retryable=False, status=429), "partial"),
+        ):
+            with self.subTest(args=args):
+                request.side_effect = [outcome]
+                self.model.responses += [
+                    AIMessage(content="", tool_calls=[dict(id="s", name="web_search", args=args)]),
+                    "Early mornings are usually quietest.",
+                ]
+                self.assertEqual(self.ask(self.payload("Find a walk"))["completion"]["status"], status)
+
+    def test_an_unmatched_recommendation_is_named_and_the_answer_is_complete(self):
+        self.landmark_fixture()
+        self.model.responses.append("Try [Red Fort | Delhi | w1] and [Old Well | Delhi | w1].")
+        reply = self.ask(self.payload("What should I visit in Delhi?"))
+        self.assertEqual(
+            self.status_of(reply), ("complete", ["Could not match to a map location: Old Well."])
+        )
 
     def propose(self):
         trip = self.put(self.c, self.new(self.c), title="Lunch", note="do-not-share", status="booked")
