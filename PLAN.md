@@ -116,11 +116,12 @@ For Step 10: the model invented a travel date when none was given, searched the 
 - Remove the round-counting and "search once then" sentences from `WEB`.
 - **Tests:** search, read, schedule, reply; one-call plain answer; a long chain ends with a closing reply; a tool call while closing keeps cards; low time closes early; second batch shows options; oversized history still answers. Run **A**, `test_voyager5.py`, `test_travel_tools.py`, `test_prompts.py`, `test_local_guest.py`, `test_accounts.py`.
 
-### Step 5b · NVIDIA when Groq is limited (requested by Partha, 29 December)
-`config/models.py`, `.env.example`, `web/privacy.html`, model tests.
-- While Groq is rate limited, send the request to the same model, `gpt-oss-120b`, hosted by NVIDIA, instead of the smaller 20B model. Reuse `FallbackModel`. Without an NVIDIA key, nothing changes.
+### Step 5b · NVIDIA when Groq is limited (approved by Partha, 29 and 30 December)
+`config/models.py`, `config/model_errors.py`, `.env.example`, `web/privacy.html`, model tests.
+- NVIDIA retired `gpt-oss-120b` on 3 September 2026. Use its `nvidia/nemotron-3.5-super-vl-120b-a12b` instead. Checked live on 30 December: 5 of 5 made-up questions correct (web search, flight tool, plain answer, reply from results, closing reply), 2.5 to 12 seconds each.
+- While Groq is rate limited, send the request to that model instead of the smaller 20B model, then return to Groq. Reuse `FallbackModel`. Without an NVIDIA key, nothing changes. `GROQ_FALLBACK_MODEL=off` still turns every fallback off. `NVIDIA_MODEL` can replace the model name, because hosted models get retired.
 - This replaces the old rule in `config/models.py` never to use a second vendor, so the privacy page must name NVIDIA.
-- First check live, with a few questions, that NVIDIA accepts the chat's tool calls and closing reply, and how long it takes. A turn has 65 seconds.
+- An NVIDIA error must not be reported as an OpenAI error.
 - **Tests:** a Groq limit switches to NVIDIA and back; tools stay bound; no NVIDIA key keeps today's behaviour; an NVIDIA failure is reported normally.
 
 ### Step 6 · Errors the model can act on
