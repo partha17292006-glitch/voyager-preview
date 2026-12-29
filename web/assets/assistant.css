@@ -4,4 +4,3 @@
 .assistant-proposal, .assistant-route { border:1px solid var(--line, #d5d9df); border-radius:.75rem; padding:1rem; margin-top:1rem; }
 .assistant-proposal h3, .assistant-route h3 { margin:0 0 .5rem; }
 .assistant-note, .assistant-proposal-status { font-size:.9rem; }
-.ask-day, .ask-stop { margin:.4rem; }

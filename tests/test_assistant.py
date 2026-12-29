@@ -739,7 +739,8 @@ class Chat(unittest.TestCase):
         self.assertIn("r9.1", message)
         self.assertEqual(self.outcome(3), (True, [dict(title="Garden", day="2027-01-12", option="r1.2")]))
         self.assertEqual([c["title"] for c in reply["assistant"]["proposal"]["changes"]], ["Garden"])
-        self.assertEqual(self.status_of(reply), ("complete", [REVIEW]))
+        self.assertEqual(self.status_of(reply), ("complete", []))
+        self.assertIn(REVIEW, self.model.seen[-1][-1].content)
 
     def test_the_same_edit_sent_twice_applies_once(self):
         add = [{"op": "add", "option": "r1.2"}]

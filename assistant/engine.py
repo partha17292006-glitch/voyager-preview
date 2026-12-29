@@ -288,8 +288,8 @@ def run_turn(state, supervisor, history, timezone):
     if proposed:
         proposal, note = proposed
         if proposal:
-            info["proposal"] = dict(proposal, turn_id=state["turn_id"])
-        if note:
+            info["proposal"] = dict(proposal, turn_id=state["turn_id"])  # its box says whether it is saved
+        elif note:
             facts.append(note)
     info["notes"] = list(dict.fromkeys(x for x in facts if x not in reply))
     status = "partial" if failed else "needs_input" if turn.questions else "complete"

@@ -156,7 +156,7 @@ window.mountTrip = function (id, dock) {
         add(body, title, line, ...facts.map(words => el("p", "entry-fact", words)), item.note && el("p", "entry-note", item.note));
         T.reference(body, item);
         if (dock && item.day && item.kind !== "note" && document.documentElement.dataset.assistant === "true") {
-            body.append(T.button("Ask about this stop", "ask-stop", () => dockAsk(item.day, item)));
+            body.append(T.button("Ask about this stop", "text-button ask-stop", () => dockAsk(item.day, item)));
         }
         add(node, T.thumbnail(item) || time, body, menu(item, group));
         node.dataset.item = item.id;
@@ -337,7 +337,7 @@ window.mountTrip = function (id, dock) {
         more.setAttribute("aria-label", `Add to day ${at + 1}`);
         more.prepend(T.icon("plus"));
         add(body, group(items, day), at === 0 && starter(), more);
-        if (dock && document.documentElement.dataset.assistant === "true") body.append(T.button("Ask about this day", "ask-day", () => dockAsk(day)));
+        if (dock && document.documentElement.dataset.assistant === "true") body.append(T.button("Ask about this day", "text-button ask-day", () => dockAsk(day)));
         const section = fold(day, "Day " + (at + 1), T.show(day, {weekday: "long"}), body);
         const date = el("span", "day-date");
         date.setAttribute("aria-hidden", "true");

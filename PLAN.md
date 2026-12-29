@@ -150,7 +150,18 @@ For Step 10: the model invented a travel date when none was given, searched the 
 ### Step 9 · One conversation, end to end
 New offline test through the real app: Delhi highlights, keep two, fit them before a booked lunch, Apply, ask a follow-up, Undo. It proves the pieces work together. It adds no product code.
 
-### Step 10 · Prompt, measured (needs approval)
+### Step 10 · Prompt, measured (done 30 December, approved by Partha's overnight instruction)
+**What changed**
+- `prompt.py` describes the assistant and what each tool is good for. Trip edits left `assist` and became their own function, `edit_trip`, because the model kept looking for them among the itinerary actions. Same preview code, same Apply and Undo.
+- When no day is shared the model is told so, with what the traveler can do instead. The tool result always says that nothing is saved yet.
+- The fixed limit of 1, 2 or 4 stops a day per pace is gone. Every chosen stop that has time is scheduled; pace sets the free minutes between stops.
+- Famous places get a card when the map has several entries for the name, or another name for it (exact Wikipedia article whose opening names the area).
+- Replies: no raw `s2`, no doubled names, list bullets and bold kept.
+- If NVIDIA fails while Groq is limited, Groq's 20B model answers.
+
+**Not done:** `GROQ_REASONING_EFFORT=medium` was not tried. Groq allows 100 requests a day and they were used up by the second run.
+
+Original text of the step:
 Rerun the baseline. Then shorten `prompt.py` so it describes the assistant and what each tool is good for, with no step-by-step scripts. Try `GROQ_REASONING_EFFORT=medium` before adding text. Keep a change only if the results improve.
 
 ### Step 11 · Docs

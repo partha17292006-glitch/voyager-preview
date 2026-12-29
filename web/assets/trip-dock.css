@@ -51,6 +51,7 @@
 .one-day { padding:14px; margin-bottom:14px; border:1px solid var(--border); background:var(--surface); border-radius:var(--radius); }
 .one-day > .remove-day { right:8px; }
 .day-body .add-button { margin-bottom:0; border-radius:var(--control); color:var(--canvas); background:var(--green); }
+.day-body .ask-day { margin:6px 0 0 12px; vertical-align:middle; }
 .day-body .add-button:hover { background:var(--green-dark); }
 .tabs button[aria-selected="true"] { color:var(--clay); }
 .one-day > .remove-day { top: 20px; }

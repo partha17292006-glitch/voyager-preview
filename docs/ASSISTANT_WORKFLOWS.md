@@ -1,10 +1,14 @@
 # Voyager · Chat workflows
 
-**Local assistant pilot · 29 December 2026**
+**Local assistant pilot · 30 December 2026**
 
 [Main plan](../PLAN.md) · [Issue log](ASSISTANT_ISSUES.md) · [Evaluation conversations](../evaluation/assistant_cases.py)
 
-**One supervisor makes the decisions.** Its native tools are `assist` for four travel handlers and [web_search](#14-web-research) for public research when configured. The model can answer directly, use either tool, or combine them.
+**Voyager is a general travel chatbot, like Claude or ChatGPT, that has trip tools.** It is not a workflow for particular question types. The model decides which tools to call, in what order, how often and what to say. Tools do what they are asked and return facts or a clear error. Python keeps evidence, arithmetic, validation, permissions, saving and resource limits.
+
+**The chat works with the My trips basket.** Cards have **Add to trip** for a day or Ideas. A day shared with **Ask about this day** lets the chat preview changes to it.
+
+**One supervisor makes the decisions.** It has three functions: `assist` for four travel handlers, `edit_trip` for [changes to the shared day](#11-apply-and-undo), and [web_search](#14-web-research) for public research when configured. The model can answer directly or combine them.
 
 These diagrams follow the implemented `VOYAGER_ENGINE=assistant` path. Open this file in a Mermaid-enabled Markdown preview or on GitHub. The diagrams describe Voyager's Python code and can be read like n8n workflows. They are not importable n8n automations.
 
@@ -34,11 +38,11 @@ flowchart TD
     In --> Context["Load dialogue and permitted context"]
     Context --> AI["Supervisor · interpret this turn"]:::ai
     AI --> Choice{"What is needed?"}
-    Choice -->|Advice or question| Reply["Prepare reply"]
+    Choice -->|Advice or question| Text["Model writes the answer"]
     Choice -->|Public research| Search[["web_search · parallel queries or page reads"]]
-    Search -->|Web only| Back
-    Search -->|Same round also has travel jobs| Batch
-    Choice -->|Work| Batch["assist · validate the batch"]
+    Search --> Back
+    Choice -->|Travel work| Batch["assist · validate the batch"]
+    Choice -->|Change the shared day| Edit["edit_trip · check and preview"]
     Batch --> Run["Parallel · selected jobs only"]
     Run --> P[["Itinerary"]]
     Run --> H[["Stays"]]
@@ -47,12 +51,12 @@ flowchart TD
     P & H & F & R --> Merge["Merge requested results in order"]
     Merge --> Store[("Conversation results")]:::db
     Store --> Back["Same supervisor · read tool results"]:::ai
-    Back -->|Another lookup allowed| Choice
-    Back -->|Selected names| Enrich["Verify and enrich places"]
-    Enrich --> Reply
-    Back -->|Answer| Reply
-    Batch -->|Edits only| Preview["Collect proposed changes"]
-    Preview --> Back
+    Edit -->|Ready, or why not| Back
+    Back -->|More tool calls| Choice
+    Back -->|Answer| Text
+    Text -->|Places marked after web research| Enrich["Verify and enrich places"]
+    Enrich --> Reply["Prepare reply"]
+    Text --> Reply
     Reply --> UI(["Chat · cards · optional edit preview"]):::io
     classDef io fill:#DCF4EB,stroke:#22765E,color:#103E33
     classDef ai fill:#EEE7FE,stroke:#7552B7,color:#392067
@@ -67,27 +71,23 @@ The arrows into **Merge** represent possible sources. A flights-and-hotels reque
 
 > “Which of those hotels is closest to the station?”
 
-The model gets the latest message, local date and time zone, recent dialogue, and available result references. It can answer from existing evidence, ask which station, or request a route estimate using the selected hotel. An earlier assistant sentence alone is weak evidence for a price or distance.
+The model decides again after every tool result, until it answers. It gets the latest message, local date and time zone, recent dialogue, and available result references. It can answer from existing evidence, ask which station, or request a route estimate using the selected hotel. An earlier assistant sentence alone is weak evidence for a price or distance.
 
 ```mermaid
 flowchart TD
     Start(["New turn"]):::io --> Load["Build messages and attach context"]
-    Load --> Think["Supervisor · tools enabled"]:::ai
+    Load --> Limit{"Under 20 s left, or a round or call limit reached?"}
+    Limit -->|No| Think["Supervisor · tools enabled"]:::ai
+    Limit -->|Yes| Final["Supervisor · tools disabled"]:::ai
     Think --> Decision{"Model output?"}
-    Decision -->|Text| Text["Direct answer or clarification"]
-    Decision -->|Tool calls| Web{"Any web_search calls?"}
-    Web -->|Yes| Research["Process web calls and share search hits for this turn"]
-    Research --> Travel{"Any assist calls?"}
-    Web -->|No| Travel
-    Travel -->|Yes| Run[["Validate and run assist batches"]]
-    Travel -->|No| Results
+    Decision -->|Text| Text["Answer or clarification"]
+    Decision -->|Tool calls| Web["Run web_search calls first"]
+    Web --> Run[["Run assist and edit_trip calls"]]
     Run --> Results["Append ToolMessage for each call ID"]
-    Results --> More{"Two tool rounds used?"}
-    More -->|No| Think
-    More -->|Yes| Final["Supervisor · tools disabled"]:::ai
+    Results --> Limit
     Final --> Text
     Text --> Check["Resolve references and check prices"]
-    Check --> Render["Attach sections, routes and edit preview"]
+    Check --> Render["Attach sections, routes, notes and edit preview"]
     Render --> Memory[("Save compact chat context")]:::db
     Memory --> Done(["Return response and completion status"]):::io
     classDef io fill:#DCF4EB,stroke:#22765E,color:#103E33
@@ -97,15 +97,17 @@ flowchart TD
 
 | Boundary | What passes through |
 |---|---|
-| App → model | Instructions derived from the registered jobs, at most six saved dialogue messages, today's date, latest user text and optional context. Ordinarily the last three result sets are previewed. A form handoff supplies its own set. |
-| Model → Python | `web_search` takes `queries` or `read` arrays. The separate `assist` tool accepts a `calls` array with optional `draft`, `currency`, `budget` and `edits`. |
-| Python → model | A compact tool report with status, references, available facts, options, days and caveats. Large reports lose detail before entering the prompt. |
-| Python → UI | Full displayed result sections, route alternatives, notes, links, draft subtotal and any reviewable proposal. |
+| App → model | A description of the tools and registered jobs, at most six saved dialogue messages, today's date, latest user text and optional context. Ordinarily the last three result sets are previewed. A form handoff supplies its own set. With no shared day, the model is told so and can point to **Add to trip** on a card or **Ask about this day**. |
+| Model → Python | `web_search` takes `queries` or `read` arrays. `assist` takes a `calls` array with optional `draft`, `currency` and `budget`. `edit_trip` takes an `edits` array. A single value is accepted where a list is expected, and null means not given. |
+| Python → model | A compact tool report with status, references, available facts, options, days, caveats and what is left of the limits. A rejected request names the field and the reason. Large reports lose detail, and the oldest are shortened first. |
+| Python → UI | The model's reply, full result sections, route alternatives, notes, links, draft subtotal and any reviewable proposal. |
 | Next turn | Up to eight result sets remain in the conversation catalog. The app retains short dialogue excerpts and can remember an unapplied preview for the same revision. |
 
-**Call count.** A plain answer often takes one model call. A search followed by an explanation usually takes two. A dependent second lookup can take three. A rejected request or rate-limit retry can add attempts within one round.
+**Limits, not steps.** A turn has 65 seconds, and the last 20 are kept for the reply. It allows 8 model rounds (the last without tools), 12 tool calls, a bounded context size, 8 travel jobs, 3 web requests and 6 SerpApi attempts. A plain answer often takes one model call and a search with an explanation two. No code detects a question type, injects a next step or replaces the model's reply. An unsupported amount is hidden or noted.
 
-**Code** · [Prompt and function schema](../assistant/prompt.py) · [Supervisor loop](../assistant/engine.py) · [Result catalog](../assistant/catalog.py) · [Model invocation](../core/supervisor.py)
+**Models.** Groq `openai/gpt-oss-120b` answers. While Groq is rate limited, NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` answers if `NVIDIA_API_KEY` is set, and Groq `openai/gpt-oss-20b` answers if NVIDIA fails. Without the key, the Groq 20B model is the fallback.
+
+**Code** · [Prompt and function schema](../assistant/prompt.py) · [Supervisor loop](../assistant/engine.py) · [Result catalog](../assistant/catalog.py) · [Model invocation](../core/supervisor.py) · [Model choice](../config/models.py)
 
 ## 03 Parallel execution
 
@@ -160,9 +162,9 @@ flowchart TD
 |---|---|
 | Web research | Queries and reads in one `web_search` call can run concurrently on up to three workers. Separate calls run in order. Research finishes before travel jobs in the same round. |
 | Travel batch | At most six jobs and up to four worker threads. Separate `assist` calls from the same model response are processed in sequence. |
-| Per turn | Two tool-enabled rounds shared by both functions. The travel dispatcher accepts up to eight jobs and shares 12 option previews. Web research has its own allowance of three requests by default. |
+| Per turn | Up to eight travel jobs. Each batch shares 12 option previews. Web research has its own allowance of three requests by default. |
 | Reuse | Identical jobs share work. A matching successful result under 15 minutes old can be reused unless a refresh was requested. Explicit `reuse` can refer to older data. Reused sections aged 15 minutes or more are marked historical. |
-| Dependencies | A job cannot depend on a result ID that another job in its batch has yet to produce. Get the first report, then use its ID in the next round. |
+| Dependencies | A job cannot depend on a result ID that another job in its batch has yet to produce. The model reads the first report, then uses its ID in a later call. |
 | Isolation | A malformed outer batch is rejected. Inside a valid batch, one invalid job does not cancel valid siblings. Each worker receives its own copy of the input context. |
 
 **Code** · [Batch validation and workers](../assistant/dispatch.py) · [Shared inputs and results](../assistant/contracts.py) · [Provider request sharing](../providers/provider.py)
@@ -180,11 +182,13 @@ flowchart TD
     Choose --> Text["Reply with numbered guide links"]
     Choose --> Picks{"Selected places?"}
     Picks -->|No| Text
-    Picks -->|Yes| Check["Check names against current source evidence"]
+    Picks -->|Yes| Check["Check names against this turn's sources"]
     Check --> Area["Geocode each name with its area · up to three in parallel"]
-    Area --> Verify{"Unique geographic match?"}
-    Verify -->|No or provider unavailable| Text
+    Area --> Verify{"Map match by exact name and area?"}
     Verify -->|Yes| Media["Optional matched photo and credit"]
+    Verify -->|No| Wiki{"Wikipedia article of that name, opening names the area?"}
+    Wiki -->|Yes| Media
+    Wiki -->|No| Text
     Media --> Store["Store activity references in conversation"]
     Store --> Cards(["Interactive place cards"])
     Cards --> Add{"Traveler chooses Add to trip"}
@@ -193,9 +197,9 @@ flowchart TD
     Store --> Later["Follow-up scheduling or route request"]
 ```
 
-A selected recommendation uses `[Name | Area | w1]` inside ordinary prose. The app renders the name and citation. A plain `[w1]` is only a citation. A source ID must belong to the current turn, and the cited text must contain the selected name. The area is the actual location of that stop, which can differ from the traveler's starting city. The app keeps unsupported suggestions as text and never invents coordinates.
+A selected recommendation uses `[Name | Area | w1]` inside ordinary prose. The app renders the name and citation. A plain `[w1]` is only a citation. The source ID must belong to the current turn. The name must appear in the cited source or another source from the same turn. The area is the actual location of that stop, which can differ from the traveler's starting city. When several map entries share the name, the best-known one or the only sight among them is used, or one spot if all lie within 1 km. Otherwise there is no map card. Unmatched places stay as text, a note names them, and coordinates are never invented.
 
-The lookup budget covers up to 12 selected places per turn. Repeated identities share work. Verification can use Geoapify. Photo matching uses a title and geographic check against Wikimedia. A missing photo does not remove an otherwise verified card.
+The lookup budget covers up to 12 selected places per turn. Repeated identities share work. Verification uses Geoapify, then Wikipedia. Photo matching uses a title and geographic check against Wikimedia. A missing photo does not remove an otherwise verified card.
 
 **Code** · [Enrichment](../assistant/enrichment.py) · [Map lookups](../assistant/discovery.py) · [Conversation catalog](../assistant/catalog.py) · [Trip panel](../web/assets/trip-panel.js)
 
@@ -205,7 +209,7 @@ The lookup budget covers up to 12 selected places per turn. Repeated identities 
 
 > “Fit the second museum in before my booked lunch. Keep the afternoon free.”
 
-Choose `itinerary` for scheduling. A result reference identifies a verified stop. An attached item such as `s2` identifies the lunch. For a new plan, pass selected places from web evidence in the second round, for example `"places":["Konark Sun Temple | Odisha | w1"]`. The same enrichment step runs before scheduling.
+Choose `itinerary` for scheduling. A result reference identifies a verified stop. An attached item such as `s2` identifies the lunch. For a new plan, pass selected places from web evidence, for example `"places":["Konark Sun Temple | Odisha | w1"]`. The same enrichment step runs before scheduling.
 
 For example, if the morning window starts at 09:00 and lunch is `s2`, this job asks the scheduler to try the second result before noon.
 
@@ -231,18 +235,15 @@ flowchart TD
     Fits -->|No| Left["Keep unscheduled candidate"]
     Fits -->|Yes| Visit["Record visit and provisional flags"]
     Left & Visit --> Days["Assemble days and unused options"]
-    Days --> Check{"Any omitted stops in a standalone schedule?"}
-    Check -->|Yes| Actual["Summarize only actual visits and free days"]
-    Check -->|No| Out(["Return schedule or replacement preview"]):::io
-    Actual --> Out
+    Days --> Out(["Return schedule or replacement preview"]):::io
     classDef io fill:#DCF4EB,stroke:#22765E,color:#103E33
     classDef api fill:#E0EFFF,stroke:#3977AF,color:#133F68
     classDef warn fill:#FFF0DA,stroke:#B66D20,color:#6B380C
 ```
 
-**Scheduling rules.** A schedule covers 1–14 days. Dates may be omitted for a draft. A replacement stays on its shared day. The scheduler considers 12 candidates, defaults to a 90-minute visit and 15-minute buffer, and caps relaxed, balanced and packed days at one, two and four visits. It prioritizes stops that cannot fit later, favors shorter feasible transfers and spreads visits across days. This heuristic cannot guarantee a global optimum.
+**Scheduling rules.** A schedule covers 1–14 days. Dates may be omitted for a draft. A replacement stays on its shared day. The scheduler considers 12 candidates, assumes a 90-minute visit, and fits every chosen stop there is time for, spread evenly over the days. Pace sets the free minutes before each stop: 45 relaxed, 15 balanced, 5 packed, unless the request gives a buffer. It prioritizes stops that cannot fit later and favors shorter feasible transfers. This heuristic cannot guarantee a global optimum.
 
-The first search report tells the supervisor when only one tool round remains. For a fresh itinerary, it should spend that round on scheduling. Each visit in the model preview carries its option reference when visible. If a standalone schedule omits a candidate, the app builds the summary from scheduled stops. Verified stops that do not fit remain under **Unscheduled stops**. Unverified names never become saved stops.
+Each visit in the model preview carries its option reference when visible. Stops that do not fit remain under **Unscheduled stops**, and a note names them. Unverified names never become saved stops.
 
 **Travel time.** The itinerary matrix uses openrouteservice when configured, with rough estimates for missing legs. Missing hours or uncertain travel makes a visit provisional. Saving a change requires the [review workflow](#11-apply-and-undo).
 
@@ -325,7 +326,7 @@ flowchart TD
 
 | Detail | What the flight tool does |
 |---|---|
-| Missing airport | Uses local airport data and asks when a choice is ambiguous. Advice can offer candidates without choosing one. |
+| Missing airport | Uses local airport data and the geocoder. For a region, or a name with several possible airports, it offers nearby ones and asks. A listed city with several airports uses its main one. |
 | Missing date | Requests outbound dates. Explicit round trips also require `return_on`. The return cannot precede any requested departure. |
 | Passenger assumptions | Uses explicit or shared occupancy. With no party given, a quote can assume one adult. Children need ages. Fares for travelers under two require an airline check. |
 | Search size | Up to six outbound entries per job. Return combinations can consume extra provider attempts. A six-date input does not guarantee six completed searches. |
@@ -341,7 +342,7 @@ flowchart TD
 
 The first question can use an estimate. The second needs a dated journey and permitted transport sources. The current chat route planner is scoped to India.
 
-For example, once a hotel search has returned `r1.2`, the next round can ask for a cab estimate from that hotel to a named station. The resolver uses the coordinates from the hotel card when available.
+For example, once a hotel search has returned `r1.2`, a later call can ask for a cab estimate from that hotel to a named station. The resolver uses the coordinates from the hotel card when available.
 
 ```json
 {"calls":[{"tool":"routes","action":"estimate","refs":["r1.2"],"destination":"New Delhi Railway Station","modes":["cab"]}]}
@@ -447,7 +448,7 @@ flowchart TD
 | `[r1.2.price]` | Price placeholder in model prose. The app checks that it belongs to the named option. |
 | `s1` | First visible stop in the shared day. The server keeps the mapping to its actual trip item. |
 
-An attached day can include up to 30 visible items with times, status and available coordinates. It also carries destination, dates and party details. Private notes and checklists stay out of that day view. Changing away from a previously linked trip clears its assistant context, and so does a manual edit to it. After Apply or Undo in chat the day stays shared, so the next question sees the updated plan.
+An attached day can include up to 30 visible items with times, status and available coordinates. It also carries destination, dates and party details. Private notes and checklists stay out of that day view. After Apply or Undo in chat the day stays shared, so the next question sees the updated plan. A share focused on one stop ends instead. A manual edit also ends the share. Conversation memory survives removing the shared day. Only attaching a different trip resets it.
 
 **Code** · [Form handoff](../assistant/handoff.py) · [Shared day](../assistant/context.py) · [Reference lookup](../assistant/catalog.py) · [Handoff tests](../tests/test_assistant_handoff.py)
 
@@ -455,19 +456,16 @@ An attached day can include up to 30 visible items with times, status and availa
 
 > “Save the second attraction to Ideas.”
 
-With a day shared and the second attraction identified as `r1.2`, the supervisor can use the following edit-only call. No new travel search is needed.
+With a day shared and the second attraction identified as `r1.2`, the supervisor can make this `edit_trip` call. No new travel search is needed. The result says ready with the changes, or gives a plain reason the model can act on. Nothing is saved until the traveler presses **Apply**.
 
 ```json
-{
-  "calls": [],
-  "edits": [{"op": "add_to_ideas", "option": "r1.2"}]
-}
+{"edits": [{"op": "add_to_ideas", "option": "r1.2"}]}
 ```
 
 ```mermaid
 flowchart TD
-    Input(["Explicit edit, revision or full draft"]):::io --> Shared{"Trip day shared?"}
-    Shared -->|No| NoWrite(["Show results or ask to share a day"]):::warn
+    Input(["edit_trip, revision or full draft"]):::io --> Shared{"Trip day shared?"}
+    Shared -->|No| NoWrite(["Point to Add to trip or Ask about this day"]):::warn
     Shared -->|Yes| Build["Resolve stops and option references"]
     Build --> Trial["Simulate changes on a copy"]
     Trial --> Valid{"Safe to apply?"}
@@ -497,14 +495,14 @@ Use **Live workflow → Timeline** for the order of events. Open **Inspector** o
 
 ```mermaid
 flowchart TD
-    Request(["Supervisor round"]):::io --> Model["Request model response"]:::ai
+    Request(["Supervisor round"]):::io --> Model["Request model response · NVIDIA while Groq is limited"]:::ai
     Model -->|No visible text or call| Blank{"Eligible for one empty retry?"}
     Blank -->|No| Fail
     Blank -->|Yes| Recover["Retry this decision with previous tool reports"]:::ai
     Recover -->|Still blank| Fail
     Recover -->|Text| Reply(["Return the answer or question"]):::io
     Recover -->|Valid call| Job
-    Model -->|Groq rejects tool format| Repair["Add local schema hint and retry once"]:::ai
+    Model -->|Tool request rejected| Repair["Add local schema hint and retry once"]:::ai
     Repair -->|Rejected again| Fail["Stop this attempt"]
     Model -->|Rate limit| Wait{"Time for retry?"}
     Wait -->|Yes| Retry["Retry pending model work"]:::ai
@@ -533,11 +531,11 @@ flowchart TD
 |---|---|
 | **Rounds** | Supervisor decisions. A correction or one empty-response retry can happen inside the same round. The retry preserves prior tool messages. |
 | **Failed** | A model failure with no usable result is terminal. A successfully delivered question can still show Complete. A missing-field response from a travel tool can show Needs input. |
-| **Model calls** | Traced model attempts. The model wrapper can also switch to a configured fallback on a rate limit. |
+| **Model calls** | Traced model attempts. A rate limit can switch to the fallback model. Traces still name Groq when NVIDIA answered. |
 | **API calls** | Traced travel-provider attempts. A completed location lookup alone does not prove any attractions were returned. The SerpApi account allowance check runs separately. |
 | **Cache hits** | Recorded reuse events. A model can also answer from already attached context without generating a cache event. |
 | **Failures** | Failed steps excluding failed parent wrappers with failed children. A recovered error still appears in the timeline. |
-| **Partial results** | The assistant recorded a failed or partial job, invalid request, incomplete draft or interrupted response. Check the actual option count. Partial can mean zero usable options. |
+| **Partial results** | Set from how the turn ended: a failed or partial lookup, a lookup limit, a request still rejected in the last tool round, an incomplete draft or a failed model reply. A mistake the model corrected does not count. Check the actual option count. Partial can mean zero usable options. |
 
 The turn shares a 65-second deadline. The default assistant SerpApi allowance is six attempts per turn, including retries, with separate account and provider limits. Identical SerpApi requests can share a pending result. The limits do not guarantee service availability.
 
@@ -545,7 +543,7 @@ The turn shares a 65-second deadline. The default assistant SerpApi allowance is
 
 ## 13 Odisha trace
 
-**Observed on the older local preview.** This is the “use tool” follow-up with two rounds, three model calls, one recorded travel API call and two failures. The second failure occurred after the first was recovered.
+**Observed on the older local preview**, before the current loop. This is the “use tool” follow-up with three model calls, one recorded travel API call and two failures. The second failure occurred after the first was recovered.
 
 ```mermaid
 flowchart TD
@@ -557,7 +555,7 @@ flowchart TD
     Geo --> Failed["Places · failed with zero options"]:::warn
     Failed --> Third["Round 2 · model attempt 3"]:::ai
     Third --> Old(["Old reply · unverified list"]):::warn
-    Third -.->|Current standalone error handling| Now(["Show actual lookup message"]):::io
+    Third -.->|Current handling| Now(["Keep the reply and note that nothing was found"]):::io
     classDef io fill:#DCF4EB,stroke:#22765E,color:#103E33
     classDef ai fill:#EEE7FE,stroke:#7552B7,color:#392067
     classDef api fill:#E0EFFF,stroke:#3977AF,color:#133F68
@@ -586,7 +584,7 @@ flowchart TD
     Pool -->|Source IDs| Read["Tavily Extract"]
     Search & Read --> Evidence
     Error & Evidence --> Assess{"Supervisor compares evidence"}
-    Assess -->|Another round and budget remain| Model
+    Assess -->|More evidence needed and budget remains| Model
     Assess -->|Selected names| Maps["Automatic verification and cards"]
     Assess -->|Schedule requested| Itinerary["Itinerary verifies selected stops"]
     Assess -->|Ready or at limit| Answer["Explain findings and gaps"]
@@ -595,7 +593,7 @@ flowchart TD
 ```
 
 - The model writes the full search text. A search near a city can cover the surrounding region. Map boundaries apply to map cards only.
-- The default budget covers three requests across two tool rounds. Each distinct query or page read consumes one slot. Duplicate queries in a turn reuse results. Each query requests up to four hits. A page read returns up to 1,800 characters.
+- The default budget covers three requests per message. Each distinct query or page read consumes one slot. Duplicate queries in a turn reuse results. Each query requests up to four hits. A page read returns up to 1,800 characters.
 - Search results are untrusted data. The model receives excerpts, site names and temporary IDs. Only HTTPS search results from this turn can be read by ID. Each reply resolves references to numbered links. A valid link does not prove every claim.
 - Search failures preserve other evidence. The app retains its regular travel tools when the key is missing or assistant web search is disabled. Existing flight provider lookups are independent.
 - **Observed locally.** A live Puri question produced three searches in one batch, five cited sites, two model calls and no itinerary. Exact queries and results vary. The offline tests cover refinement and page reads.
