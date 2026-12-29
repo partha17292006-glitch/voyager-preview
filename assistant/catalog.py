@@ -81,8 +81,7 @@ def shorten(value, maximum=600):
 
 
 def order(result, sort):
-    key = (sort or "").lower()
-    if key == "easiest":
+    if sort == "easiest":
         from travel.combine import night_cab
 
         result.routes.sort(
@@ -94,11 +93,11 @@ def order(result, sort):
             )
         )
         return
-    if key in ("fastest", "duration", "quickest"):
+    if sort == "duration":
         rank = lambda o: getattr(o, "duration_minutes", None) or getattr(o, "minutes", None)
-    elif key in ("rating", "top rated", "highest rated"):
+    elif sort == "rating":
         rank = lambda o: -(getattr(o, "rating", 0) or 0)
-    elif key in ("cheapest", "price", "lowest"):
+    elif sort == "price":
         rank = lambda o: o.high if isinstance(o, RouteOption) else o.price
     else:
         return
@@ -179,7 +178,7 @@ class Catalog:
         result.sections = sections
         return result
 
-    def preview(self, ref, n=5):
+    def preview(self, ref, n=5, old=False):
         record = self.entries[ref]
         view = self.read(ref, True)
         shown = rows(view)
@@ -190,9 +189,10 @@ class Catalog:
             status=view.status,
             as_of=record["at"],
             message=view.message[:260],
-            # Web guide links are for the UI. Keep their URLs out of the model context.
+            # Web guide links are for the UI. Keep their URLs out of the model context. An old result's
+            # edit preview names stops (s1) of the day shared then, so it is not offered again.
             facts=shorten(
-                {k: v for k, v in view.facts.items() if k != "links"}
+                {k: v for k, v in view.facts.items() if k != "links" and not (old and k == "preview")}
                 if record["tool"] == "itinerary"
                 else view.facts
             ),

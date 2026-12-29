@@ -51,6 +51,8 @@ class Runner(unittest.TestCase):
         self.assertIn("leaked markers", " ".join(line["outcome_problems"]))
         self.assertEqual(len(line["turns"][0]["leaked"]), 2)
         self.assertTrue(assistant_run.geocode_row("Humayun’s Tomb, Delhi"))
+        self.assertEqual(assistant_run.geocode_row("Meghalaya, India")["result_type"], "state")
+        self.assertEqual(assistant_run.geocode_row("Delhi")["result_type"], "city")
 
     def test_two_turns_keep_one_thread(self):
         model = Script()

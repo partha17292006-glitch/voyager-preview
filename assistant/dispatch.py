@@ -5,22 +5,23 @@ from contextvars import copy_context
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ConfigDict, Field, StringConstraints, ValidationError
 
 from assistant.catalog import Catalog, order, rows
-from assistant.contracts import Inputs, Result
+from assistant.contracts import Inputs, Lenient, Result, explain
 from core import tracing
 from providers.provider import ProviderError, SearchesFinished, refresh_fares, search_batch
 
 
-class Batch(BaseModel):
+class Batch(Lenient):
     model_config = ConfigDict(extra="forbid")
     calls: list = Field(max_length=6)
     edits: list[dict] = Field(default_factory=list, max_length=24)
     draft: bool = False
     budget: int | None = Field(None, gt=0, le=10**10)
-    currency: str | None = Field(None, pattern="^[A-Z]{3}$")
+    currency: Annotated[str, StringConstraints(to_upper=True, pattern="^[A-Za-z]{3}$")] | None = None
 
 
 def handlers():
@@ -70,7 +71,7 @@ def perform(worker, job, ctx):
 
 def prepare(raw, tools, ctx, catalog):
     if not isinstance(raw, dict) or not isinstance(raw.get("tool"), str) or raw["tool"] not in tools:
-        raise ValueError("Unknown tool")
+        raise ValueError(f"tool: choose one of {', '.join(tools)}.")
     schema, worker = tools[raw["tool"]]
     job = schema.model_validate(raw)
     refs = [r for r in job.refs if r.startswith("r")]
@@ -116,14 +117,23 @@ def prepare(raw, tools, ctx, catalog):
     return key, worker, job, ctx, source
 
 
+def outline(changes):
+    """What a preview would do, for the model."""
+    keys = ("title", "start", "end", "option", "item")
+    return [{**{k: c[k] for k in keys if c.get(k)}, "day": c.get("day") or "Ideas"} for c in changes]
+
+
 class Turn:
-    def __init__(self, tools, ctx: Inputs, catalog: Catalog):
+    def __init__(self, tools, ctx: Inputs, catalog: Catalog, shared=None, previous=()):
         self.tools, self.ctx, self.catalog = tools, ctx, catalog
+        self.shared, self.previous = shared or {}, list(previous)
+        self.proposal = None  # (proposal or None, note) of the latest edits
         self.shown = []
         self.round = 0
         self.errors = []  # requests rejected in the latest tool round
         self.questions = {}  # tool -> (round asked, question), until that tool answers in a later round
         self.failed = False  # a lookup came back partial or failed
+        self.limited = False  # the latest tool round hit a lookup limit
         self.keys = {}
         self.edits = []
         self.draft = False
@@ -135,20 +145,23 @@ class Turn:
     def next_round(self):
         self.round += 1
         self.errors = []
+        self.limited = False
 
     def batch(self, raw):
+        if isinstance(raw, dict) and raw.get("edits"):
+            # A new list replaces the earlier one, even when this request is then refused.
+            self.proposal = None, "The change was not previewed because the request was refused."
         try:
-            batch = Batch.model_validate(raw, strict=True)
-        except ValidationError:
-            return self.issue("Invalid batch. Use calls with tool and action.")
+            batch = Batch.model_validate(raw)
+        except ValidationError as exc:
+            return self.issue("Nothing ran. " + explain(exc, Batch))
         if not (batch.calls or batch.edits or batch.draft):
             return self.issue("No runnable calls.")
         if self.calls + len(batch.calls) > 8:
-            return self.issue(
-                f"Travel job limit: 8 a turn, {8 - self.calls} left. None of these {len(batch.calls)} ran."
-            )
+            self.limited = True
+            message = f"Travel job limit: 8 a turn, {8 - self.calls} left. None of these {len(batch.calls)} ran."
+            return {"status": "invalid", "message": message}
         self.calls += len(batch.calls)
-        self.edits.extend(batch.edits)
         self.draft |= batch.draft
         if batch.budget:
             self.budget, self.currency = batch.budget, batch.currency
@@ -158,17 +171,12 @@ class Turn:
                 try:
                     key, worker, job, ctx, source = prepare(call, self.tools, self.ctx, self.catalog)
                 except (ValueError, KeyError, TypeError) as exc:
-                    detail = (
-                        "Use the visible result and item references."
-                        if isinstance(exc, KeyError)
-                        else "Check the tool arguments."
-                    )
                     if isinstance(exc, ValidationError):
-                        fields = self.tools[call["tool"]][0].model_fields
-                        detail += " Allowed fields: " + ", ".join(fields) + "."
-                        location = exc.errors(include_input=False)[0]["loc"]
-                        if location and location[0] in fields:
-                            detail += " Field: " + location[0]
+                        detail = f"{call['tool']}: {explain(exc, self.tools[call['tool']][0])}"
+                    elif isinstance(exc, KeyError):
+                        detail = "Use the visible result and item references."
+                    else:
+                        detail = str(exc)
                     sequence.append(self.issue(detail))
                     continue
                 if key not in pending and key not in self.keys:
@@ -259,7 +267,20 @@ class Turn:
         left = {"travel_jobs": 8 - self.calls}
         if quota := search_batch.get():
             left["live_searches"] = quota.left
-        return {"results": results, "edits_requested": bool(batch.edits), "draft": self.summary, "left": left}
+        report = {"results": results, "draft": self.summary, "left": left}
+        if batch.edits:
+            from assistant.edits import preview
+
+            # Built now so the model can correct it. The turn's proposal is this same result.
+            self.edits = batch.edits
+            self.proposal = preview(self, self.shared, {*self.previous, *self.shown})
+            proposal, note = self.proposal
+            report["ready"] = bool(proposal)
+            if proposal:
+                report["changes"] = outline(proposal["changes"])
+            else:
+                report["message"] = note
+        return report
 
     def issue(self, message):
         self.errors.append(message)

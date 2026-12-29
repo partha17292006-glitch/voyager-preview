@@ -8,6 +8,8 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_groq import ChatGroq
 
 from agents.router import interpret
+from assistant.dispatch import handlers
+from assistant.prompt import definition
 from config.models import FallbackModel
 from core.capacity import MeteredModel
 from core.prompts import EXTRACTOR, SUPERVISOR, TRAVELER
@@ -123,14 +125,37 @@ class TravelerPromptTests(unittest.TestCase):
 
     def test_tool_repair_names_only_schema_fields_and_keeps_diagnostics_private(self):
         model = Mock(kwargs={"tools": production_registry().definitions})
+        described = {d["function"]["name"]: d["function"]["parameters"]["properties"]
+                     for d in production_registry().definitions}
         for tool, field, expected in (("update_trip", "budget_mode", "Omit or correct update_trip.budget_mode."),
                                       ("search_travel", "services", "Correct search_travel.services."),
                                       ("update_trip", "unknown", "omit unknown arguments.")):
             diagnostic = f"parameters for tool {tool} did not match schema: [`/{field}`: private data]"
             exc = Mock(body={"error": {"code": "tool_use_failed", "message": diagnostic}})
             hint = correction_hint(model, exc)
+            if field != "unknown":
+                expected = f"{expected} {described[tool][field]['description']}"
             self.assertTrue(hint.endswith(expected), hint)
             self.assertNotIn("private data", hint)
+
+    def test_a_rejected_assist_field_is_described_from_its_own_schema(self):
+        tools = [definition(handlers())]
+        model = Mock(kwargs={"tools": tools})
+        fields = tools[0]["function"]["parameters"]["properties"]
+        for detail, field in (
+            ("errors: [missing properties: 'calls', additionalProperties 'private' not allowed]", "calls"),
+            ("errors: [`/calls/0`: missing properties: 'action' private]", "calls"),
+            ("errors: [`/budget`: expected integer, but got private]", "budget"),
+            ("errors: [`/edits/0/op`: value must be private]", "edits"),
+        ):
+            with self.subTest(detail=detail):
+                diagnostic = f"parameters for tool assist did not match schema: {detail}"
+                exc = Mock(body={"error": {"code": "tool_use_failed", "message": diagnostic}})
+                hint = correction_hint(model, exc)
+                self.assertIn(f"assist.{field}. {fields[field]['description']}", hint)
+                self.assertNotIn("private", hint)
+        self.assertIn('even for a single search. For example, {"calls":[', fields["calls"]["description"])
+        self.assertIn("replaces", fields["edits"]["description"])
 
     def test_tool_repair_with_tools_disabled_repeats_the_wrap_up(self):
         exc = Mock(body={"error": {"code": "tool_use_failed", "message": "Tool choice is none, but model called a tool"}})

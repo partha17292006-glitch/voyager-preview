@@ -3,14 +3,16 @@
 from datetime import date, timedelta
 from agents.budget import minor
 import json
+import re
 import time
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from assistant.catalog import amount, label, rows
+from assistant.contracts import explain
 from memory.storage import transaction
 from providers.place_media import https
 from travel.models import RouteOption
@@ -21,6 +23,18 @@ from trips.store import STALE, _items, _put, _trip
 
 router = APIRouter()
 WINDOW = 900
+REFERENCE = re.compile(r"[rs]\d{1,4}(\.\d{1,4})?")  # safe to repeat back
+
+
+class Refused(ValueError):
+    """Why one change cannot be previewed, in a sentence for the model and the traveler."""
+
+
+def checked(title, data):
+    try:
+        return Kept.model_validate(data)
+    except ValidationError as exc:
+        raise Refused(f"{title}: {explain(exc, Kept)}") from None
 
 
 class Edit(BaseModel):
@@ -37,7 +51,7 @@ class Edit(BaseModel):
 def to_item(o, day, start=None, end=None):
     if isinstance(o, RouteOption):
         if o.start.date() != day:
-            raise ValueError("Choose the day of departure.")
+            raise Refused(f"This {label(o)} leaves on {o.start.date()}, so add it on that day.")
         parts = [
             f"{leg.mode} {leg.start_name} – {leg.end_name} {leg.start:%H:%M}–{leg.end:%H:%M}"
             for leg in o.legs
@@ -54,7 +68,7 @@ def to_item(o, day, start=None, end=None):
         )
     if o.kind == "flight":
         if o.departure.date() != day:
-            raise ValueError("Choose the departure day.")
+            raise Refused(f"{o.title} departs on {o.departure.date()}, so add it on that day.")
         start, end = f"{o.departure:%H:%M}", f"{o.arrival:%H:%M}"
     media = getattr(o, "media", None)
     photo = media.photos[0].thumbnail if media and media.photos else None
@@ -69,14 +83,17 @@ def to_item(o, day, start=None, end=None):
         price_minor=minor(o.price) if o.price is not None else None,
         quoted_at=str(o.quoted_at) if getattr(o, "quoted_at", None) else None,
     )
-    return Kept(
-        title=o.title,
-        kind={"hotel": "stay", "flight": "travel", "activity": "place"}[o.kind],
-        day=day,
-        start=start,
-        end=end,
-        end_day=o.arrival.date() if o.kind == "flight" else None,
-        reference=ref,
+    return checked(
+        o.title,
+        dict(
+            title=o.title,
+            kind={"hotel": "stay", "flight": "travel", "activity": "place"}[o.kind],
+            day=day,
+            start=start,
+            end=end,
+            end_day=o.arrival.date() if o.kind == "flight" else None,
+            reference=ref,
+        ),
     )
 
 
@@ -121,7 +138,7 @@ def _plan(turn, shared):
                             dict(op="add", day=target, option=ids[v.activity_id], start=v.start, end=v.end)
                             for v in d.visits
                         )
-    return [Edit.model_validate(e) for e in edits]
+    return TypeAdapter(list[Edit]).validate_python(edits)
 
 
 def preview(turn, shared, allowed):
@@ -136,38 +153,54 @@ def preview(turn, shared, allowed):
             i["id"]: Kept.model_validate({k: v for k, v in i.items() if k != "id"}) for i in saved["items"]
         }
         commands = []
+
+        def stop(ref):
+            if ref in shared["keys"]:
+                return shared["keys"][ref]
+            if REFERENCE.fullmatch(ref or ""):
+                raise Refused(f"{ref} is not a stop on the shared day.")
+            raise Refused("Name a stop on the shared day, such as s1.")
+
         for edit in edits:
             day = edit.day or date.fromisoformat(shared["data"]["day"])
+            before = stop(edit.before) if edit.before else None
             if edit.op not in ("add", "add_to_ideas"):
-                key = shared["keys"][edit.item]
+                key = stop(edit.item)
                 if items[key].status == "booked" or items[key].end_day:
-                    return None, "A booked or multi-day stop needs a manual edit in My Trips."
+                    raise Refused(locked(items[key]))
                 target = None if edit.op in ("move_to_ideas", "replace") else day
-                before = shared["keys"][edit.before] if edit.before else None
                 commands.append(
                     dict(
                         key=key,
                         item=edit.item,
                         title=items[key].title,
                         day=target,
-                        before=before,
+                        before=None if edit.op == "replace" else before,  # it belongs to the new item
                         start=edit.start if target else None,
                         end=edit.end if target else None,
                     )
                 )
             if edit.op in ("add", "replace", "add_to_ideas"):
-                if not edit.option or edit.option.partition(".")[0] not in allowed:
-                    raise KeyError()
-                option = turn.catalog.option(edit.option)
+                ref = edit.option or ""
+                try:
+                    if ref.partition(".")[0] not in allowed:
+                        raise KeyError(ref)
+                    option = turn.catalog.option(ref)
+                except KeyError:
+                    raise Refused(
+                        f"{ref} is not one of the results shown."
+                        if REFERENCE.fullmatch(ref)
+                        else "Name what to add by its result reference, such as r1.2."
+                    ) from None
                 if edit.op == "add_to_ideas":
                     if option.kind not in ("activity", "hotel") or edit.start or edit.end:
-                        raise ValueError("Use Ideas for undated stops")
+                        raise Refused(f"{label(option)}: only places and stays, without times, can go to Ideas.")
                     day = None
                 add = to_item(option, day, edit.start, edit.end)
                 if option.kind == "hotel" and day:
                     basis = turn.catalog.read(edit.option.partition(".")[0]).facts.get("basis", {})
                     if basis.get("check_in") and basis["check_in"] != day.isoformat():
-                        raise ValueError("Choose the quoted check-in day")
+                        raise Refused(f"{option.title} was quoted for check-in on {basis['check_in']}.")
                     if basis.get("check_out"):
                         add.end_day = date.fromisoformat(basis["check_out"])
                 commands.append(
@@ -177,6 +210,7 @@ def preview(turn, shared, allowed):
                         day=day,
                         option=edit.option,
                         add=add.model_dump(mode="json"),
+                        before=before,
                     )
                 )
                 if option.kind == "flight" and option.return_departure and option.return_arrival:
@@ -196,7 +230,11 @@ def preview(turn, shared, allowed):
                     )
         saved_trip = saved["trip"]
         trial = apply_commands(
-            items, commands, date.fromisoformat(saved_trip["start"]), date.fromisoformat(saved_trip["end"])
+            items,
+            commands,
+            date.fromisoformat(saved_trip["start"]),
+            date.fromisoformat(saved_trip["end"]),
+            seen={*shared.get("keys", {}).values(), *(c["key"] for c in commands)},
         )
         for cmd in commands:
             new = trial[cmd["key"]]
@@ -211,38 +249,55 @@ def preview(turn, shared, allowed):
             ),
             "Review the proposed changes. Nothing has been saved.",
         )
+    except Refused as exc:
+        return None, str(exc)
+    except ValidationError as exc:
+        return None, explain(exc, Edit, "edits")
     except (KeyError, ValueError, StopIteration, TypeError, HTTPException):
         return None, "I couldn’t verify this change. Check the selected items, dates, duplicates and timing."
 
 
-def apply_commands(items, commands, first, last):
+def locked(item):
+    return f"{item.title} is booked or runs over several days, so change it by hand in My Trips."
+
+
+def apply_commands(items, commands, first, last, seen=None):
+    """`seen` are the items the model was shown. Others are never named in a refusal."""
+
+    def name(key):
+        return items[key].title if seen is None or key in seen else "a stop that was not shared"
+
     changed = set()
     for c in commands:
         key = c["key"]
         day = date.fromisoformat(c["day"]) if isinstance(c["day"], str) else c["day"]
         if day and not first <= day <= last:
-            raise ValueError("Outside trip dates")
+            raise Refused(f"{c['title']} cannot go on {day}: the trip runs from {first} to {last}.")
         if "add" in c:
             add = Kept.model_validate(c["add"])
-            if len(items) >= ITEMS or key in items or (add.end_day and add.end_day > last):
-                raise ValueError("Invalid addition")
+            if len(items) >= ITEMS or key in items:
+                raise Refused(f"{add.title} cannot be added: the trip has no room for it.")
+            if add.end_day and add.end_day > last:
+                raise Refused(f"{add.title} would end after the trip's last day, {last}.")
             if any(
                 v.kind == add.kind and v.day == day and v.title.casefold() == add.title.casefold()
                 for v in items.values()
             ):
-                raise ValueError("Duplicate")
+                raise Refused(f"{add.title} is already {f'on {day}' if day else 'in Ideas'}.")
             items[key] = add
         else:
             old = items[key]
             if old.status == "booked" or old.end_day:
-                raise ValueError("Locked item")
+                raise Refused(locked(old))
             if c.get("start") or c.get("end"):
-                items[key] = Kept.model_validate(
-                    {**old.model_dump(), "start": c.get("start"), "end": c.get("end")}
-                )
+                times = {"start": c.get("start"), "end": c.get("end")}
+                items[key] = checked(old.title, {**old.model_dump(), **times})
         before = c.get("before")
-        if before and (before == key or items[before].day != day):
-            raise ValueError("Invalid order")
+        if before == key:
+            raise Refused(f"{name(key)} cannot go before itself.")
+        if before and items[before].day != day:
+            where = "in Ideas" if not items[before].day else "on another day"
+            raise Refused(f"{name(before)} is {where}, so this cannot go before it.")
         arrange(items, key, day, before or by_time(items, key, day))
         changed.add(key)
     for key in changed:
@@ -256,13 +311,14 @@ def apply_commands(items, commands, first, last):
                 continue
             if not v.start or not v.end:
                 if v.status == "booked":
-                    raise ValueError("Unknown booking time")
+                    raise Refused(f"{name(other)} is booked without times, so {item.title} cannot be timed.")
                 continue
             if (item.day, item.start) < (v.end_day or v.day, v.end) and (v.day, v.start) < (
                 item.end_day or item.day,
                 item.end,
             ):
-                raise ValueError("Overlap")
+                when = f" {v.start}–{v.end}" if seen is None or other in seen else ""
+                raise Refused(f"{item.title} {item.start}–{item.end} clashes with {name(other)}{when}.")
     return items
 
 

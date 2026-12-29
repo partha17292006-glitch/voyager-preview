@@ -13,12 +13,13 @@ from groq import APIConnectionError, BadRequestError, RateLimitError
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 import test_my_trips
-from assistant.catalog import Catalog
-from assistant.contracts import Inputs, Result
+from assistant.catalog import Catalog, order
+from assistant.contracts import Inputs, Job, Result
 from assistant.discovery import Area
-from assistant.dispatch import Turn, handlers
+from assistant.dispatch import Turn, handlers, prepare
 from assistant.engine import tool_text
 from assistant.places import itinerary
+from assistant.prompt import definition, instructions, web_definition
 from core import turn_limits
 from core.supervisor import MAX_CONTEXT_CHARS, WRAP_UP
 from main import create_app
@@ -79,6 +80,8 @@ DISCOVER = {"calls": [{"tool": "itinerary", "action": "local", "area": "Delhi"}]
 UNCHECKED = "An amount or reference in this reply could not be checked."
 UNSOURCED = "The search returned nothing, so this reply is not checked against a source."
 REJECTED = "Some requested details could not be matched. Please check the selection."
+LIMITED = "The search limit for this message was reached, so some requested lookups did not run."
+REVIEW = "Review the proposed changes. Nothing has been saved."
 ASK = Result(
     status="needs_input",
     message="Which town?",
@@ -699,6 +702,85 @@ class Chat(unittest.TestCase):
         self.assertEqual(trip, self.c.get(url).json())
         return url, dict(thread_id=self.trip, turn_id=payload["turn_id"], revision=trip["revision"]), trip
 
+    def change_day(self, *rounds, title="Lunch"):
+        """One message: a lookup, then each list of edits in its own tool round."""
+        trip = self.put(self.c, self.new(self.c), title=title, status="booked" if title == "Lunch" else "planned")
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
+        requests = [r if "calls" in r else {"calls": [], "edits": r} for r in rounds]
+        self.model.responses += [DISCOVER, *requests, "Done."]
+        payload = dict(self.payload("Change my day"), attachment=attachment)
+        reply = self.ask(payload)
+        body = dict(thread_id=self.trip, turn_id=payload["turn_id"], revision=trip["revision"])
+        return reply, "/api/trips/" + trip["id"], body
+
+    def outcome(self, call):
+        report = json.loads(self.model.seen[call][-1].content)
+        return report.get("ready"), report.get("changes", report.get("message"))
+
+    def test_a_wrong_option_is_corrected_in_the_next_round(self):
+        wrong, right = [{"op": "add", "option": "r9.1"}], [{"op": "add", "option": "r1.2"}]
+        reply, _, _ = self.change_day(wrong, right)
+        ready, message = self.outcome(2)
+        self.assertFalse(ready)
+        self.assertIn("r9.1", message)
+        self.assertEqual(self.outcome(3), (True, [dict(title="Garden", day="2027-01-12", option="r1.2")]))
+        self.assertEqual([c["title"] for c in reply["assistant"]["proposal"]["changes"]], ["Garden"])
+        self.assertEqual(self.status_of(reply), ("complete", [REVIEW]))
+
+    def test_the_same_edit_sent_twice_applies_once(self):
+        add = [{"op": "add", "option": "r1.2"}]
+        reply, url, body = self.change_day(add, add)
+        self.assertEqual(len(reply["assistant"]["proposal"]["changes"]), 1)
+        self.assertEqual(200, self.c.post(url + "/assistant/apply", json=body).status_code)
+        self.assertEqual(sorted(i["title"] for i in self.c.get(url).json()["items"]), ["Garden", "Lunch"])
+
+    def test_a_rejected_last_attempt_leaves_no_proposal(self):
+        good = [{"op": "add", "option": "r1.2"}]
+        for last, reason in (
+            ([{"op": "add", "option": "r9.1"}], "r9.1"),
+            ({"calls": [], "edits": good, "budget": "lots"}, "not previewed"),
+        ):
+            with self.subTest(reason=reason):
+                reply, _, _ = self.change_day(good, last)
+                self.assertNotIn("proposal", reply["assistant"])
+                self.assertIn(reason, " ".join(reply["assistant"]["notes"]))
+                self.assertNotIn(REVIEW, reply["assistant"]["notes"])
+
+    def test_an_older_preview_offers_no_stop_references(self):
+        reply, _, body = self.change_day([{"op": "move_to_ideas", "item": "s1"}], title="Walk")
+        self.assertIn("proposal", reply["assistant"])
+        self.model.responses.append("Sure.")
+        trip = self.c.get("/api/trips/" + reply["assistant"]["proposal"]["trip_id"]).json()
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-13")
+        self.ask(dict(self.payload("And tomorrow?"), attachment=attachment))
+        self.assertIn('"last_unapplied_preview":[{"title":"Walk"', self.sent())
+        context = next(m.content for m in self.model.seen[-1] if str(m.content).startswith("Context"))
+        self.assertNotIn('"item"', context)
+        self.assertNotIn('"s1"', context)
+
+    def test_null_web_arguments_mean_not_given(self):
+        page = {"results": [dict(title="Walks", content="Quiet.", url="https://tourism.example/walks")]}
+        with patch("providers.tavily.request_json", return_value=page) as request:
+            self.model.responses += [
+                tool_call("web_search", {"queries": ["quiet walks"], "read": None}),
+                "Try the river path.",
+            ]
+            self.ask(self.payload("Find a walk"))
+        request.assert_called_once()
+        self.assertEqual(json.loads(self.model.seen[1][-1].content)["errors"], [])
+
+    @patch("providers.tavily.request_json", return_value={"results": []})
+    def test_a_used_up_web_limit_is_named_as_a_limit(self, request):
+        self.model.responses += [
+            tool_call("web_search", {"queries": ["one", "two", "three"]}),
+            tool_call("web_search", {"queries": ["four"]}),
+            "Here is what I know.",
+        ]
+        reply = self.ask(self.payload("Research this"))
+        self.assertEqual(reply["completion"]["status"], "partial")
+        self.assertIn(LIMITED, reply["assistant"]["notes"])
+        self.assertNotIn(REJECTED, reply["assistant"]["notes"])
+
     def sent(self):
         """What the model received in its latest call, without the fixed instructions."""
         return "\n".join(str(m.content) for m in self.model.seen[-1][1:])
@@ -833,6 +915,28 @@ def size(messages):
     return sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages)
 
 
+class BadDates(unittest.TestCase):
+    def test_every_tool_says_what_is_wrong_with_a_date(self):
+        inputs = Inputs(today=date(2026, 12, 30))
+        for value, reason in (
+            ("2027-02-30", "not a calendar date"),
+            ("soon", "not a calendar date"),
+            (10**12, "not a calendar date"),
+            ("2026-01-01", "in the past"),
+        ):
+            jobs = (
+                {"tool": "flights", "action": "quote", "origin": "Mumbai", "destination": "Delhi", "outbound": value},
+                {"tool": "stays", "action": "quote", "destination": "Delhi", "check_in": value, "nights": 2},
+                {"tool": "routes", "action": "journey", "origin": "Mumbai", "destination": "Delhi", "day": value},
+                {"tool": "itinerary", "area": "Delhi", "require_open": True, "start_time": "10:00", "on": value},
+            )
+            for job in jobs:
+                with self.subTest(value=value, tool=job["tool"]):
+                    report = Turn(handlers(), inputs, Catalog({})).batch({"calls": [job]})["results"][0]
+                    self.assertEqual(report["status"], "needs_input")
+                    self.assertIn(reason, report["message"])
+
+
 class Loop(unittest.TestCase):
     """The model keeps using tools until it answers. Code only sets limits."""
 
@@ -964,7 +1068,9 @@ class Loop(unittest.TestCase):
     def test_the_ninth_travel_job_is_refused_as_a_fact_and_the_turn_answers(self):
         jobs = lambda *areas: {"calls": [dict(DISCOVER["calls"][0], area=a) for a in areas]}
         self.model.responses += [jobs(*"ABCDEF"), jobs(*"GHI"), "Done."]
-        self.assertEqual(self.ask(self.payload("Compare places"))["reply"], "Done.")
+        reply = self.ask(self.payload("Compare places"))
+        self.assertEqual(reply["reply"], "Done.")
+        self.assertEqual((reply["completion"]["status"], reply["assistant"]["notes"]), ("partial", [LIMITED]))
         self.assertEqual(self.report(1)["left"], {"travel_jobs": 2, "live_searches": 6})
         refused = self.report()
         self.assertEqual(refused["status"], "invalid")
@@ -1023,8 +1129,9 @@ class Batches(unittest.TestCase):
             {"calls": [dict(job, **{"untrusted-field": 1}), dict(job, category="bad-value"), job]}
         )
         self.assertEqual(len(turn.shown), 1)
-        self.assertIn("Allowed fields", str(result))
-        self.assertIn("Field: category", str(result))
+        self.assertIn("Allowed fields", result["results"][0]["message"])
+        self.assertNotIn("Allowed fields", result["results"][1]["message"])
+        self.assertIn("itinerary: category: Input should be 'sight', 'heritage'", result["results"][1]["message"])
         self.assertNotIn("untrusted-field", str(result))
         self.assertNotIn("bad-value", str(result))
 
@@ -1043,3 +1150,153 @@ class Batches(unittest.TestCase):
         self.assertEqual([r.get("message") for r in result["results"][:3]], ["flights", "stays", "flights"])
         self.assertEqual(len(turn.shown), 2)
         self.assertTrue(turn.errors)
+
+
+class Arguments(unittest.TestCase):
+    """A wrong call is told what was wrong. Only the two shapes models get wrong are read as meant."""
+
+    CTX = Inputs(today=date(2027, 1, 1), attached={"items": [{"id": "s1"}]})
+
+    def job(self, **call):
+        return prepare(call, handlers(), self.CTX, Catalog({}))[2]
+
+    def turn(self):
+        self.ran = []
+        tools = {
+            name: (model, lambda job, ctx: self.ran.append(job) or Result())
+            for name, (model, _) in handlers().items()
+        }
+        return Turn(tools, self.CTX, Catalog({}))
+
+    def message(self, turn, **call):
+        return turn.batch({"calls": [call]})["results"][0]["message"]
+
+    def test_one_value_for_a_list_field_is_a_list_of_one(self):
+        for tool, action, field, value in (
+            ("flights", "quote", "outbound", "2027-02-10"),
+            ("flights", "quote", "outbound", 3),
+            ("flights", "quote", "child_ages", 4),
+            ("stays", "quote", "facilities", "pool"),
+            ("routes", "estimate", "modes", "cab"),
+            ("routes", "estimate", "exclude_modes", "train"),
+            ("routes", "estimate", "refs", "s1"),
+            ("itinerary", "schedule", "places", "Fort | Delhi"),
+        ):
+            with self.subTest(field=field, value=value):
+                job = self.job(tool=tool, action=action, **{field: value})
+                self.assertEqual(getattr(job, field), [value])
+
+    def test_values_and_limits_are_still_checked(self):
+        for call, reason in (
+            (dict(tool="stays", facilities="moat"), "facilities.0: Input should be 'pool'"),
+            (dict(tool="itinerary", places=5), "places.0: Input should be a valid string"),
+            (dict(tool="flights", child_ages=40), "child_ages.0: Input should be less than or equal to 17"),
+            (dict(tool="flights", outbound=["1"] * 7), "outbound: List should have at most 6 items"),
+            (dict(tool="itinerary", limit=0), "limit: Input should be greater than or equal to 1"),
+        ):
+            with self.subTest(call=call):
+                self.assertIn(reason, self.message(self.turn(), **call))
+
+    def test_an_impossible_date_still_fails(self):
+        turn = Turn(handlers(), self.CTX, Catalog({}))
+        call = dict(tool="flights", action="quote", origin="Delhi", destination="Mumbai", outbound="2027-02-30")
+        with patch("providers.provider.requests.request", side_effect=AssertionError("external request")):
+            self.assertEqual(turn.batch({"calls": [call]})["results"][0]["status"], "needs_input")
+
+    def test_null_means_not_given(self):
+        job = self.job(
+            tool="flights", action=None, outbound=None, refs=None, sort=None, limit=None,
+            refresh=None, preferences=None, child_ages=None, currency=None,
+        )
+        self.assertEqual((job.action, job.outbound, job.refs, job.refresh, job.sort), ("quote", [], [], False, None))
+        turn = self.turn()
+        turn.batch({"calls": [dict(tool="stays")], "edits": None, "draft": None, "budget": None, "currency": None})
+        self.assertEqual((len(self.ran), turn.errors, turn.draft), (1, [], False))
+        self.assertIn("action: Input should be 'estimate'", self.message(turn, tool="routes", action=None))  # required
+
+    def test_one_call_needs_no_array(self):
+        self.turn().batch({"calls": dict(tool="stays")})
+        self.assertEqual(len(self.ran), 1)
+
+    def test_a_budget_in_text_and_a_lower_case_currency_work(self):
+        turn = self.turn()
+        turn.batch({"calls": [dict(tool="stays")], "budget": "40000", "currency": "inr"})
+        self.assertEqual((turn.budget, turn.currency, len(self.ran)), (40000, "INR", 1))
+
+    def test_a_bad_top_level_value_names_the_field_and_why(self):
+        turn = self.turn()
+        report = turn.batch({"calls": [dict(tool="stays")], "budget": "lots", "currency": "rupees"})
+        self.assertEqual(report["status"], "invalid")
+        self.assertEqual(self.ran, [])
+        self.assertIn("Nothing ran", report["message"])
+        self.assertIn("budget: Input should be a valid integer, unable to parse", report["message"])
+        self.assertIn("currency: String should match pattern", report["message"])
+        self.assertNotIn("lots", report["message"])
+        self.assertNotIn("rupees", report["message"])
+        self.assertNotIn("Allowed fields", report["message"])
+        report = turn.batch({"calls": [], "secret_note": "hidden-value"})
+        self.assertIn("secret_note: Extra inputs are not permitted", report["message"])
+        self.assertIn("Allowed fields: calls,", report["message"])
+        self.assertNotIn("hidden-value", report["message"])
+
+    def test_every_error_is_named_without_the_submitted_value(self):
+        turn = self.turn()
+        report = turn.batch(
+            {
+                "calls": [
+                    dict(tool="flights", action="sell-private", adults="many-private"),
+                    dict(tool="stays", **{"private value": "x-private", "stars": 5}),
+                    dict(tool="teleport-private"),
+                    dict(tool="stays"),
+                ]
+            }
+        )
+        first, unknown, tool, sibling = report["results"]
+        self.assertIn("action: Input should be 'airports', 'quote' or 'reuse'", first["message"])
+        self.assertIn("adults: Input should be a valid integer", first["message"])
+        self.assertIn("stars: Extra inputs are not permitted", unknown["message"])
+        self.assertIn("Allowed fields: ", unknown["message"])
+        self.assertEqual(tool["message"], "tool: choose one of itinerary, stays, flights, routes.")
+        self.assertEqual((sibling["status"], len(self.ran)), ("ok", 1))
+        self.assertNotIn("private", str(report))
+
+    def test_the_schema_groq_checks_accepts_null_exactly_where_we_do(self):
+        def check(node):
+            for name, field in node.get("properties", {}).items():
+                kinds = field["type"] if isinstance(field["type"], list) else [field["type"]]
+                self.assertEqual("null" in kinds, name not in node.get("required", []), name)
+                if "null" in kinds and "enum" in field:
+                    self.assertIn(None, field["enum"], name)
+                check(field)
+            if "items" in node:
+                check(node["items"])
+
+        for spec in (definition(handlers()), web_definition()):
+            check(spec["function"]["parameters"])
+
+    def test_every_sort_choice_is_offered_and_works(self):
+        choices = Job.model_json_schema()["properties"]["sort"]["anyOf"][0]["enum"]
+        self.assertEqual(choices, ["price", "duration", "rating", "easiest"])
+        self.assertEqual(instructions(handlers()).count(", ".join(choices)), 1)
+        for choice in choices:
+            self.assertEqual(self.job(tool="flights", sort=choice).sort, choice)
+        flights = [
+            FlightOption(
+                id=name, title=name, price=price, currency="INR", source_url="", duration_minutes=minutes,
+                departure="2027-02-01T06:00", arrival="2027-02-01T08:00",
+            )
+            for name, price, minutes in (("Cheap", 100, 300), ("Quick", 900, 60))
+        ]
+        hotels = [
+            HotelOption(id=name, title=name, source_url="", currency="INR", rating=rating)
+            for name, rating in (("Poor", 2.0), ("Good", 4.5))
+        ]
+        for choice, options, first in (
+            ("price", flights, "Cheap"), ("duration", flights, "Quick"), ("rating", hotels, "Good")
+        ):
+            with self.subTest(choice=choice):
+                value = Result(sections=[SectionResult(section=options[0].kind, status="ok", options=options)])
+                order(value, choice)
+                self.assertEqual(value.sections[0].options[0].title, first)
+        message = self.message(self.turn(), tool="flights", sort="cheapest")
+        self.assertIn("sort: Input should be 'price', 'duration', 'rating' or 'easiest'", message)

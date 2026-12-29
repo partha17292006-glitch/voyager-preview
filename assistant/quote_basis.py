@@ -17,10 +17,7 @@ def attached_destination(ctx: Inputs) -> str | None:
 
 
 def quote_day(ctx: Inputs, value: When) -> date:
-    try:
-        day = ctx.day(value)
-    except (ValueError, OverflowError):
-        raise ValueError("Use a future calendar date or a day offset from today.") from None
+    day = ctx.day(value)
     if message := day_error(day, ctx.today):
         raise ValueError(message)
     return day

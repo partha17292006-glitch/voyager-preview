@@ -35,13 +35,29 @@ A new schedule of web selections is an assist call like this:
 Use actual selections and the requested duration. Never invent source IDs."""
 
 
+def nullable(node):
+    """Groq checks this schema itself, so it must allow the null our validation reads as "not given"."""
+    for name, field in node.get("properties", {}).items():
+        nullable(field)
+        if name not in node.get("required", []):
+            field["type"] = [field["type"], "null"]
+    if "items" in node:
+        nullable(node["items"])
+    return node
+
+
+def choices(field):
+    value = next((v for v in field.get("anyOf", []) if v.get("type") != "null"), field)
+    return value.get("items", value).get("enum", [])
+
+
 def web_definition():
     return {
         "type": "function",
         "function": {
             "name": "web_search",
             "description": "Search public web sources or read previously returned pages. Supply queries or read.",
-            "parameters": {
+            "parameters": nullable({
                 "type": "object",
                 "additionalProperties": False,
                 "properties": {
@@ -58,7 +74,7 @@ def web_definition():
                         "description": "Source IDs from this turn, e.g. w1. No URLs.",
                     },
                 },
-            },
+            }),
         },
     }
 
@@ -78,13 +94,15 @@ def instructions(handlers, *, web=False):
         for k, field in fields.items():
             if k in Job.model_fields or k in ("tool", "action"):
                 continue
-            value = next((v for v in field.get("anyOf", []) if v.get("type") != "null"), field)
-            choices = value.get("items", value).get("enum", [])
-            if choices:
-                lines.append(f"{k}: {', '.join(choices)}.")
+            if values := choices(field):
+                lines.append(f"{k}: {', '.join(values)}.")
+    common = [
+        f"{k} ({', '.join(values)})" if (values := choices(field)) else k
+        for k, field in Job.model_json_schema()["properties"].items()
+    ]
     lines.extend(
         [
-            "Common optional fields: " + ", ".join(Job.model_fields) + ".",
+            "Common optional fields: " + ", ".join(common) + ".",
             "Use arrays for refs, outbound, child_ages, facilities, modes and exclude_modes. Use local HH:MM for times.",
             "Single or parallel lookups use this same shape: "
             '{"calls":[{"tool":"itinerary","action":"schedule","refs":["r1.1","r1.2"],"days":1}]}.',
@@ -100,7 +118,7 @@ def definition(handlers):
         "function": {
             "name": "assist",
             "description": "Mapped place cards, itinerary, hotels, flights and routes. Send an array called calls with tool, action and relevant fields in each job.",
-            "parameters": {
+            "parameters": nullable({
                 "type": "object",
                 "required": ["calls"],
                 "additionalProperties": False,
@@ -108,6 +126,9 @@ def definition(handlers):
                     "calls": {
                         "type": "array",
                         "maxItems": 6,
+                        "description": "Jobs to run. Use the calls array even for a single search. For example, "
+                        '{"calls":[{"tool":"flights","action":"airports","destination":"Paris"}]}. '
+                        "Use the actual requested tool, action and values inside each job.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -126,6 +147,8 @@ def definition(handlers):
                     "edits": {
                         "type": "array",
                         "maxItems": 24,
+                        "description": "Changes to preview on the shared day. A new list replaces the earlier one "
+                        "from this message. The result says ready with the changes, or why not.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -143,7 +166,10 @@ def definition(handlers):
                                 "item": {"type": "string", "description": "Existing attached stop, e.g. s1"},
                                 "option": {"type": "string", "description": "Result to add, e.g. r1.2"},
                                 "day": {"type": "string", "description": "ISO day, omit for attached day"},
-                                "before": {"type": "string"},
+                                "before": {
+                                    "type": "string",
+                                    "description": "Stop the added or moved item goes before, e.g. s2",
+                                },
                                 "start": {"type": "string"},
                                 "end": {"type": "string"},
                             },
@@ -152,6 +178,6 @@ def definition(handlers):
                         },
                     },
                 },
-            },
+            }),
         },
     }

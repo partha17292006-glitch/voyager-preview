@@ -69,7 +69,7 @@ class AssistantRoutes(TestCase):
         with patch("travel.places.find_places") as geocode:
             for fields, question in (
                 ({}, "What day"),
-                ({"day": -1}, "future calendar date"),
+                ({"day": -1}, "in the past"),
                 ({"day": 331}, "330 days"),
                 ({"day": DAY.isoformat(), "adults": 9, "child_ages": [2]}, "9 people"),
                 ({"day": 14, "adults": 1, "child_ages": [1]}, "2 through 17"),

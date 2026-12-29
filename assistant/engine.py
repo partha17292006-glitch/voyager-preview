@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from assistant.catalog import Catalog, grounded, rows, tidy
 from assistant.context import active
 from assistant.contracts import Inputs
-from assistant.dispatch import Turn, handlers
+from assistant.dispatch import Turn, handlers, outline
 from assistant.enrichment import Enrichment
 from assistant.places import result as activity_result
 from assistant.prompt import definition, instructions, web_definition
@@ -38,8 +38,10 @@ from voyager.plan import numbers
 # Kept back to write the reply: one model request can take 12 s, so this leaves room for a slow one.
 # shortcut: checked only before model requests, so slow lookups can still use it up. Cards are kept then.
 CLOSING_SECONDS = 20
+LIMITED = "The search limit for this message was reached, so some requested lookups did not run."
 # What a shortened report keeps: status, references and titles.
 BRIEF = {"results", "sources", "options", "source_ref", "tool", "status", "title", "modes", "site", "message", "errors"}
+BRIEF |= {"ready", "changes"}  # what a preview would do
 
 
 def compact(value):
@@ -113,8 +115,11 @@ class Supervisor:
             turn.next_round()
             # Reuse research in card lookups even if the model listed assist first.
             reports = {
-                c["id"]: research.run(c["args"]) for c in calls if self.web and c["name"] == "web_search"
+                c["id"]: research.run({k: v for k, v in c["args"].items() if v is not None})  # null: not given
+                for c in calls
+                if self.web and c["name"] == "web_search"
             }
+            turn.limited = any("limit reached" in e for r in reports.values() for e in r.get("errors", []))
             for call in calls:
                 if call["name"] == "assist":
                     report = turn.batch(call["args"])
@@ -137,12 +142,12 @@ def run_turn(state, supervisor, history, timezone):
     if shared.get("discussion"):
         previous = [catalog.add(tool, value) for tool, value in shared["discussion"]]
     inputs = Inputs(today=date.fromisoformat(state["today"]), attached=shared.get("data", {}))
-    turn = Turn(supervisor.tools, inputs, catalog)
+    turn = Turn(supervisor.tools, inputs, catalog, shared, previous)
     research = Research()
     context = Context(history, state["today"], state["turn_id"])
     data = {
         "using_day": inputs.attached,
-        "results": [catalog.preview(ref, min(4, 12 // len(previous))) for ref in previous],
+        "results": [catalog.preview(ref, min(4, 12 // len(previous)), old=True) for ref in previous],
     }
     if memory.get("proposal") and memory.get("revision") == shared.get("saved", {}).get("revision"):
         data["last_unapplied_preview"] = memory["proposal"]
@@ -197,7 +202,7 @@ def run_turn(state, supervisor, history, timezone):
         turn_limits.current.reset(deadline)
     model_failed = answer in (EMPTY, INVALID_TOOL, STOP)
     # How the turn ended. A missed place is only named in a note; one dropped from a schedule makes it partial.
-    failed = model_failed or research.failed or turn.failed or bool(turn.errors)
+    failed = model_failed or research.failed or turn.failed or turn.limited or bool(turn.errors)
     sections, routes, facts, links = [], [], [], {}
     clarification = next((question for _, question in turn.questions.values()), None)
     for ref in turn.shown:
@@ -261,6 +266,8 @@ def run_turn(state, supervisor, history, timezone):
         and all(r.status in ("error", "empty") and not rows(r) for r in results)
     ):
         facts.append("The search returned nothing, so this reply is not checked against a source.")
+    if turn.limited:
+        facts.append(LIMITED)
     if turn.errors:
         facts.append("Some requested details could not be matched. Please check the selection.")
     info = {"routes": [o.model_dump(mode="json") for o in routes], "links": links}
@@ -268,10 +275,13 @@ def run_turn(state, supervisor, history, timezone):
         info["draft"] = turn.summary
         facts.append(turn.summary["message"])
         failed |= "known_minor" not in turn.summary
-    if turn.edits or turn.draft or any(catalog.read(r).facts.get("preview") for r in turn.shown):
+    proposed = turn.proposal  # the model's own edits, already checked in their tool call
+    if proposed is None and (turn.draft or any(catalog.read(r).facts.get("preview") for r in turn.shown)):
         from assistant.edits import preview
 
-        proposal, note = preview(turn, shared, allowed)
+        proposed = preview(turn, shared, allowed)
+    if proposed:
+        proposal, note = proposed
         if proposal:
             info["proposal"] = dict(proposal, turn_id=state["turn_id"])
         if note:
@@ -284,10 +294,9 @@ def run_turn(state, supervisor, history, timezone):
         reply=reply, sections=sections, assistant=info, completion={"status": status, "engine": "assistant"}
     )
     transcript = [*prior, ("user", user.content[:700]), ("assistant", reply[:700])]
-    previous_changes = [
-        {k: c.get(k) for k in ("title", "day", "start", "end", "option", "item")}
-        for c in info.get("proposal", {}).get("changes", [])
-    ]
+    previous_changes = outline(info.get("proposal", {}).get("changes", []))
+    for change in previous_changes:
+        change.pop("item", None)  # s1 may be another stop when a different day is shared
     return dict(
         sections=[],
         work={},

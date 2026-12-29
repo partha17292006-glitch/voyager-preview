@@ -116,6 +116,9 @@ def geocode_row(text):
                             formatted=f"{names[0]}, {city}, India")
     if place := known(head):
         city, state, lat, lon, _ = place
+        if head.casefold() == state.casefold() != city.casefold():  # a real geocoder calls Meghalaya a state
+            return dict(name=state, result_type="state", lat=lat, lon=lon, place_id="state-" + state, state=state,
+                        country="India", formatted=f"{state}, India")
         return dict(name=city, result_type="city", lat=lat, lon=lon, place_id="city-" + city, city=city,
                     state=state, country="India", formatted=f"{city}, {state}, India")
 

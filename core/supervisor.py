@@ -1,5 +1,6 @@
 """Language decisions belong to the model. Execution limits and tool contracts belong to Python."""
 import json
+import re
 from time import monotonic, sleep
 
 from config.model_errors import BAD_REQUESTS, RATE_LIMITS, insufficient_quota
@@ -59,7 +60,7 @@ def is_tool_rejection(exc) -> bool:
 
 
 def correction_hint(model, exc):
-    """Use only local tool and field names, never Groq's text or generated values."""
+    """Use only local tool names, field names and descriptions, never Groq's text or generated values."""
     kwargs = getattr(model, "kwargs", None)
     if isinstance(kwargs, dict) and kwargs.get("tool_choice") == "none":
         return WRAP_UP  # nothing is wrong with the schema: no call was allowed at all
@@ -72,16 +73,11 @@ def correction_hint(model, exc):
             if f"tool {spec['name']} " not in detail:
                 continue
             params = spec["parameters"]
-            if spec["name"] == "assist" and "calls" in params.get("required", []):
-                return (
-                    hint + ' Use the calls array even for a single search. For example, '
-                    '{"calls":[{"tool":"flights","action":"airports","destination":"Paris"}]}. '
-                    'Use the actual requested tool, action and values inside each job.'
-                )
-            for field in params.get("properties", {}):
-                if f"`/{field}`" in detail:
-                    action = "Correct" if field in params.get("required", []) else "Omit or correct"
-                    return f"{hint} {action} {spec['name']}.{field}."
+            required, missing = params.get("required", []), detail.partition("missing propert")[2]
+            for field, schema in params.get("properties", {}).items():
+                if re.search(rf"`/{field}[`/]", detail) or field in required and re.search(rf"\b{field}\b", missing):
+                    action = "Correct" if field in required else "Omit or correct"
+                    return f"{hint} {action} {spec['name']}.{field}. {schema.get('description', '')}".rstrip()
     return hint
 
 

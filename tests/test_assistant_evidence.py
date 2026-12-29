@@ -1,5 +1,6 @@
 """Behavior at the boundaries between search, preview, persistence and the model."""
 
+from copy import deepcopy
 from datetime import date
 from unittest import TestCase
 from unittest.mock import patch
@@ -15,6 +16,7 @@ from providers.provider import SearchBatch, ProviderError
 from providers import provider
 from schemas.planner import ActivityOption, DayPlan, FlightOption, HotelOption, SectionResult
 from trips.models import Kept
+from trips.rules import ordered
 from voyager.plan import TripPlan, missing
 
 DAY = date(2027, 2, 1)
@@ -263,3 +265,103 @@ class Evidence(TestCase):
             self.assertRaises(ProviderError, provider.serp_search, dict(engine="google_maps", q="Fort"))
             self.assertEqual(request.call_count, 1)
             self.assertEqual(next(iter(provider._quota.values()))[1], 4)
+
+
+class Changes(TestCase):
+    """Each refused change says which item and why. Nothing is written."""
+
+    def setUp(self):
+        self.catalog = Catalog({})
+        self.catalog.add("itinerary", result([option("Fort"), option("Garden")]))
+        self.catalog.add("stays", result([stay("North", 6100)], check_in="2027-02-02"))
+
+        def item(key, title, day="2027-02-01", position=0, **more):
+            return dict(id=key, title=title, day=day, position=position, **more)
+
+        self.shared = dict(
+            saved=dict(
+                id="trip",
+                revision=4,
+                trip=dict(start="2027-02-01", end="2027-02-03"),
+                items=[
+                    item("a", "Walk", start="09:00", end="10:00"),
+                    item("b", "Lunch", position=1, start="12:00", end="13:00", status="booked"),
+                    item("c", "Tea", position=2, start="16:00", end="17:00"),
+                    item("d", "Night bus", position=3, end_day="2027-02-02", kind="travel"),
+                    item("e", "Surprise party", day="2027-02-02", start="10:00", end="11:00"),
+                ],
+            ),
+            data=dict(day="2027-02-01"),
+            keys=dict(s1="a", s2="b", s3="c", s4="d"),
+        )
+
+    def run_edits(self, *edits):
+        turn = Turn(handlers(), CTX, self.catalog)
+        turn.edits = list(edits)
+        before = deepcopy(self.shared)
+        outcome = preview(turn, self.shared, {"r1", "r2"})
+        self.assertEqual(self.shared, before)
+        return outcome
+
+    def day_after(self, proposal, day=DAY):
+        items = {
+            i["id"]: Kept.model_validate({k: v for k, v in i.items() if k != "id"})
+            for i in self.shared["saved"]["items"]
+        }
+        apply_commands(items, proposal["changes"], DAY, date(2027, 2, 3))
+        lunch = items["b"]
+        self.assertEqual((lunch.day, lunch.start, lunch.end, lunch.status), (DAY, "12:00", "13:00", "booked"))
+        return [item.title for _, item in ordered(items, day)]
+
+    def test_each_refusal_names_what_is_wrong(self):
+        add = dict(op="add", option="r1.1")
+        for edits, expected in (
+            ([dict(add, option="r9.1")], ["r9.1 is not one of the results"]),
+            ([dict(add, option="r1.99")], ["r1.99 is not one of the results"]),
+            ([dict(add, option="Red private Fort")], ["result reference"]),
+            ([dict(op="add")], ["result reference"]),
+            ([dict(op="move", item="s9")], ["s9 is not a stop on the shared day"]),
+            ([dict(op="move", item="the private lunch")], ["stop on the shared day"]),
+            ([dict(add, before="s9")], ["s9 is not a stop on the shared day"]),
+            ([dict(add, day="2027-03-01")], ["Fort", "2027-02-01 to 2027-02-03"]),
+            ([add, add], ["Fort is already on 2027-02-01"]),
+            ([dict(add, start="12:30", end="13:30")], ["Fort", "clashes with Lunch 12:00"]),
+            ([dict(add, day="2027-02-02", start="10:30", end="11:30")], ["clashes with a stop that was not shared"]),
+            ([dict(op="move", item="s2", day="2027-02-02")], ["Lunch is booked"]),
+            ([dict(op="move_to_ideas", item="s4")], ["Night bus", "several days"]),
+            ([dict(op="add", option="r2.1")], ["North", "check-in on 2027-02-02"]),
+            ([dict(op="move_to_ideas", item="s1"), dict(add, before="s1")], ["Walk is in Ideas"]),
+            ([dict(add, day="2027-02-02", before="s1")], ["Walk is on another day"]),
+            ([dict(add, op="add_to_ideas", start="10:00")], ["Fort", "Ideas"]),
+            ([dict(add, start="11:00", end="10:00")], ["Fort", "end time is before the start time"]),
+            ([dict(op="move", item="s1", start="11:00", end="10:00")], ["Walk", "end time is before"]),
+            ([add, dict(add, option="r1.2", start="9am-private")], ["edits.1.start: String should match"]),
+            ([dict(add, op="swap-private")], ["edits.0.op: Input should be 'add'"]),
+        ):
+            with self.subTest(edits=edits):
+                proposal, note = self.run_edits(*edits)
+                self.assertIsNone(proposal)
+                for part in expected:
+                    self.assertIn(part, note)
+                self.assertNotIn("private", note)
+                self.assertNotIn("Surprise", note)
+
+    def test_before_places_the_added_item(self):
+        for edit, expected in (
+            (dict(op="add", option="r1.1", before="s2"), ["Walk", "Fort", "Lunch", "Tea", "Night bus"]),
+            (dict(op="add", option="r1.1", before=None, start=None, day=None), None),
+            (dict(op="replace", item="s1", option="r1.1", before="s3"), ["Lunch", "Fort", "Tea", "Night bus"]),
+        ):
+            with self.subTest(edit=edit):
+                proposal, note = self.run_edits(edit)
+                self.assertIsNotNone(proposal, note)
+                day = self.day_after(proposal)
+                if expected:
+                    self.assertEqual(day, expected)
+
+    def test_an_older_result_no_longer_offers_its_stop_references(self):
+        value = result([option("Fort")])
+        value.facts = {"preview": {"changes": [{"op": "move_to_ideas", "item_ref": "s2"}]}}
+        ref = self.catalog.add("itinerary", value)
+        self.assertIn("item_ref", str(self.catalog.preview(ref)))
+        self.assertNotIn("item_ref", str(self.catalog.preview(ref, old=True)))
