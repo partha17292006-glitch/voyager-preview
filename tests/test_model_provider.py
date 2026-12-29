@@ -6,12 +6,16 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+import groq
 import httpx
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 
 from config.models import DEFAULT_OPENAI_MODEL, FallbackModel, make_model
+from core.supervisor import invoke_model
 from main import create_app
 
 
@@ -20,6 +24,7 @@ class ModelProviderTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {
             "VOYAGER_PROVIDER": "openai", "OPENAI_API_KEY": "synthetic-openai",
             "GROQ_API_KEY": "synthetic-groq", "OPENAI_MODEL": "",
+            "NVIDIA_API_KEY": "", "NVIDIA_MODEL": "", "GROQ_FALLBACK_MODEL": "openai/gpt-oss-20b",
             "LANGSMITH_TRACING": "false", "LANGCHAIN_TRACING_V2": "false",
         }))
         self.headers = {"Authorization": "Bearer " + secrets.token_urlsafe(32)}
@@ -157,3 +162,185 @@ class ModelProviderTests(unittest.TestCase):
         self.assertEqual({t["function"]["name"] for t in bodies[1]["tools"]},
                          {"resolve_locations", "calculate_budget", "query_results", "resolve_dates", "search_flights"})
         self.assertNotIn("search_flights", str(bodies[0]["tools"]))
+
+
+NVIDIA_HOST = "integrate.api.nvidia.com"
+NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+TOOL = {"type": "function", "function": {"name": "lookup", "description": "Look up.",
+                                         "parameters": {"type": "object", "properties": {}}}}
+
+
+class Answer(BaseModel):
+    city: str
+
+
+def completion(request, content="Welcome", tool=None):
+    message = {"role": "assistant", "content": None if tool else content}
+    if tool:
+        message["tool_calls"] = [dict(id="call1", type="function",
+                                      function=dict(name=tool[0], arguments=json.dumps(tool[1])))]
+    return httpx.Response(200, request=request, json=dict(id="chatcmpl-offline", created=1,
+        object="chat.completion", model=json.loads(request.content)["model"],
+        choices=[dict(index=0, message=message, finish_reason="tool_calls" if tool else "stop")]))
+
+
+def failed(request, status, code="private-code", **headers):
+    return httpx.Response(status, request=request, headers=headers,
+                          json={"error": {"code": code, "message": "private diagnostic"}})
+
+
+class NvidiaFallbackTests(unittest.TestCase):
+    """Groq and NVIDIA are both faked at the HTTP transport, so no request leaves the computer."""
+
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {
+            "VOYAGER_PROVIDER": "groq", "GROQ_API_KEY": "synthetic-groq", "OPENAI_API_KEY": "",
+            "NVIDIA_API_KEY": "synthetic-nvidia", "NVIDIA_MODEL": "", "GROQ_MODEL": "",
+            "GROQ_REASONING_EFFORT": "low", "GROQ_FALLBACK_MODEL": "openai/gpt-oss-20b",
+            "LANGSMITH_TRACING": "false", "LANGCHAIN_TRACING_V2": "false",
+        }))
+        self.headers = {"Authorization": "Bearer " + secrets.token_urlsafe(32)}
+        self.payload = dict(thread_id=str(uuid4()), turn_id=str(uuid4()), prompt="Hi")
+        self.send = self.enterContext(patch.object(httpx.HTTPTransport, "handle_request"))
+        self.sent = []
+        self.groq = lambda request: failed(request, 429, **{"Retry-After": "1800"})
+        self.nvidia = completion
+
+        def respond(request, **kwargs):
+            self.sent.append(request)
+            return (self.nvidia if request.url.host == NVIDIA_HOST else self.groq)(request)
+        self.send.side_effect = respond
+
+    def hosts(self):
+        return ["nvidia" if r.url.host == NVIDIA_HOST else "groq" for r in self.sent]
+
+    def test_a_groq_limit_sends_the_same_request_to_nvidia_and_later_returns(self):
+        clock = self.enterContext(patch("config.models.monotonic", return_value=1000.0))
+        model = make_model(agent=True)
+        bound = model.bind_tools([TOOL], tool_choice="none")
+        self.assertEqual(bound.invoke("Hi").content, "Welcome")
+        self.assertEqual(self.hosts(), ["groq", "nvidia"])
+        groq_body, body = (json.loads(r.content) for r in self.sent)
+        self.assertEqual(str(self.sent[1].url), "https://integrate.api.nvidia.com/v1/chat/completions")
+        self.assertEqual(self.sent[1].headers["authorization"], "Bearer synthetic-nvidia")
+        self.assertEqual((body["model"], body["temperature"]), (NVIDIA_MODEL, 0))
+        for key in ("messages", "tools", "tool_choice"):
+            self.assertEqual(body[key], groq_body[key], key)
+        self.assertEqual(body["tool_choice"], "none")
+        self.assertNotIn("reasoning_effort", body)
+        model.invoke("Again")  # another binding shares the switch
+        self.assertEqual(self.hosts()[2:], ["nvidia"])
+        clock.return_value += 1801
+        self.groq = completion
+        bound.invoke("Later")
+        self.assertEqual(self.hosts()[3:], ["groq"])
+
+    def test_selection_of_the_fallback(self):
+        model = make_model(agent=True)
+        self.assertEqual(model.fallback.model_name, NVIDIA_MODEL)
+        self.assertEqual((model.fallback.max_retries, model.fallback.use_responses_api), (0, False))
+        with patch.dict(os.environ, NVIDIA_MODEL="nvidia/newer"):
+            self.assertEqual(make_model().fallback.model_name, "nvidia/newer")
+        with patch.dict(os.environ, GROQ_MODEL="openai/gpt-oss-20b"):
+            self.assertEqual(make_model().fallback.model_name, NVIDIA_MODEL)
+        with patch.dict(os.environ, NVIDIA_API_KEY=""):
+            self.assertEqual(make_model().fallback.model_name, "openai/gpt-oss-20b")
+        for off in ("off", "none", ""):
+            with self.subTest(off=off), patch.dict(os.environ, GROQ_FALLBACK_MODEL=off):
+                self.assertIsInstance(make_model(), ChatGroq)
+        with patch.dict(os.environ, VOYAGER_PROVIDER="openai", OPENAI_API_KEY="synthetic-openai"):
+            self.assertIsInstance(make_model(), ChatOpenAI)
+            self.assertEqual(make_model().model_name, DEFAULT_OPENAI_MODEL)
+
+    def test_openai_environment_never_reaches_nvidia(self):
+        leaks = {name: "https://leak.invalid/v1" for name in ("OPENAI_BASE_URL", "OPENAI_API_BASE")}
+        leaks.update({name: "leak" for name in ("OPENAI_API_KEY", "OPENAI_ADMIN_KEY", "OPENAI_ORG_ID",
+                      "OPENAI_ORGANIZATION", "OPENAI_PROJECT", "OPENAI_PROJECT_ID")})
+        leaks["OPENAI_CUSTOM_HEADERS"] = "X-Private: leak"
+        with patch.dict(os.environ, leaks):
+            make_model().invoke("Hi")
+        request = self.sent[-1]
+        self.assertEqual(request.url.host, NVIDIA_HOST)
+        self.assertEqual(request.headers["authorization"], "Bearer synthetic-nvidia")
+        self.assertNotIn("leak", str(dict(request.headers)) + request.content.decode())
+        for name in ("openai-organization", "openai-project"):
+            self.assertNotIn(name, request.headers)
+
+    def test_structured_output_and_bound_timeouts_reach_nvidia(self):
+        self.nvidia = lambda request: completion(request, json.dumps({"city": "Delhi"}))
+        model = make_model()
+        structured = model.with_structured_output(Answer, method="json_schema")
+        self.assertEqual(structured.invoke("Where?"), Answer(city="Delhi"))
+        self.assertEqual(json.loads(self.sent[-1].content)["response_format"]["type"], "json_schema")
+        self.assertEqual(self.sent[-1].extensions["timeout"]["read"], 30)
+        model.bind(timeout=5).invoke("Hi")
+        self.assertEqual(self.sent[-1].extensions["timeout"]["read"], 5)
+        model.bind(response_format={"type": "json_object"}).invoke("Hi")
+        self.assertEqual(json.loads(self.sent[-1].content)["response_format"], {"type": "json_object"})
+
+    def test_an_nvidia_failure_reads_as_the_groq_limit(self):
+        def stall(request):
+            raise httpx.ReadTimeout("private diagnostic", request=request)
+        failures = {
+            "quota": lambda r: failed(r, 429, "insufficient_quota"),
+            "key": lambda r: failed(r, 401),
+            "credits": lambda r: failed(r, 402),
+            "request": lambda r: failed(r, 400),
+            "server": lambda r: failed(r, 500),
+            "timeout": stall,
+        }
+        for engine in ("agent", "assistant"):
+            for name, failure in failures.items():
+                self.nvidia = failure
+                self.sent.clear()
+                with self.subTest(engine=engine, failure=name), self.assertLogs("config.models") as logs, \
+                        TestClient(create_app(engine=engine, database=":memory:")) as client:
+                    r = client.post("/chat", headers=self.headers, json=dict(self.payload, turn_id=str(uuid4()),
+                                                                             thread_id=str(uuid4())))
+                    self.assertEqual(r.status_code, 429, r.text)
+                    self.assertIn("Groq rate limit reached", r.json()["detail"])
+                    for private in ("OpenAI", "billing", "synthetic-nvidia", "private"):
+                        self.assertNotIn(private, r.text)
+                        self.assertNotIn(private, str(logs.output))
+                    self.assertEqual(self.hosts(), ["groq", "nvidia"])
+
+    def test_a_short_limit_is_still_waited_for_when_nvidia_fails(self):
+        clock = self.enterContext(patch("config.models.monotonic", return_value=1000.0))
+        self.groq = lambda request: failed(request, 429, **{"Retry-After": "2"})
+        self.nvidia = lambda request: failed(request, 500)
+        model = make_model()
+        for _ in range(2):  # the second call skips Groq, and still reports its limit
+            with self.assertLogs("config.models"), self.assertRaises(groq.RateLimitError) as caught:
+                model.invoke("Hi")
+            self.assertEqual(caught.exception.response.headers["Retry-After"], "2")
+        clock.return_value += 3
+        self.groq = completion
+        self.assertEqual(model.invoke("Hi").content, "Welcome")
+        self.assertEqual(self.hosts(), ["groq", "nvidia", "nvidia", "groq"])
+
+    def test_a_rejected_tool_request_is_corrected_once(self):
+        def reject_once(request):
+            if self.hosts().count("nvidia") == 1:
+                return failed(request, 400, "tool_use_failed")
+            return completion(request)
+        self.nvidia = reject_once
+        bound = make_model().bind_tools([TOOL])
+        self.assertEqual(invoke_model(bound, [SystemMessage("rules"), HumanMessage("Hi")]).content, "Welcome")
+        self.assertIn("Tool request rejected", json.loads(self.sent[-1].content)["messages"][0]["content"])
+
+    def test_a_whole_assistant_turn_completes_on_nvidia(self):
+        from evaluation.benchmark import offline
+
+        def answer(request):
+            if self.hosts().count("nvidia") == 1:
+                return completion(request, tool=("assist", {"calls": []}))
+            return completion(request, "A stop between flights.")
+        self.nvidia = answer
+        with patch("assistant.dispatch.Turn.batch", return_value={"results": []}) as batch, \
+                offline(model=make_model(agent=True), engine="assistant") as (client, _):
+            r = client.post("/chat", headers=self.headers, json=self.payload)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["reply"], "A stop between flights.")
+        batch.assert_called_once()
+        self.assertEqual(self.hosts(), ["groq", "nvidia", "nvidia"])
+        self.assertEqual(json.loads(self.sent[-1].content)["messages"][-1]["tool_call_id"], "call1")
