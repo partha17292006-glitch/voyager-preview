@@ -295,8 +295,10 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
             elif not field:
                 name, start, end = found if key.startswith("s") else label(found), m.start(), m.end()
                 said, title = (re.sub(r"[\s*_(]+$", "", t).replace("’", "'").casefold() for t in (line[:start], name))
-                if said.endswith(title) or (title in said and said.endswith((".", "!", "?", "।"))):
-                    # "**Fort** [r1.1]" and "**Fort** is quiet. [r1.1]" already name it
+                if said.endswith(title) or (
+                    title in said and (said.endswith((".", "!", "?", "।")) or not line[end:].strip(" .*)"))
+                ):
+                    # "**Fort** [r1.1]" and "**Fort** is quiet [r1.1]" already name it
                     if line[:start].endswith("(") and line[end:].startswith(")"):
                         start, end = start - 1, end + 1
                     name = "\0"

@@ -158,9 +158,14 @@ def run_turn(state, supervisor, history, timezone):
         tracing.event(None, "Used shared day", "done", kind="step", count=len(inputs.attached["items"]))
     prior = memory.get("dialogue", [])
     user = next(dialogue(state["messages"][-1:], 4000))
-    turn.enrichment = Enrichment(research, user.content)
+    turn.enrichment = Enrichment(research, " ".join([user.content, *(inputs.attached.get("destinations") or [])]))
     prompt = supervisor.instructions + f"\nToday is {inputs.today} ({timezone})."
-    if not inputs.attached:
+    if inputs.attached:
+        prompt += (
+            "\nOnly the shared day is visible to you. The trip's other days, Ideas, notes and checklists are private: "
+            "say you cannot see them, never that they are empty."
+        )
+    else:
         prompt += "\nNo trip day is shared with this message, so edit_trip has nothing to change. " + UNSHARED
     if supervisor.web:
         prompt += (

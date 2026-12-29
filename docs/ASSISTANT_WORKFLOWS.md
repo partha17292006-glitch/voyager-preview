@@ -456,7 +456,7 @@ An attached day can include up to 30 visible items with times, status and availa
 
 > “Save the second attraction to Ideas.”
 
-With a day shared and the second attraction identified as `r1.2`, the supervisor can make this `edit_trip` call. No new travel search is needed. The result says ready with the changes, or gives a plain reason the model can act on. Nothing is saved until the traveler presses **Apply**.
+With a day shared and the second attraction identified as `r1.2`, the supervisor can make this `edit_trip` call. No new travel search is needed. An edit can also name a place, such as `Hawa Mahal | Jaipur`, when the traveler named it or a source this turn does. It goes through the same map check as a schedule. The result says ready with the changes, or gives a plain reason the model can act on. Nothing is saved until the traveler presses **Apply**.
 
 ```json
 {"edits": [{"op": "add_to_ideas", "option": "r1.2"}]}

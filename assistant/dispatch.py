@@ -272,7 +272,7 @@ class Turn:
             from assistant.edits import preview
 
             # Built now so the model can correct it. The turn's proposal is this same result.
-            self.edits = batch.edits
+            self.edits = self.placed(batch.edits)
             self.proposal = preview(self, self.shared, {*self.previous, *self.shown})
             proposal, note = self.proposal
             report["ready"] = bool(proposal)
@@ -280,6 +280,21 @@ class Turn:
             if proposal:
                 report["changes"] = outline(proposal["changes"])
         return report
+
+    def placed(self, edits):
+        """An edit may name a place as a schedule does. A verified one becomes a result, with its card."""
+        named = {e["option"] for e in edits if isinstance(e.get("option"), str) and "|" in e["option"]}
+        if not named or not self.enrichment or not self.shared.get("saved"):
+            return edits
+        from assistant.places import result
+
+        self.enrichment.resolve(sorted(named))  # one parallel lookup; each name below is then already known
+        for name in named - set(self.keys):
+            options, _ = self.enrichment.resolve([name])
+            if options:
+                self.keys[name] = self.catalog.add("itinerary", result("ok", "", options, attribution=True))
+                self.shown.append(self.keys[name])
+        return [dict(e, option=f"{self.keys[o]}.1") if (o := e.get("option")) in named & set(self.keys) else e for e in edits]
 
     def issue(self, message):
         self.errors.append(message)

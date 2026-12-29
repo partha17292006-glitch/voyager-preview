@@ -725,11 +725,34 @@ class Chat(unittest.TestCase):
         change = reply["assistant"]["proposal"]["changes"][0]
         self.assertEqual((change["title"], change["day"]), ("Fort", None))
         self.assertNotIn("No trip day is shared", self.model.seen[-1][0].content)
+        self.assertIn("Only the shared day is visible", self.model.seen[-1][0].content)
         self.model.responses += [edit, "Use Add to trip on the card."]
         reply = self.ask(self.payload("save the first one to my trip"))
         self.assertIn("No trip day is shared", self.model.seen[-1][0].content)
         self.assertIn("Add to trip on its card", self.outcome(-1)[1])
         self.assertNotIn("proposal", reply["assistant"])
+
+    def test_a_place_named_in_the_message_can_be_added_without_a_search(self):
+        web, geo = self.landmark_fixture()
+        self.model.responses.clear()  # the fixture's own search
+        trip = self.put(self.c, self.new(self.c, destinations=["Delhi"]), title="Lunch", start="12:00", end="13:00")
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
+
+        def edit(*options):
+            edits = [dict(op="add", option=o, start="09:00", end="10:00") for o in options]
+            return AIMessage(content="", tool_calls=[dict(id="e", name="edit_trip", args={"edits": edits})])
+
+        self.model.responses += [edit("Red Fort | Delhi"), edit("Red Fort | Delhi"), "Ready."]
+        reply = self.ask(dict(self.payload("add red fort at 9 for an hour"), attachment=attachment))
+        self.assertEqual([c["title"] for c in reply["assistant"]["proposal"]["changes"]], ["Red Fort"])
+        self.assertEqual([o["title"] for s in reply["sections"] for o in s["options"]], ["Red Fort"])
+        web.assert_not_called()
+        geo.assert_called_once()
+        # Never a place the traveler did not name, nor one the map cannot place.
+        self.model.responses += [edit("Lotus Temple | Delhi"), "I could not place it."]
+        reply = self.ask(dict(self.payload("add something nice at 9"), attachment=attachment))
+        self.assertNotIn("proposal", reply["assistant"])
+        self.assertIn("by hand with Add a plan", self.outcome(-1)[1])
 
     def test_a_wrong_option_is_corrected_in_the_next_round(self):
         wrong, right = [{"op": "add", "option": "r9.1"}], [{"op": "add", "option": "r1.2"}]

@@ -138,6 +138,7 @@ class Evidence(TestCase):
             ("Then [s2], then [r2.1].", {"r2"}, "Then Lunch, then Fort.", False),
             ("**Fort** [r2.1] and Lunch ([s2]).", {"r2"}, "**Fort** and Lunch.", False),
             ("**Fort** is quiet. [r2.1]\nGo early. [r2.1]", {"r2"}, "**Fort** is quiet.\nGo early. Fort", False),
+            ("- **Fort** — Old Road, Delhi [r2.1]", {"r2"}, "- **Fort** — Old Road, Delhi", False),
             ("After s2 ends (s2 is booked), see r2.1. Terminal s9.", {"r2"},
              "After Lunch ends (Lunch is booked), see Fort. Terminal s9.", False),
             ("My stop ([s2]) first.", {"r2"}, "My stop (Lunch) first.", False),

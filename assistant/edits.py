@@ -191,11 +191,14 @@ def preview(turn, shared, allowed):
                         raise KeyError(ref)
                     option = turn.catalog.option(ref)
                 except KeyError:
-                    raise Refused(
-                        f"{ref} is not one of the results shown."
-                        if REFERENCE.fullmatch(ref)
-                        else "Name what to add by its result reference, such as r1.2."
-                    ) from None
+                    if REFERENCE.fullmatch(ref):
+                        raise Refused(f"{ref} is not one of the results shown.") from None
+                    if "|" in ref:
+                        raise Refused(
+                            "That place could not be matched to one map location, so the chat cannot add it. "
+                            "The traveler can add it by hand with Add a plan."
+                        ) from None
+                    raise Refused("Name what to add by its result reference, such as r1.2.") from None
                 if edit.op == "add_to_ideas":
                     if option.kind not in ("activity", "hotel") or edit.start or edit.end:
                         raise Refused(f"{label(option)}: only places and stays, without times, can go to Ideas.")

@@ -152,7 +152,7 @@ New offline test through the real app: Delhi highlights, keep two, fit them befo
 
 ### Step 10 · Prompt, measured (done 30 December, approved by Partha's overnight instruction)
 **What changed**
-- `prompt.py` describes the assistant and what each tool is good for. Trip edits left `assist` and became their own function, `edit_trip`, because the model kept looking for them among the itinerary actions. Same preview code, same Apply and Undo.
+- `prompt.py` describes the assistant and what each tool is good for. Trip edits left `assist` and became their own function, `edit_trip`, because the model kept looking for them among the itinerary actions. Same preview code, same Apply and Undo. An edit can name a place directly ("add Hawa Mahal at 10"), checked on the map like a scheduled stop.
 - When no day is shared the model is told so, with what the traveler can do instead. The tool result always says that nothing is saved yet.
 - The fixed limit of 1, 2 or 4 stops a day per pace is gone. Every chosen stop that has time is scheduled; pace sets the free minutes between stops.
 - Famous places get a card when the map has several entries for the name, or another name for it (exact Wikipedia article whose opening names the area).
