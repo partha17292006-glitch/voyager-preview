@@ -140,6 +140,14 @@ class Research:
             matches.append(dict(query=value, refs=refs))
         return dict(matches=matches, sources=sources, remaining=self.left, errors=list(dict.fromkeys(errors)))
 
+    def cited(self, reply):
+        """Text of the pages this reply cites, including any page read this turn."""
+        return " ".join(
+            self.pages[ref].body + " " + (self.cache.get(("read", ref)) or "")
+            for ref in re.findall(r"\[(w\d+)\]", reply)
+            if ref in self.pages
+        )
+
     def citations(self, reply):
         """Only link public URLs resolved from this turn. Never trust model-supplied links."""
         links, numbers = {}, {}

@@ -77,11 +77,11 @@ class Enrichment:
     def resolve(self, selections):
         """Preserve model order and enforce the same unique-place limit across the turn."""
         with tracing.step(None, "Enrich places", kind="tool", requested=len(selections)) as trace:
-            picks, missed = {}, 0
+            picks, missed = {}, []
             for value in selections:
                 pick = self.select(value)
                 if not pick:
-                    missed += 1
+                    missed.append(" ".join(value.strip().strip("[]").split("|")[0].strip("[] ").split()))
                     continue
                 name, area, url = pick
                 key = words(name), words(area)
@@ -90,7 +90,7 @@ class Enrichment:
                     and key not in picks
                     and len(set(self.points) | set(picks)) >= LIMIT
                 ):
-                    missed += 1
+                    missed.append(name)
                     continue
                 _, _, links = picks.setdefault(key, (name, area, []))
                 if url and url not in links and len(links) < 6:
@@ -111,13 +111,13 @@ class Enrichment:
                 except (ProviderError, TimeoutError, ValidationError, TypeError, KeyError, ValueError):
                     tracing.event(None, "Optional place photos unavailable", "skipped")
             results = {}
-            for key, (_, _, links) in picks.items():
+            for key, (name, _, links) in picks.items():
                 point = self.points[key]
                 if point:
                     results.setdefault(point.id, point.model_copy(update={"guide_urls": links}))
                 else:
-                    missed += 1
-            trace.update(options=len(results), unmatched=missed)
+                    missed.append(name)
+            trace.update(options=len(results), unmatched=len(missed))
             if missed:
                 trace["status"] = "partial" if results else "skipped"
             return list(results.values()), missed
@@ -137,5 +137,5 @@ class Enrichment:
             return f"{name.strip()} [{ref}]"
 
         reply = PICK.sub(unpack, reply)
-        options, missed = self.resolve(picks) if picks else ([], 0)
+        options, missed = self.resolve(picks) if picks else ([], [])
         return reply, options, missed

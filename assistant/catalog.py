@@ -4,10 +4,12 @@ import json
 import re
 from datetime import datetime, timezone
 from decimal import Decimal
+from itertools import combinations
 
 from assistant.contracts import Result
 from travel.models import RouteOption
-from voyager.checks import stated_amounts
+from voyager.checks import CODES, MONEY, SYMBOLS, slack, stated_amounts
+from voyager.plan import amount as number
 
 
 def rows(result):
@@ -217,35 +219,96 @@ class Catalog:
         )
 
 
-REF = re.compile(r"\[(r\d+\.\d+)(\.price)?\]")
+REF = re.compile(r"\[(r\d+(?:\.\d+)?|s\d+)(\.[a-z]+)?\]")
+CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
 
 
-def grounded(text, catalog, allowed, *, require_from=()):
-    """Human prose contains references. Amounts come only from the corresponding row."""
-    fallback = "Check the verified details on the cards below."
-    if require_from and not any(
-        not match[2] and match[1].partition(".")[0] in require_from for match in REF.finditer(text)
-    ):
-        return "The cards below show the places I found. I can narrow them down by area or interest."
-    if stated_amounts(text):
-        return fallback if allowed else "I couldn't verify that price. Please check a dated quote."
-    named = None
+def figures(option):
+    """Every amount this row itself states."""
+    if isinstance(option, RouteOption):
+        values = [option.low, option.high, *(v for leg in option.legs for v in (leg.low, leg.high))]
+        notes = [*option.labels, *(d for leg in option.legs for d in leg.details)]
+    else:
+        values = [option.price]
+        notes = [getattr(option, "price_text", None) or "", *option.details]
+    return [float(v) for v in values if v is not None] + [v for _, v in stated_amounts(" ".join(notes))]
 
-    def expand(match):
-        nonlocal named
-        key = match[1]
-        if key.split(".")[0] not in allowed:
-            raise KeyError(key)
-        option = catalog.option(key)
-        if not match[2]:
-            named = key
-            return label(option)
-        if named != key:
-            raise KeyError(key)
-        named = None
-        return amount(option) or "price unavailable"
 
-    try:
-        return REF.sub(expand, text)
-    except KeyError:
-        return fallback
+def grounded(text, catalog, allowed, *, known=(), items=None):
+    """Keep the model's words. Resolve references, check amounts. Returns (text, anything unchecked)."""
+    table = {}
+    for ref in sorted(allowed):
+        table.update({f"{ref}.{i}": o for i, o in enumerate(rows(catalog.read(ref, True)), 1)})
+    identity = {key: (label(o), amount(o)) for key, o in table.items()}
+    values = {key: figures(o) for key, o in table.items()}
+    titles = {}
+    for key, option in table.items():
+        titles.setdefault(label(option).casefold(), set()).add(key)
+    unverified = False
+
+    def check(line):
+        nonlocal unverified
+        refs = list(REF.finditer(line))
+        names = [(m.start(), m.end(), {m[1]}) for m in refs if not m[2] and m[1] in table]
+        for title in sorted(filter(None, titles), key=len, reverse=True):
+            for m in re.finditer(rf"(?<!\w){re.escape(title)}(?!\w)", line, re.I):
+                if not any(m.start() < end and start < m.end() for start, end, _ in names):
+                    names.append((m.start(), m.end(), titles[title]))
+        names.sort(key=lambda name: name[0])
+
+        def beside(start, end):
+            """The row named in brackets right after, else last before, else first after."""
+            # shortcut: position decides, not grammar. A wrong guess only adds the true row's name.
+            after = [n for n in names if n[0] >= end]
+            if after and re.fullmatch(r"\s*\(\s*", line[end : after[0][0]]):
+                return after[0][2]
+            before = [n for n in names if n[1] <= start]
+            return before[-1][2] if before else after[0][2] if after else set()
+
+        # "A is 1,100 cheaper than B": the sum or difference of two rows named here is arithmetic, not a claim.
+        first = {identity[k]: values[k][0] for _, _, keys in names for k in keys if amount(table[k])}
+        derived = [v for a, b in combinations(first.values(), 2) for v in (a + b, abs(a - b))]
+        edits = []
+        for m in refs:
+            key, field = m[1], m[2]
+            found = (items or {}).get(key) if key.startswith("s") else table.get(key)
+            if found is None or field not in (None, ".price") or (field and key.startswith("s")):
+                edits.append((m.start(), m.end(), "\0"))
+                unverified = True
+            elif not field:
+                edits.append((m.start(), m.end(), found if key.startswith("s") else label(found)))
+            else:
+                price = amount(found) or "price unavailable"
+                if identity[key] not in {identity[k] for k in beside(m.start(), m.end())}:
+                    price += f" ({label(found)})"
+                typed = CURRENCY.search(line[: m.start()])  # the price already states its currency
+                edits.append((typed.start() if typed else m.start(), m.end(), price))
+        # shortcut: numbers are compared, not currencies. Convert here if prices are ever quoted in two.
+        for m in MONEY.finditer(line):
+            digits, unit, digits2, unit2 = m.groups()
+            value = number(digits or digits2, unit if digits else unit2)
+            end = m.start() + len(m[0].rstrip())
+
+            def matches(amounts):
+                return any(abs(value - k) <= slack(value, k) for k in amounts)
+
+            near = beside(m.start(), end)
+            if matches(known) or matches(derived) or any(matches(values[k]) for k in near):
+                continue
+            others = {identity[k] for k in table if matches(values[k])}
+            if len(others) == 1:
+                edits.append((end, end, f" ({next(iter(others))[0]})"))
+            else:
+                unverified = True
+                # Hide it only where it would contradict the card it sits beside.
+                if any(amount(table[k]) for k in near):
+                    edits.append((m.start(), end, "…"))
+        # Right to left, so earlier positions stay valid and inserted amounts are never rechecked.
+        for start, end, new in sorted(edits, reverse=True):
+            line = line[:start] + new + line[end:]
+        if "\0" in line:
+            line = re.sub(r"^(\s*)(?:\0 *)+", r"\1", line)
+            line = re.sub(r" *\0(?=[\s.,;:!?)|]|$)", "", line).replace("\0", "")
+        return line
+
+    return "\n".join(map(check, text.split("\n"))), unverified

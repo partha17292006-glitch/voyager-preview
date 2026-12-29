@@ -590,7 +590,7 @@ def schedule(job, ctx):
         "buffer_minutes": buffer,
         "assumed_visit_minutes": None if job.duration_minutes else 90,
         "unscheduled": [
-            {"id": option.id, "reason": "No slot within the supplied constraints"}
+            {"id": option.id, "title": option.title, "reason": "No slot within the supplied constraints"}
             for option in left[:SCHEDULE_LIMIT]
         ],
         "undated": all(date_ is None for date_ in dates),

@@ -6,7 +6,7 @@ from time import monotonic
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from assistant.catalog import Catalog, grounded
+from assistant.catalog import Catalog, grounded, rows
 from assistant.context import active
 from assistant.contracts import Inputs
 from assistant.dispatch import Turn, handlers
@@ -22,6 +22,8 @@ from core.state import Context
 from core.supervisor import decide, EMPTY, INVALID_TOOL, STOP
 from providers.provider import search_batch, SearchBatch
 from schemas.planner import ChatResponse
+from voyager.checks import stated_amounts
+from voyager.plan import numbers
 
 
 def compact(value):
@@ -87,17 +89,6 @@ class Supervisor:
         return STOP
 
 
-def schedule_summary(result):
-    """Summarize the actual draft when a selection was omitted or could not fit."""
-    lines = []
-    for section in result.sections:
-        names = {o.id: o.title for o in section.options}
-        for day in section.days:
-            stops = [names[k] for k in day.activity_ids if k in names]
-            lines.append(f"Day {day.day} — " + (" → ".join(stops) if stops else "Free time"))
-    return "\n\n".join(lines) or result.message
-
-
 def run_turn(state, supervisor, history, timezone):
     shared = active.get() or {}
     memory = state.get("assistant_memory", {})
@@ -137,25 +128,13 @@ def run_turn(state, supervisor, history, timezone):
     messages.append(user)
     quota = search_batch.set(SearchBatch(setting("ASSISTANT_SEARCH_LIMIT", 6)))
     deadline = turn_limits.current.set(turn_limits.TurnLimits(monotonic(), retry_empty=True))
-    missing_cards = 0
-    single = None
+    missed = []
     try:
         with tracing.nested_run():
             answer = supervisor.answer(turn, context, messages, research)
-            single = catalog.read(turn.shown[0]) if len(turn.shown) == 1 else None
-            if (
-                single
-                and single.facts.get("operation") in ("schedule", "revise")
-                and (
-                    single.facts.get("unverified")
-                    or single.facts.get("unscheduled")
-                    or single.status in ("empty", "needs_input")
-                )
-            ):
-                # A web citation cannot put an omitted stop back into the traveler's timetable.
-                answer = schedule_summary(single) or answer
-            elif research.used:
-                answer, selected, missing_cards = turn.enrichment.from_reply(answer)
+            # Picks become cards, never timetable entries: an omitted stop stays out of the schedule.
+            if research.used:
+                answer, selected, missed = turn.enrichment.from_reply(answer)
                 already_shown = {
                     o.id
                     for r in turn.shown
@@ -181,7 +160,7 @@ def run_turn(state, supervisor, history, timezone):
     model_failed = answer in (EMPTY, INVALID_TOOL, STOP)
     failed = (
         model_failed
-        or missing_cards > 0
+        or bool(missed)
         or research.failed
         or bool(turn.errors)
         or any(status in ("error", "partial") for status in turn.statuses)
@@ -210,34 +189,45 @@ def run_turn(state, supervisor, history, timezone):
         answer = clarification
     elif answer == STOP:
         answer = "I reached a limit. Please try again."
-    allowed = set(previous + turn.shown)
-    # A failed search supplies no evidence for a replacement list from memory.
-    place_search = (
-        sections
-        and not research.pages
-        and not (single and single.facts.get("operation"))
-        and not (routes or turn.errors or turn.edits or turn.draft)
-        and all(s.section == "activity" and not s.days for s in sections)
-        and all(catalog.entries[ref]["tool"] == "itinerary" for ref in turn.shown)
-    )
-    if place_search and all(not s.options and s.status in {"error", "empty"} for s in sections):
-        reply = next((s.message for s in sections if s.status == "error" and s.message), None)
-        reply = reply or sections[0].message or "I couldn't verify any matching places."
-    else:
-        required = [s.dataset_id for s in sections if s.options] if place_search and not model_failed else ()
-        reply = grounded(answer, catalog, allowed, require_from=required)
-    if research.used and not research.pages and not turn.shown:
-        reply = (
-            "Web search was unavailable. Please try again."
-            if research.failed
-            else "I couldn't find matching web sources. Try a more specific search."
+    allowed, unverified = set(previous + turn.shown), False
+    reply = answer
+    if not model_failed:
+        # Amounts that belong to no single row: the traveler's, a cited page's and the tools' own sums.
+        said = [user.content, *(text for role, text in prior if role == "user"), research.cited(answer)]
+        computed = [turn.summary.get("message", "")]
+        computed += [f"{compact(r.facts)} {r.message}" for r in map(catalog.read, allowed)]
+        known = {float(turn.budget)} if turn.budget else set()
+        known.update(*map(numbers, said))
+        known.update(value for text in said + computed for _, value in stated_amounts(text))
+        reply, unverified = grounded(
+            answer,
+            catalog,
+            allowed,
+            known=known,
+            items={i["id"]: i["title"] for i in inputs.attached.get("items", [])},
         )
     reply, citations = research.citations(reply)
     links.update(citations)
     if research.failed and (turn.shown or research.pages):
         facts.append("Some web lookups could not be completed.")
-    if missing_cards:
-        facts.append("Some suggestions could not be matched to a unique map location.")
+    results = [catalog.read(ref) for ref in turn.shown]
+    unmatched = [name for r in results for name in r.facts.get("unverified", [])] + missed
+    unfit = [stop["title"] for r in results for stop in r.facts.get("unscheduled", [])]
+    for heading, names in (
+        ("Could not match to a map location", unmatched),
+        ("Did not fit in the schedule", unfit),
+    ):
+        if names := list(dict.fromkeys(filter(None, names))):
+            facts.append(f"{heading}: {', '.join(names)}.")
+    if unverified:
+        facts.append("An amount or reference in this reply could not be checked.")
+    if (
+        not model_failed
+        and (research.used or results)
+        and not research.pages
+        and all(r.status in ("error", "empty") and not rows(r) for r in results)
+    ):
+        facts.append("The search returned nothing, so this reply is not checked against a source.")
     if turn.errors:
         facts.append("Some requested details could not be matched. Please check the selection.")
     info = {"routes": [o.model_dump(mode="json") for o in routes], "links": links}

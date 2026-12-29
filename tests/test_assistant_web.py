@@ -91,7 +91,7 @@ class WebDiscovery(unittest.TestCase):
             "Visit [Konark Sun Temple | Odisha | w1] and [Konark Sun Temple | Odisha | w3]."
         )
         self.assertEqual(len(options), 1)
-        self.assertEqual(missed, 0)
+        self.assertEqual(missed, [])
         self.assertNotIn("|", reply)
         self.assertEqual(
             options[0].guide_urls, ["https://www.guide.example/one", "https://tourism.example/guide"]
@@ -114,7 +114,7 @@ class WebDiscovery(unittest.TestCase):
             "1. **Konark Sun Temple | Odisha | [w1]**\nKonark Sun Temple | Odisha | w1\n"
             "Day 2 – Konark Sun Temple | Odisha | w1\nOther claim [w2]"
         )
-        self.assertEqual((len(options), missed), (1, 0))
+        self.assertEqual((len(options), missed), (1, []))
         self.assertIn("Day 2 – Konark Sun Temple [w1]", reply)
         self.assertIn("Other claim [w2]", reply)
         self.assertNotIn("|", reply)
@@ -149,7 +149,8 @@ class WebDiscovery(unittest.TestCase):
         options, missed = enrich.resolve(
             ["Konark Sun Temple | Odisha | w1", "Missing | Odisha | w1", "Konark Sun Temple | Odisha | w99"]
         )
-        self.assertEqual((options, missed), ([], 3))
+        self.assertEqual(options, [])
+        self.assertEqual(missed, ["Missing", "Konark Sun Temple", "Konark Sun Temple"])
         self.geocode.assert_called_once()
         self.geocode.return_value = {
             "results": [dict(name="Konark Sun Temple Road", result_type="street", lat=20, lon=85)]
@@ -162,7 +163,7 @@ class WebDiscovery(unittest.TestCase):
         options, missed = enrich.resolve(
             ["Konark Sun Temple | Odisha", "Other | Odisha", "Konark Sun Temple | Delhi"]
         )
-        self.assertEqual(([o.title for o in options], missed), (["Konark Sun Temple"], 2))
+        self.assertEqual(([o.title for o in options], missed), (["Konark Sun Temple"], ["Other", "Konark Sun Temple"]))
         self.search.assert_not_called()
         self.geocode.assert_called_once()
         self.geocode.return_value["results"][0]["state"] = "Another state"
@@ -179,7 +180,7 @@ class WebDiscovery(unittest.TestCase):
         web = self.research()
         self.assertEqual(len(web.pages), 1)
         options, missed = Enrichment(web, "Find attractions").resolve(["Konark Sun Temple | Odisha | w1"])
-        self.assertEqual((options, missed), ([], 1))
+        self.assertEqual((options, missed), ([], ["Konark Sun Temple"]))
         self.geocode.assert_not_called()
 
     @patch("assistant.enrichment.landmark_photos", side_effect=TimeoutError())
@@ -192,7 +193,7 @@ class WebDiscovery(unittest.TestCase):
         reply, options, missed = Enrichment(web, "ओडिशा").from_reply("[पुरी | ओडिशा | w1]")
         self.assertEqual([o.title for o in options], ["पुरी"])
         self.assertFalse(options[0].photo)
-        self.assertEqual(missed, 0)
+        self.assertEqual(missed, [])
 
     def test_turn_budget_and_map_fallback(self):
         self.search.side_effect = ProviderError("Tavily", retryable=False, status=429)

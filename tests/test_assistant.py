@@ -18,7 +18,8 @@ from assistant.contracts import Inputs, Result
 from assistant.dispatch import Turn, handlers
 from assistant.places import itinerary
 from main import create_app
-from schemas.planner import ActivityOption, SectionResult
+from providers.provider import ProviderError
+from schemas.planner import ActivityOption, FlightOption, HotelOption, SectionResult
 
 
 def sample(*args):
@@ -60,6 +61,8 @@ class Script:
 
 
 DISCOVER = {"calls": [{"tool": "itinerary", "action": "local", "area": "Delhi"}]}
+UNCHECKED = "An amount or reference in this reply could not be checked."
+UNSOURCED = "The search returned nothing, so this reply is not checked against a source."
 
 
 class Chat(unittest.TestCase):
@@ -191,8 +194,9 @@ class Chat(unittest.TestCase):
         self.assertEqual(len(section["days"]), 2)
         self.assertEqual(len(section["days"][0]["visits"]), 1)
         self.assertIn("omitted", section["message"])
-        self.assertNotIn("Unknown", response["reply"])
-        self.assertIn("Day 2 — Free time", response["reply"])
+        self.assertEqual([o["title"] for o in section["options"]], ["Red Fort"])
+        self.assertEqual(response["reply"], "Day 1 Red Fort [1]. Day 2 Unknown.")
+        self.assertIn("Could not match to a map location: Unknown.", response["assistant"]["notes"])
         self.assertIn('"option":"r1.1"', self.model.seen[-1][-1].content)
         web.assert_called_once()
         geo.assert_called_once()
@@ -242,17 +246,113 @@ class Chat(unittest.TestCase):
         self.assertIn("Fort [1]", reply["reply"])
         request.assert_called_once()
 
-    @patch("providers.tavily.request_json", return_value={"results": []})
-    def test_empty_web_evidence_does_not_authorize_invented_recommendations(self, request):
-        self.model.responses += [
-            AIMessage(
-                content="", tool_calls=[dict(id="s", name="web_search", args={"queries": ["quiet walks"]})]
-            ),
-            "Go to an invented place.",
+    @patch("providers.tavily.request_json")
+    def test_empty_web_evidence_keeps_the_reply_and_says_it_is_unchecked(self, request):
+        for outcome in ({"results": []}, ProviderError("Tavily", retryable=False, status=429)):
+            with self.subTest(outcome=outcome):
+                request.side_effect = [outcome]
+                self.model.responses += [
+                    AIMessage(
+                        content="",
+                        tool_calls=[dict(id="s", name="web_search", args={"queries": ["quiet walks"]})],
+                    ),
+                    "Early mornings are usually quietest.",
+                ]
+                reply = self.ask(self.payload("Find a quiet walk"))
+                self.assertEqual(reply["reply"], "Early mornings are usually quietest.")
+                self.assertEqual(reply["assistant"]["notes"], [UNSOURCED])
+                self.assertFalse(reply["assistant"]["links"])
+
+    def test_plain_answer_keeps_its_words_and_notes_an_unchecked_amount(self):
+        for text, notes in (
+            ("A metro token is about ₹60.", [UNCHECKED]),
+            ("मेट्रो से जाना सबसे आसान है।\n\n- सुबह निकलें", []),
+        ):
+            self.model.responses.append(text)
+            reply = self.ask(self.payload("How do I get around?"))
+            self.assertEqual((reply["reply"], reply["assistant"]["notes"]), (text, notes))
+
+    @patch("providers.tavily.request_json")
+    def test_price_on_a_cited_page_stays_and_uncited_gets_a_note(self, request):
+        request.return_value = {
+            "results": [dict(title="Fort", content="Entry Rs.35 per head.", url="https://example.org/a")]
+        }
+        for cite, notes in ((" [w1]", []), ("", [UNCHECKED])):
+            self.model.responses += [
+                AIMessage(
+                    content="", tool_calls=[dict(id="s", name="web_search", args={"queries": ["fort fee"]})]
+                ),
+                f"Entry costs ₹35{cite}. Closed Mondays.",
+            ]
+            reply = self.ask(self.payload("What is the entry fee?"))
+            self.assertEqual(reply["reply"], "Entry costs ₹35" + (" [1]" if cite else "") + ". Closed Mondays.")
+            self.assertEqual(reply["assistant"]["notes"], notes)
+
+    def test_traveler_budget_is_not_a_price_claim(self):
+        question = "Is ₹40,000 for both of you?"
+        self.model.responses += [question, "₹40,000 is workable."]
+        for prompt, text in (("We have 40k for Goa", question), ("Is that enough?", "₹40,000 is workable.")):
+            reply = self.ask(self.payload(prompt))
+            self.assertEqual((reply["reply"], reply["assistant"]["notes"]), (text, []))
+
+    def test_amounts_the_tools_computed_are_supported(self):
+        from assistant.handoff import _issue
+
+        party = dict(adults=2, child_ages=[], destination="Delhi")
+        flight = FlightOption(
+            id="x",
+            title="Test flight",
+            price=9000,
+            currency="INR",
+            source_url="",
+            departure="2027-02-01T06:00",
+            arrival="2027-02-01T08:30",
+            return_departure="2027-02-03T17:00",
+            return_arrival="2027-02-03T19:30",
+        )
+        hotel = HotelOption(id="h", title="North", source_url="", price=6100, currency="INR")
+        entries = [
+            ("flights", Result(
+                sections=[SectionResult(section="flight", status="ok", options=[flight])],
+                facts={"basis": dict(price_basis="party_fare", **party)},
+            )),
+            ("stays", Result(
+                message="A ₹700 city tax is extra.",
+                sections=[SectionResult(section="hotel", status="ok", options=[hotel])],
+                facts={"basis": dict(price_basis="whole_stay", nights=2, check_in="2027-02-01",
+                                     check_out="2027-02-03", **party)},
+            )),
         ]
-        reply = self.ask(self.payload("Find a quiet walk"))
-        self.assertNotIn("invented", reply["reply"])
-        self.assertFalse(reply["assistant"]["links"])
+        token = _issue(self.c.headers["X-Voyager-Account"], entries=entries)
+        calls = [dict(tool="flights", action="reuse", source_ref="r1"),
+                 dict(tool="stays", action="reuse", source_ref="r2")]
+        text = "Subtotal ₹15,100, which is ₹100 over. City tax ₹700 is extra."
+        self.model.responses += [dict(calls=calls, draft=True, budget=15000, currency="INR"), text]
+        reply = self.ask(dict(self.payload("Draft it"), discussion=token))
+        self.assertEqual(reply["assistant"]["draft"]["known_minor"], 1510000)
+        self.assertEqual(reply["reply"], text)
+        self.assertNotIn(UNCHECKED, reply["assistant"]["notes"])
+
+    def test_stops_that_do_not_fit_are_named(self):
+        from assistant.handoff import _issue
+
+        self.lookup.side_effect = itinerary
+        self.enterContext(patch("assistant.places.road_matrix", return_value={}))
+        token = _issue(self.c.headers["X-Voyager-Account"], entries=[("places", sample())])
+        call = dict(tool="itinerary", action="schedule", refs=["r1.1", "r1.2", "r1.3"], pace="relaxed", days=1)
+        self.model.responses += [{"calls": [call]}, "One stop a day keeps it easy."]
+        reply = self.ask(dict(self.payload("One relaxed day"), discussion=token))
+        self.assertEqual(reply["reply"], "One stop a day keeps it easy.")
+        self.assertIn("Did not fit in the schedule: Garden, Gallery.", reply["assistant"]["notes"])
+        self.assertIn('"title":"Garden","reason"', self.model.seen[-1][-1].content)
+
+    def test_shared_stop_reference_shows_its_title(self):
+        trip = self.put(self.c, self.new(self.c), title="Lunch", status="booked")
+        self.model.responses.append("Keep [s1] and skip [s2] today.")
+        attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
+        reply = self.ask(dict(self.payload("What should I keep?"), attachment=attachment))
+        self.assertEqual(reply["reply"], "Keep Lunch and skip today.")
+        self.assertIn(UNCHECKED, reply["assistant"]["notes"])
 
     def test_discover_reuse_and_replay(self):
         self.assertEqual([d["function"]["name"] for d in self.model.definitions], ["assist", "web_search"])
@@ -303,15 +403,15 @@ class Chat(unittest.TestCase):
                 self.assertIn(action, self.model.seen[0][0].content)
 
     def test_discovery_without_result_references_keeps_cards(self):
-        self.model.responses += [DISCOVER, "Try this invented tourist attraction."]
+        self.model.responses += [DISCOVER, "Mornings are best for all three."]
         reply = self.ask(self.payload("What is worth visiting in Delhi?"))
-        self.assertNotIn("invented", reply["reply"])
-        self.assertIn("card", reply["reply"])
+        self.assertEqual(reply["reply"], "Mornings are best for all three.")
+        self.assertEqual(reply["assistant"]["notes"], [])
         self.assertEqual(len(reply["sections"][0]["options"]), 3)
         self.lookup.assert_called_once()
         self.assertEqual(len(self.model.seen), 2)
 
-    def test_failed_or_empty_place_search_does_not_publish_unverified_list(self):
+    def test_failed_or_empty_place_search_keeps_the_reply_and_says_it_is_unchecked(self):
         for status in ("error", "empty"):
             with self.subTest(status=status):
                 note = "No verified matches." if status == "empty" else "Place search unavailable."
@@ -322,9 +422,10 @@ class Chat(unittest.TestCase):
                         sections=[SectionResult(section="activity", status=status, message=note)],
                     )
                 ]
-                self.model.responses += [DISCOVER, "Below is a hand-picked list of invented attractions."]
+                self.model.responses += [DISCOVER, "The old town is pleasant on foot."]
                 reply = self.ask(self.payload("Use the tool to find places"))
-                self.assertEqual(reply["reply"], note)
+                self.assertEqual(reply["reply"], "The old town is pleasant on foot.")
+                self.assertIn(UNSOURCED, reply["assistant"]["notes"])
                 self.assertFalse(reply["sections"][0]["options"])
 
     def test_successful_second_lookup_survives_first_place_failure(self):

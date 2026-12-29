@@ -87,10 +87,53 @@ class Evidence(TestCase):
     def test_bound_amounts_and_wrong_item(self):
         c = Catalog({})
         c.add("stays", result([stay("North", 6100), stay("South", 7200)]))
-        self.assertEqual(grounded("[r1.1] [r1.1.price]", c, {"r1"}), "North INR 6,100")
-        for bad in ("[r1.1] [r1.2.price]", "[r1.2] ₹6100", "[r9.1] [r9.1.price]"):
-            self.assertNotIn("INR", grounded(bad, c, {"r1"}))
-            self.assertNotIn("₹", grounded(bad, c, {"r1"}))
+        for text, expected in (
+            ("[r1.1] [r1.1.price]", "North INR 6,100"),
+            # Swapped references and swapped typed prices each name the row the amount belongs to.
+            ("[r1.1] costs [r1.2.price] and [r1.2] costs [r1.1.price].",
+             "North costs INR 7,200 (South) and South costs INR 6,100 (North)."),
+            ("North costs ₹7,200 and South costs ₹6,100.",
+             "North costs ₹7,200 (South) and South costs ₹6,100 (North)."),
+            ("[r1.1] and [r1.2] cost [r1.1.price] and [r1.2.price].",
+             "North and South cost INR 6,100 (North) and INR 7,200."),
+            ("For [r1.2.price] you get [r1.2].\nOnly ₹6,100 for North.",
+             "For INR 7,200 you get South.\nOnly ₹6,100 for North."),
+            ("[r1.1] is [r1.1.price]. Yes, [r1.1.price].", "North is INR 6,100. Yes, INR 6,100."),
+            ("It costs [r1.1.price].", "It costs INR 6,100 (North)."),
+            ("| Stay | Price |\n|---|---|\n| [r1.1] | [r1.1.price] |\n| South | ₹7,200 |",
+             "| Stay | Price |\n|---|---|\n| North | INR 6,100 |\n| South | ₹7,200 |"),
+            ("North aside, ₹7,200 (South) works.", "North aside, ₹7,200 (South) works."),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(grounded(text, c, {"r1"}), (expected, False))
+
+    def test_only_the_unsupported_part_is_hidden(self):
+        c = Catalog({})
+        c.add("stays", result([stay("North", 6100), stay("South", 7200)]))
+        c.add("places", result([option("Fort")]))
+        items = {"s2": "Lunch"}
+        for text, allowed, expected, unverified in (
+            ("North costs ₹999 a night.", {"r1"}, "North costs … a night.", True),
+            ("The Fort costs ₹999 [w1].", {"r2"}, "The Fort costs ₹999 [w1].", True),
+            # An unrelated amount beside priced cards stays, and arithmetic on two named rows is not a claim.
+            ("A metro ticket is ₹60.", {"r1"}, "A metro ticket is ₹60.", True),
+            ("North saves you ₹1,100 over South.", {"r1"}, "North saves you ₹1,100 over South.", False),
+            ("North and South are ₹9,900 together.", {"r1"}, "North and South are … together.", True),
+            ("[r1.1] is ₹[r1.1.price] or INR [r1.1.price].", {"r1"}, "North is INR 6,100 or INR 6,100.", False),
+            ("Tickets are ₹999.", set(), "Tickets are ₹999.", True),
+            ("[r2.1] costs [r2.1.price].", {"r2"}, "Fort costs price unavailable.", False),
+            ("Then [s2], then [r2.1].", {"r2"}, "Then Lunch, then Fort.", False),
+            ("Skip [r9.1] today [r9.1.price].", {"r1"}, "Skip today.", True),
+            ("[s3] [r1] is gone. [r1.1]", set(), "is gone.", True),
+            ("आपका बजट ₹40,000 है।  \r\n\n  - ठीक है ", {"r1"},
+             "आपका बजट ₹40,000 है।  \r\n\n  - ठीक है ", False),
+            ("Carry  40k in cash, [not a reference]. ", {"r1"},
+             "Carry  40k in cash, [not a reference]. ", False),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    grounded(text, c, allowed, known={40000.0}, items=items), (expected, unverified)
+                )
 
     def test_locations_from_different_results_are_isolated(self):
         c = Catalog({})
