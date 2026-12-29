@@ -11,9 +11,10 @@ from assistant.catalog import Catalog, grounded, rows, tidy
 from assistant.context import active
 from assistant.contracts import Inputs
 from assistant.dispatch import Turn, handlers, outline
+from assistant.edits import UNSHARED
 from assistant.enrichment import Enrichment
 from assistant.places import result as activity_result
-from assistant.prompt import definition, instructions, web_definition
+from assistant.prompt import definition, edit_definition, instructions, web_definition
 from assistant.web_search import Research, enabled
 from config.model_errors import BAD_REQUESTS, CONNECTION_ERRORS, STATUS_ERRORS
 from core import tracing, turn_limits
@@ -96,7 +97,7 @@ class Supervisor:
         self.tools = tools if tools is not None else handlers()
         self.web = enabled()
         self.instructions = instructions(self.tools, web=self.web)
-        definitions = [definition(self.tools)] + ([web_definition()] if self.web else [])
+        definitions = [definition(self.tools), edit_definition()] + ([web_definition()] if self.web else [])
         self.bound = model.bind_tools(definitions)
         self.closing = model.bind_tools(definitions, tool_choice="none")
 
@@ -123,6 +124,8 @@ class Supervisor:
             for call in calls:
                 if call["name"] == "assist":
                     report = turn.batch(call["args"])
+                elif call["name"] == "edit_trip":
+                    report = turn.batch({"calls": [], **call["args"]})
                 elif call["id"] in reports:
                     report = reports[call["id"]]
                 else:
@@ -157,6 +160,8 @@ def run_turn(state, supervisor, history, timezone):
     user = next(dialogue(state["messages"][-1:], 4000))
     turn.enrichment = Enrichment(research, user.content)
     prompt = supervisor.instructions + f"\nToday is {inputs.today} ({timezone})."
+    if not inputs.attached:
+        prompt += "\nNo trip day is shared with this message, so edit_trip has nothing to change. " + UNSHARED
     if supervisor.web:
         prompt += (
             f"\nWeb requests available this turn: {research.left}. Each query or page read costs one. "

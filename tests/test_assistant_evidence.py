@@ -114,6 +114,7 @@ class Evidence(TestCase):
             ("Warm [\u202fw1\u202f].", "Warm [w1]."),
             ("Warm [w1, w2] and 【r1.2】.", "Warm [w1][w2] and [r1.2]."),
             ("[ r1.1 ] costs [r1.1.price ].", "[r1.1] costs [r1.1.price]."),
+            ("Lunch (s1), Walk (s2, r1.1) (w1). (note)", "Lunch ([s1]), Walk ([s2], [r1.1]) [w1]. (note)"),
             ("[Red Fort | Delhi | w1] [note] [2027]", "[Red Fort | Delhi | w1] [note] [2027]"),
         ):
             with self.subTest(text=text):
@@ -135,6 +136,8 @@ class Evidence(TestCase):
             ("Tickets are ₹999.", set(), "Tickets are ₹999.", True),
             ("[r2.1] costs [r2.1.price].", {"r2"}, "Fort costs price unavailable.", False),
             ("Then [s2], then [r2.1].", {"r2"}, "Then Lunch, then Fort.", False),
+            ("**Fort** [r2.1] and Lunch ([s2]).", {"r2"}, "**Fort** and Lunch.", False),
+            ("My stop ([s2]) first.", {"r2"}, "My stop (Lunch) first.", False),
             ("Skip [r9.1] today [r9.1.price].", {"r1"}, "Skip today.", True),
             ("[s3] [r1] is gone. [r1.1]", set(), "is gone.", True),
             ("आपका बजट ₹40,000 है।  \r\n\n  - ठीक है ", {"r1"},

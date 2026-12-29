@@ -34,10 +34,11 @@ def retry_seconds(exc):
 
 
 class FallbackModel:
-    """Send a call to the fallback model while the main model is rate limited, then return to the main one."""
+    """Send a call to the fallback model while the main model is rate limited, then return to the main one.
+    `last` answers when the fallback itself fails."""
 
-    def __init__(self, primary, fallback, state=None):
-        self.primary, self.fallback = primary, fallback
+    def __init__(self, primary, fallback, state=None, last=None):
+        self.primary, self.fallback, self.last = primary, fallback, last
         self.state = state if state is not None else {"until": 0.0}
         self.kwargs = getattr(primary, "kwargs", {})
 
@@ -46,7 +47,8 @@ class FallbackModel:
 
     def _both(self, method, /, *args, **kwargs):  # positional-only: structured output has its own `method`
         return FallbackModel(getattr(self.primary, method)(*args, **kwargs),
-                             getattr(self.fallback, method)(*args, **kwargs), self.state)
+                             getattr(self.fallback, method)(*args, **kwargs), self.state,
+                             self.last and getattr(self.last, method)(*args, **kwargs))
 
     def bind_tools(self, *args, **kwargs):
         return self._both("bind_tools", *args, **kwargs)
@@ -71,6 +73,11 @@ class FallbackModel:
                 raise  # the supervisor corrects a rejected tool request
             # The traveler is told what is still true without a backup: Groq's limit. Never provider text.
             log.warning("NVIDIA fallback failed: %s, status %s", type(exc).__name__, getattr(exc, "status_code", None))
+            if self.last:
+                try:
+                    return self.last.invoke(*args, **kwargs)
+                except (groq.RateLimitError, groq.APIConnectionError, groq.InternalServerError):
+                    pass
             # shortcut: the reset time is as first reported, so it can overstate. Recompute it if travelers notice.
             raise self.state["limit"].with_traceback(None) from exc
 
@@ -121,7 +128,8 @@ def make_model(*, agent=False) -> ChatOpenAI | ChatGroq | None:
     if backup.lower() in ("", "off", "none"):
         return groq_model(name)
     if nvidia_key := os.getenv("NVIDIA_API_KEY", "").strip():
-        return FallbackModel(groq_model(name), nvidia_model(nvidia_key))
+        last = groq_model(backup) if backup != name else None
+        return FallbackModel(groq_model(name), nvidia_model(nvidia_key), last=last)
     if backup == name:
         return groq_model(name)
     return FallbackModel(groq_model(name), groq_model(backup))

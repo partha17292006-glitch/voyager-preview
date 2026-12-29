@@ -19,7 +19,7 @@ from assistant.discovery import Area
 from assistant.dispatch import Turn, handlers, prepare
 from assistant.engine import tool_text
 from assistant.places import itinerary
-from assistant.prompt import definition, instructions, web_definition
+from assistant.prompt import definition, edit_definition, instructions, web_definition
 from core import turn_limits
 from core.supervisor import MAX_CONTEXT_CHARS, WRAP_UP
 from main import create_app
@@ -81,7 +81,7 @@ UNCHECKED = "An amount or reference in this reply could not be checked."
 UNSOURCED = "The search returned nothing, so this reply is not checked against a source."
 REJECTED = "Some requested details could not be matched. Please check the selection."
 LIMITED = "The search limit for this message was reached, so some requested lookups did not run."
-REVIEW = "Review the proposed changes. Nothing has been saved."
+REVIEW = "Nothing has been saved yet. Review the changes and press Apply."
 ASK = Result(
     status="needs_input",
     message="Which town?",
@@ -383,7 +383,7 @@ class Chat(unittest.TestCase):
         self.assertIn(UNCHECKED, reply["assistant"]["notes"])
 
     def test_discover_reuse_and_replay(self):
-        self.assertEqual([d["function"]["name"] for d in self.model.definitions], ["assist", "web_search"])
+        self.assertEqual([d["function"]["name"] for d in self.model.definitions], ["assist", "edit_trip", "web_search"])
         self.model.responses += [DISCOVER, "Try [r1.2].", "[r1.2] is the second suggestion."]
         first = self.payload("दिल्ली में कहाँ घूमूँ?")
         reply = self.ask(first)
@@ -706,7 +706,7 @@ class Chat(unittest.TestCase):
         """One message: a lookup, then each list of edits in its own tool round."""
         trip = self.put(self.c, self.new(self.c), title=title, status="booked" if title == "Lunch" else "planned")
         attachment = dict(trip_id=trip["id"], revision=trip["revision"], day="2027-01-12")
-        requests = [r if "calls" in r else {"calls": [], "edits": r} for r in rounds]
+        requests = [r if isinstance(r, AIMessage) or "calls" in r else {"calls": [], "edits": r} for r in rounds]
         self.model.responses += [DISCOVER, *requests, "Done."]
         payload = dict(self.payload("Change my day"), attachment=attachment)
         reply = self.ask(payload)
@@ -716,6 +716,20 @@ class Chat(unittest.TestCase):
     def outcome(self, call):
         report = json.loads(self.model.seen[call][-1].content)
         return report.get("ready"), report.get("changes", report.get("message"))
+
+    def test_edit_trip_prepares_a_change_and_says_what_to_do_when_no_day_is_shared(self):
+        edit = AIMessage(
+            content="", tool_calls=[dict(id="e", name="edit_trip", args={"edits": [{"op": "add_to_ideas", "option": "r1.1"}]})]
+        )
+        reply, _, _ = self.change_day({"calls": []}, edit)
+        change = reply["assistant"]["proposal"]["changes"][0]
+        self.assertEqual((change["title"], change["day"]), ("Fort", None))
+        self.assertNotIn("No trip day is shared", self.model.seen[-1][0].content)
+        self.model.responses += [edit, "Use Add to trip on the card."]
+        reply = self.ask(self.payload("save the first one to my trip"))
+        self.assertIn("No trip day is shared", self.model.seen[-1][0].content)
+        self.assertIn("Add to trip on its card", self.outcome(-1)[1])
+        self.assertNotIn("proposal", reply["assistant"])
 
     def test_a_wrong_option_is_corrected_in_the_next_round(self):
         wrong, right = [{"op": "add", "option": "r9.1"}], [{"op": "add", "option": "r1.2"}]
@@ -1271,7 +1285,7 @@ class Arguments(unittest.TestCase):
             if "items" in node:
                 check(node["items"])
 
-        for spec in (definition(handlers()), web_definition()):
+        for spec in (definition(handlers()), edit_definition(), web_definition()):
             check(spec["function"]["parameters"])
 
     def test_every_sort_choice_is_offered_and_works(self):

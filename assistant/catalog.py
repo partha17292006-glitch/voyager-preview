@@ -220,14 +220,21 @@ class Catalog:
 
 
 REF = re.compile(r"\[(r\d+(?:\.\d+)?|s\d+)(\.[a-z]+)?\]")
-# The model also writes [ w1 ], [w1, w2] and 【w1】.
-LOOSE = re.compile(r"[\[【]\s*((?:[rws]\d[\w.]*)(?:\s*[,;]\s*[rws]\d[\w.]*)*)\s*[\]】]")
+# The model also writes [ w1 ], [w1, w2], 【w1】 and (s1).
+LOOSE = re.compile(r"([\[【(])\s*((?:[rws]\d[\w.]*)(?:\s*[,;]\s*[rws]\d[\w.]*)*)\s*[\]】)]")
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
 
 
 def tidy(text):
     """Write every reference the one way the rest of the code reads it."""
-    return LOOSE.sub(lambda m: "".join(f"[{ref}]" for ref in re.split(r"\s*[,;]\s*", m[1])), text)
+
+    def plain(m):
+        refs = re.split(r"\s*[,;]\s*", m[2])
+        if m[1] == "(" and refs[0][0] != "w":  # names keep their parentheses, citations need none
+            return "(" + ", ".join(f"[{ref}]" for ref in refs) + ")"
+        return "".join(f"[{ref}]" for ref in refs)
+
+    return LOOSE.sub(plain, text)
 
 
 def figures(option):
@@ -283,7 +290,13 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
                 edits.append((m.start(), m.end(), "\0"))
                 unverified = True
             elif not field:
-                edits.append((m.start(), m.end(), found if key.startswith("s") else label(found)))
+                name, start, end = found if key.startswith("s") else label(found), m.start(), m.end()
+                if re.sub(r"[\s*_(]+$", "", line[:start]).casefold().endswith(name.casefold()):
+                    # "**Fort** [r1.1]" already names it
+                    if line[:start].endswith("(") and line[end:].startswith(")"):
+                        start, end = start - 1, end + 1
+                    name = "\0"
+                edits.append((start, end, name))
             else:
                 price = amount(found) or "price unavailable"
                 if identity[key] not in {identity[k] for k in beside(m.start(), m.end())}:

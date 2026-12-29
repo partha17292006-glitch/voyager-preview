@@ -23,6 +23,10 @@ from trips.store import STALE, _items, _put, _trip
 
 router = APIRouter()
 WINDOW = 900
+UNSHARED = (
+    "To save a place or stay, use Add to trip on its card and choose a day or Ideas. "
+    "To let the chat change a day, open it in My trips and choose Ask about this day."
+)
 REFERENCE = re.compile(r"[rs]\d{1,4}(\.\d{1,4})?")  # safe to repeat back
 
 
@@ -144,7 +148,7 @@ def _plan(turn, shared):
 def preview(turn, shared, allowed):
     saved = shared.get("saved")
     if not saved:
-        return None, "Share a day in My Trips to preview changes." if turn.edits else ""
+        return None, "No trip day is shared with the chat. " + UNSHARED if turn.edits else ""
     try:
         edits = _plan(turn, shared)
         if not edits:
@@ -247,7 +251,7 @@ def preview(turn, shared, allowed):
                 changes=commands,
                 expires=int(time.time()) + WINDOW,
             ),
-            "Review the proposed changes. Nothing has been saved.",
+            "Nothing has been saved yet. Review the changes and press Apply.",
         )
     except Refused as exc:
         return None, str(exc)

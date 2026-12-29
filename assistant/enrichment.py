@@ -16,9 +16,9 @@ from trips.places import landmark_photos
 
 # An explicit annotation in the model response, never a parser for traveler messages.
 PICK = re.compile(
-    r"(?:\[|\*\*|^(?:[ \t]*(?:[-*]|\d+[.)])\s+)?)"
+    r"(\[|\*\*|^(?:[ \t]*(?:[-*]|\d+[.)])\s+)?)"
     r"([^\[\]|\n*]{1,150})\|([^\[\]|\n*]{1,150})\|[ \t\u202f\u00a0]*"
-    r"\[?(w\d+)\b\]?\]?(?:\*\*)?",
+    r"\[?(w\d+)\b\]?\]?(\*\*)?",
     re.MULTILINE,
 )
 LIMIT = 12
@@ -132,7 +132,7 @@ class Enrichment:
         picks = []
 
         def unpack(match):
-            name, area, ref = match.groups()
+            lead, name, area, ref, bold = match.groups()
             # A bare list entry may include a heading before its annotated name.
             # Keep the heading in the reply, never in the provider query.
             page = self.research.pages.get(ref)
@@ -140,7 +140,9 @@ class Enrichment:
             if page and not mentions(page.body, name):
                 label = re.split(r"\s+[–—-]\s+|:\s+", name)[-1]
             picks.append(f"{label} | {area} | {ref}")
-            return f"{name.strip()} [{ref}]"
+            line = match.string[match.string.rfind("\n", 0, match.start()) + 1 : match.start()]
+            shown = f"[{ref}]" if mentions(line, name) else f"{name.strip()} [{ref}]"  # already named there
+            return f"{lead.strip('[')}{shown}{bold or ''}"  # bullets and bold stay as written
 
         reply = PICK.sub(unpack, reply)
         options, missed = self.resolve(picks) if picks else ([], [])

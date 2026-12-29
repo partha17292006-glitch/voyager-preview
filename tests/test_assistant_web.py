@@ -119,6 +119,13 @@ class WebDiscovery(unittest.TestCase):
         self.assertIn("Other claim [w2]", reply)
         self.assertNotIn("|", reply)
         self.geocode.assert_called_once()
+        reply, _, _ = enrich.from_reply("- **Konark Sun Temple** — carvings. [Konark Sun Temple | Odisha | w1]")
+        self.assertEqual(reply, "- **Konark Sun Temple** — carvings. [w1]")
+        for text, expected in (
+            ("- **[Konark Sun Temple | Odisha | w1]** — carvings", "- **Konark Sun Temple [w1]** — carvings"),
+            ("1. Konark Sun Temple | Odisha | w1 — carvings", "1. Konark Sun Temple [w1] — carvings"),
+        ):
+            self.assertEqual(enrich.from_reply(text)[0], expected)
         self.assertIsNone(enrich.select("Konark Sun Temple | Unknown, Odisha | w1"))
         self.assertIsNone(Enrichment(Research(), "Odisha").select("Konark Sun Temple | Odisha | w1"))
 

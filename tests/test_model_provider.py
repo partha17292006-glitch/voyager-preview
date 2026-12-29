@@ -302,7 +302,19 @@ class NvidiaFallbackTests(unittest.TestCase):
                     for private in ("OpenAI", "billing", "synthetic-nvidia", "private"):
                         self.assertNotIn(private, r.text)
                         self.assertNotIn(private, str(logs.output))
-                    self.assertEqual(self.hosts(), ["groq", "nvidia"])
+                    self.assertEqual(self.hosts(), ["groq", "nvidia", "groq"])
+
+    def test_the_small_groq_model_answers_when_nvidia_fails(self):
+        def groq_api(request):
+            small = json.loads(request.content)["model"] == "openai/gpt-oss-20b"
+            return completion(request) if small else failed(request, 429, **{"Retry-After": "1800"})
+
+        self.groq, self.nvidia = groq_api, lambda request: failed(request, 500)
+        bound = make_model().bind_tools([TOOL])
+        with self.assertLogs("config.models"):
+            self.assertEqual(bound.invoke("Hi").content, "Welcome")
+        self.assertIn("tools", json.loads(self.sent[-1].content))
+        self.assertEqual(self.hosts(), ["groq", "nvidia", "groq"])
 
     def test_a_short_limit_is_still_waited_for_when_nvidia_fails(self):
         clock = self.enterContext(patch("config.models.monotonic", return_value=1000.0))
@@ -316,7 +328,7 @@ class NvidiaFallbackTests(unittest.TestCase):
         clock.return_value += 3
         self.groq = completion
         self.assertEqual(model.invoke("Hi").content, "Welcome")
-        self.assertEqual(self.hosts(), ["groq", "nvidia", "nvidia", "groq"])
+        self.assertEqual(self.hosts(), ["groq", "nvidia", "groq", "nvidia", "groq", "groq"])
 
     def test_a_rejected_tool_request_is_corrected_once(self):
         def reject_once(request):

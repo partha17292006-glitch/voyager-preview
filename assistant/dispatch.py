@@ -276,10 +276,9 @@ class Turn:
             self.proposal = preview(self, self.shared, {*self.previous, *self.shown})
             proposal, note = self.proposal
             report["ready"] = bool(proposal)
+            report["message"] = note  # also when ready: nothing is saved until the traveler applies it
             if proposal:
                 report["changes"] = outline(proposal["changes"])
-            else:
-                report["message"] = note
         return report
 
     def issue(self, message):

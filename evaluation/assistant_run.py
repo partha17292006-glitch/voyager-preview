@@ -364,7 +364,7 @@ def converse(client, provider, meter, prompts, pause):
                 record.update(status="error", error=f"{final.get('code')}: {final.get('detail')}")
                 break
             data = final["response"]
-            turn["marked"].update(f"{n.strip()} | {a.strip()}" for n, a, _ in PICK.findall(meter.stats["answer"]))
+            turn["marked"].update(f"{n.strip()} | {a.strip()}" for _, n, a, *_ in PICK.findall(meter.stats["answer"]))
             seen = effects(turn, data, provider.calls)
             record.update(
                 reply=data["reply"], status=data["completion"]["status"], notes=data["assistant"].get("notes", []),

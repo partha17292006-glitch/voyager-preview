@@ -9,7 +9,7 @@ from langchain_groq import ChatGroq
 
 from agents.router import interpret
 from assistant.dispatch import handlers
-from assistant.prompt import definition
+from assistant.prompt import definition, edit_definition
 from config.models import FallbackModel
 from core.capacity import MeteredModel
 from core.prompts import EXTRACTOR, SUPERVISOR, TRAVELER
@@ -139,9 +139,9 @@ class TravelerPromptTests(unittest.TestCase):
             self.assertNotIn("private data", hint)
 
     def test_a_rejected_assist_field_is_described_from_its_own_schema(self):
-        tools = [definition(handlers())]
+        tools = [definition(handlers()), edit_definition()]
         model = Mock(kwargs={"tools": tools})
-        fields = tools[0]["function"]["parameters"]["properties"]
+        fields = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in tools}
         for detail, field in (
             ("errors: [missing properties: 'calls', additionalProperties 'private' not allowed]", "calls"),
             ("errors: [`/calls/0`: missing properties: 'action' private]", "calls"),
@@ -149,13 +149,14 @@ class TravelerPromptTests(unittest.TestCase):
             ("errors: [`/edits/0/op`: value must be private]", "edits"),
         ):
             with self.subTest(detail=detail):
-                diagnostic = f"parameters for tool assist did not match schema: {detail}"
+                tool = "edit_trip" if field == "edits" else "assist"
+                diagnostic = f"parameters for tool {tool} did not match schema: {detail}"
                 exc = Mock(body={"error": {"code": "tool_use_failed", "message": diagnostic}})
                 hint = correction_hint(model, exc)
-                self.assertIn(f"assist.{field}. {fields[field]['description']}", hint)
+                self.assertIn(f"{tool}.{field}. {fields[tool][field]['description']}", hint)
                 self.assertNotIn("private", hint)
-        self.assertIn('even for a single search. For example, {"calls":[', fields["calls"]["description"])
-        self.assertIn("replaces", fields["edits"]["description"])
+        self.assertIn('even for a single search. For example, {"calls":[', fields["assist"]["calls"]["description"])
+        self.assertIn("replaces", fields["edit_trip"]["edits"]["description"])
 
     def test_tool_repair_with_tools_disabled_repeats_the_wrap_up(self):
         exc = Mock(body={"error": {"code": "tool_use_failed", "message": "Tool choice is none, but model called a tool"}})
