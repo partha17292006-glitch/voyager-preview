@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from agents.routes import Drive
 from assistant.contracts import Inputs, Result
-from assistant.discovery import Area, nearby
+from assistant.discovery import Area, nearby, resolve_area
 from assistant.places import Itinerary, itinerary
 from providers.provider import ProviderError, SearchesFinished
 from schemas.planner import ActivityOption, SectionResult
@@ -47,7 +47,58 @@ def event(key, start=None, end=None, status="booked", coordinates=(28.61, 77.2))
     }
 
 
+def row(name, kind, lat, lon, country="India"):
+    """An assumed Geoapify result. The result_type values still need a live check."""
+    return dict(formatted=f"{name}, {country}", result_type=kind, place_id=f"{name}-{kind}", lat=lat, lon=lon)
+
+
 class PlacesTests(unittest.TestCase):
+    @patch("assistant.discovery.geoapify.autocomplete")
+    def test_a_region_stays_a_region_and_a_city_stays_a_city(self, autocomplete):
+        goa = [row("Goa", "state", 15.36, 74.0), row("Goa", "city", 13.7, 123.5, "Philippines")]
+        for name, rows in (
+            ("goa", goa),
+            ("Goa", goa),
+            ("GOA", goa),
+            ("गोवा", goa),
+            ("Meghalaya", [row("Meghalaya", "state", 25.54, 91.27)]),
+            ("Coorg", [row("Kodagu", "county", 12.42, 75.74)]),
+            ("Kerala", [row("Kerala", "state", 10.35, 76.5)]),
+            ("Bali", [row("Bali", "state", -8.4, 115.2, "Indonesia")]),
+            ("Singapore", [row("Singapore", "country", 1.35, 103.8, "Singapore")]),
+        ):
+            with self.subTest(name=name):
+                autocomplete.reset_mock()
+                autocomplete.return_value = rows
+                area = resolve_area(name)
+                self.assertTrue(area.region)
+                self.assertEqual(area.place_id, rows[0]["place_id"])
+                autocomplete.assert_called_once_with(name)
+        for name, lat, lon in (
+            ("Delhi", 28.65, 77.23),
+            ("Bangalore", 12.97, 77.59),
+            ("Bengaluru", 12.97, 77.59),
+        ):
+            with self.subTest(name=name):
+                autocomplete.return_value = [row(name, "state", lat + 0.05, lon), row(name, "city", lat, lon)]
+                area = resolve_area(name)
+                self.assertEqual((area.region, area.place_id), (False, f"{name}-city"))
+        for rows in (
+            [],
+            [row("Springfield", "city", 39.8, -89.6), row("Springfield", "city", 42.1, -72.6)],
+            [row("Washington", "state", 47.5, -120.5), row("Washington", "county", 37.0, -90.0)],
+            [row("New York", "city", 40.7, -74.0), row("New York", "state", 43.0, -75.5)],
+        ):
+            autocomplete.return_value = rows
+            self.assertIsNone(resolve_area("Springfield"))
+
+    @patch("assistant.discovery.geoapify.autocomplete", side_effect=ProviderError("Geoapify", retryable=True))
+    def test_without_the_geocoder_a_city_works_and_a_region_is_not_guessed(self, autocomplete):
+        self.assertEqual(resolve_area("Delhi").coordinates, (28.65195, 77.23149))
+        for name in ("Goa", "Meghalaya", "Coorg"):
+            with self.assertRaises(ProviderError):
+                resolve_area(name)
+
     @patch("assistant.places.road_matrix", return_value={})
     def test_later_closure_takes_priority_over_input_order(self, matrix):
         closes = place("temple")
@@ -104,7 +155,7 @@ class PlacesTests(unittest.TestCase):
     @patch("assistant.discovery.geoapify._key", return_value="test-key")
     @patch("assistant.discovery.request_json")
     def test_region_search_uses_boundary_instead_of_center(self, request, key, autocomplete):
-        for area, kind in [("Odisha", "state"), ("India", "country"), ("West Sussex", "county")]:
+        for area, kind in [("Odisha", "state"), ("India", "country"), ("West Sussex", "county"), ("Goa", "state")]:
             with self.subTest(area=area):
                 autocomplete.return_value = [
                     dict(formatted=area, result_type=kind, place_id="boundary", lat=20.3, lon=85.8)

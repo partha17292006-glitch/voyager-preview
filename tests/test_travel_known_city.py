@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import patch
 
+from agents.routes import candidates, city
+from providers.provider import ProviderError
 from travel import places
 
 
@@ -24,6 +26,20 @@ class KnownCityTests(unittest.TestCase):
     def test_the_city_is_not_listed_twice(self):
         lat, lon = places.CITIES[places.city_key("Jaipur")][:2]
         self.assertEqual(self.find("Jaipur", item("Jaipur", "Rajasthan", lat, lon)), ["Jaipur, Rajasthan"])
+
+    def test_forms_and_v5_still_read_a_region_as_its_main_town(self):
+        lat, lon = places.CITIES["panjim"][:2]
+        state = item("Goa", "Goa", lat + .1, lon + .2) | {"result_type": "state"}
+        self.assertEqual(self.find("Goa", state), ["Goa"])
+        self.assertEqual(city("Goa"), places.CITIES["panjim"])
+        self.assertIn("GOI", candidates("Goa", None))
+        down = ProviderError("Geoapify", retryable=True)
+        with patch.object(places, "geocode", side_effect=down):
+            self.assertEqual(places.find_places("Goa")[0].label, "Panjim, India")
+            with self.assertRaises(ProviderError):
+                places.find_places("Goa", towns_only=True)
+        with patch.object(places, "geocode", return_value=[state]):
+            self.assertIsNone(places.find_places("Goa", towns_only=True))
 
 
 if __name__ == "__main__":

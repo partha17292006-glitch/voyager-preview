@@ -9,6 +9,8 @@ from providers.provider import ProviderError, text
 from travel.limits import KNOWN_CITY_KM, PLACE_MATCHES
 from travel.models import Place
 
+REGIONS = {"state", "county", "country"}  # Geoapify result types that are not a town
+
 
 def label(item) -> str:
     """Geoapify's address without the postcode and country, ending in district and state."""
@@ -32,16 +34,24 @@ def offline(name) -> list[Place]:
     return [Place(label=f"{key.title()}, India", lat=lat, lon=lon, country="in")]
 
 
-def find_places(typed: str) -> list[Place]:
+def find_places(typed: str, towns_only: bool = False) -> list[Place] | None:
+    """With towns_only, a state, county or country gives None instead of a point standing in for it."""
     typed = typed.strip()
     if not 2 <= len(typed) <= 200:
         return []
+    name = route_candidate(typed)
+    town = city_key(name, regions=False)
+    stand_in = towns_only and city_key(name) and not town  # a region the directory knows only by its main town
     try:
         results = geocode(typed)
     except ProviderError:
-        if found := offline(typed):
+        if not stand_in and (found := offline(typed)):
             return found
         raise
+    if towns_only and not town:
+        best = next((item for item in results if item.get("country_code") == "in"), {})
+        if best.get("result_type") in REGIONS:
+            return None
     places = {}
     for item in results:
         if item.get("country_code") != "in":
@@ -53,7 +63,7 @@ def find_places(typed: str) -> list[Place]:
         places.setdefault(place.label.casefold(), place)
     found = list(places.values())
     # The service can miss a city, or know only its namesakes elsewhere.
-    known = offline(typed) if not found or city_key(typed) else []
+    known = offline(typed) if not stand_in and (not found or city_key(typed)) else []
     # A school or college in the city is not the city, so the name must match too.
     missing = [city for city in known if not any(
         city_key(place.label.split(",")[0]) == city_key(typed)

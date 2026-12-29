@@ -169,6 +169,8 @@ def discover(job: Stays, ctx: Inputs, place: str) -> Result:
         area = resolve_area(place)
         if not area:
             return Result(status="needs_input", message=f"Which city or neighborhood do you mean by {place}?")
+        if area.region and not area.place_id:  # no boundary to search, and its centre is not a town
+            return Result(status="needs_input", message=f"Which town or neighborhood in {place} should I use?")
         category = HOTEL_CATEGORIES.get(job.hotel_type, "accommodation")
         review_lookup = bool(
             job.property_name
@@ -486,6 +488,8 @@ def quote(
         source_url=link,
     )
     basis["priced"] = any(option.price is not None for option in options.values())
+    if basis["priced"] and not job.currency:
+        section.message = message = message + " Prices in INR."
     return Result(status=status, message=message, sections=[section], facts={"basis": basis})
 
 

@@ -1,5 +1,6 @@
 """Airport guidance and bounded, dated party fares using the existing provider."""
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from datetime import UTC, date, datetime, time
@@ -8,8 +9,9 @@ from urllib.parse import urlencode
 
 from pydantic import Field, StringConstraints
 
-from agents.routes import AIRPORTS, candidates, city, distance, route_candidate
+from agents.routes import AIRPORTS, candidates, city, city_key, distance, route_candidate
 from assistant.contracts import Inputs, Job, Result, Text, When
+from assistant.discovery import Area, resolve_area
 from assistant.quote_basis import ChildAge, attached_destination, party, quote_day
 from providers.provider import ProviderError, oldest_fare, refresh_fares
 from providers.serp_flight import serp_flight
@@ -18,7 +20,7 @@ from trip_agent.search import in_window
 from voyager.airports import SAME_COUNTRY, WORLD, main_airport, plain, world
 
 Iata = Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
-REGION_REFERENCES = {"meghalaya": "Shillong", "goa": "Panjim", "coorg": "Madikeri", "kodagu": "Madikeri"}
+NEARBY_KM = 300  # how far an airport may be from a place and still be offered for it
 
 
 class Flights(Job):
@@ -57,71 +59,110 @@ def search_link(origin: str, destination: str, day: date, return_on: date | None
     return "https://www.google.com/travel/flights?" + urlencode({"q": query})
 
 
-def airport_rows(place: str, fixed: str | None = None) -> tuple[list[dict], str | None]:
-    name = plain(place).removesuffix(", india")
-    reference = REGION_REFERENCES.get(name)
-    local_name = reference or route_candidate(place) or place
-    location = city(local_name)
-    code = fixed or (place.upper() if place.upper() in AIRPORTS or place.upper() in WORLD else None)
-    if code:
-        codes = [code] if code in AIRPORTS or code in WORLD else []
-    elif location:
-        codes = candidates(local_name, None)
-    else:
-        _, _, country = plain(place).partition(",")
-        country = country.strip()
-        codes = world(place, country)
-        if country:
-            codes = [code for code in codes if plain(WORLD[code][2]) == SAME_COUNTRY.get(country, country)]
-    rows = []
-    for code in codes[:6]:
-        name = AIRPORTS[code][2] if code in AIRPORTS else WORLD[code][0]
-        row = {"code": code, "name": name}
-        if code in WORLD:
-            row["city"] = WORLD[code][1]
-            row["country"] = WORLD[code][2]
-        if location and code in AIRPORTS:
-            row["straight_line_km"] = round(distance(location, AIRPORTS[code]))
-        rows.append(row)
-    return rows, reference
+def airport_row(code: str, point=None) -> dict:
+    row = {"code": code, "name": AIRPORTS[code][2] if code in AIRPORTS else WORLD[code][0]}
+    if code in WORLD:
+        row["city"], row["country"] = WORLD[code][1:3]
+    if point and code in AIRPORTS:  # only the India directory has coordinates
+        row["straight_line_km"] = round(distance(point, AIRPORTS[code]))
+    return row
+
+
+def nearest_airports(point) -> list[dict]:
+    ranked = sorted((distance(point, airport), code) for code, airport in AIRPORTS.items())
+    return [airport_row(code, point) for km, code in ranked[:3] if km <= NEARBY_KM]
+
+
+def place_airports(place: str) -> tuple[str | None, list[dict], Area | None]:
+    """(airport to search without asking, airports to offer, the geocoded area if one was needed)."""
+    name = route_candidate(place) or place
+    if key := city_key(name.casefold(), regions=False):
+        location = city(key)
+        rows = [airport_row(code, location) for code in candidates(key, None)]
+        if not rows:
+            return None, nearest_airports(location), None
+        return rows[0]["code"] if len(rows) == 1 else main_airport(key), rows, None
+    spelled, _, country = plain(place).partition(",")
+    country = country.strip()
+    # plain() empties other scripts, and an empty name would match unrelated airports.
+    codes = world(place, country) if spelled else []
+    if country:
+        codes = [code for code in codes if plain(WORLD[code][2]) == SAME_COUNTRY.get(country, country)]
+    rows = [airport_row(code) for code in codes[:6]]
+    pick = codes[0] if len(codes) == 1 else None
+    if any(plain(WORLD[code][1]) == spelled for code in codes):
+        return pick, rows, None
+    written = re.fullmatch("[A-Z]{3}", place)
+    try:
+        area = resolve_area(place)
+    except (ProviderError, TimeoutError):
+        if not codes:
+            raise
+        area = None
+    # The geocoder matches prefixes, so a written code is a region only when the whole name agrees.
+    if area and area.region and (not written or plain(area.label.split(",")[0]) == plain(place)):
+        return None, rows or nearest_airports(area.coordinates), area
+    if written and (place in AIRPORTS or place in WORLD):
+        return place, [airport_row(place)], None
+    if codes:
+        return pick, rows, None
+    return None, nearest_airports(area.coordinates) if area else [], area
+
+
+def listed_airports(rows: list[dict]) -> str:
+    return ", ".join(
+        f"{row['code']} ({row['name']}"
+        + (f", about {row['straight_line_km']} km" if "straight_line_km" in row else "")
+        + ")"
+        for row in rows
+    )
 
 
 def airport_advice(place: str, fixed: str | None) -> Result:
-    rows, reference = airport_rows(place, fixed)
+    area = None
+    if fixed:
+        rows = [airport_row(fixed)] if fixed in AIRPORTS or fixed in WORLD else []
+    else:
+        try:
+            _, rows, area = place_airports(place)
+        except (ProviderError, TimeoutError):
+            return Result(
+                status="needs_input",
+                message=f"I could not look up {place} right now. Which city or airport do you mean?",
+            )
     if not rows:
         return Result(status="needs_input", message=f"Which city or airport do you mean by {place}?")
-    data = {"place": place, "airports": rows, "distance_reference": reference or place}
-    prefix = f"Using {reference} as a reference for {place}. " if reference else ""
+    reference = f"an approximate central point of {place}" if area and area.region else place
     return Result(
-        message=prefix + "These are directory airports. Distances shown are straight-line estimates. "
+        message=f"These are directory airports. Distances shown are straight-line estimates from {reference}. "
         "Check flight service and ground transfer times for your dates.",
-        facts=data,
+        facts={"place": place, "airports": rows, "distance_reference": reference},
     )
 
 
 def resolve_airport(place: str, fixed: str | None, direction: str) -> tuple[str | None, str, list[dict]]:
-    rows, region = airport_rows(place, fixed)
     if fixed:
-        if rows:
-            return rows[0]["code"], "", rows
+        if fixed in AIRPORTS or fixed in WORLD:
+            return fixed, "", [airport_row(fixed)]
         return None, f"I could not find airport code {fixed}. Which airport should I search {direction}?", []
-    if region:
-        codes = ", ".join(row["code"] for row in rows)
-        return (
-            None,
-            f"Which town or gateway airport in or near {place} should I search? Options include {codes}.",
-            rows,
-        )
-    if rows and (place.upper() == rows[0]["code"] or len(rows) == 1):
-        return rows[0]["code"], "", rows
-    if rows and (code := main_airport(route_candidate(place) or place)):
-        return code, "", rows
-    alternatives = (
-        " Options include " + ", ".join(f"{row['code']} ({row['name']})" for row in rows) + "."
-        if rows
-        else ""
-    )
-    return None, f"Which city or airport should I search {direction} for {place}?" + alternatives, rows
+    try:
+        pick, rows, area = place_airports(place)
+    except (ProviderError, TimeoutError):
+        question = f"I could not look up {place} right now. Which city or airport should I search {direction}?"
+        return None, question, []
+    if pick:
+        return pick, "", rows
+    if area and area.region:
+        question = f"Which town or airport in or near {place} should I search flights {direction}?"
+        start = f"an approximate central point of {place}"
+    else:
+        question = f"Which city or airport should I search {direction} for {place}?"
+        start = place
+    if rows:
+        question += f" Options include {listed_airports(rows)}."
+    if any("straight_line_km" in row for row in rows):
+        question += f" Distances are straight lines from {start}."
+    return None, question, rows
 
 
 def eligible(
@@ -327,6 +368,8 @@ def flight_result(job, trip, days, return_on, arrival_on, adults_assumed, checke
     message += f"Fares are for {trip.adults} adult(s) and {len(trip.child_ages)} child(ren). Ground transfers are extra."
     if adults_assumed:
         message += " Assumed one adult."
+    if not job.currency and options:
+        message += " Prices in INR."
     if not job.cabin:
         message += " Assumed economy."
     if not return_on and job.round_trip is None:

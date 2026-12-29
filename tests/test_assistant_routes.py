@@ -2,6 +2,8 @@ from datetime import date
 from unittest import TestCase
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from agents.routes import Drive
 from assistant.contracts import Inputs
 from assistant.routes import Routes, routes
@@ -80,9 +82,61 @@ class AssistantRoutes(TestCase):
                     self.assertIn(question, found.message)
             geocode.assert_not_called()
 
+    def test_a_region_asks_for_its_town_without_a_route_search(self):
+        for name, kind in (
+            ("Goa", "state"),
+            ("GOA", "state"),  # also a station code, but it spells the region
+            ("Kerala", "state"),
+            ("Coorg", "county"),
+            ("India", "country"),
+            ("गोवा", "state"),
+        ):
+            rows = [{"country_code": "in", "result_type": kind, "lat": 15.3, "lon": 74.0, "formatted": name}]
+            with self.subTest(name=name), patch("travel.places.geocode", return_value=rows) as geocode, patch(
+                "assistant.routes.find_routes"
+            ) as find:
+                for job in (
+                    Routes(action="journey", origin="Delhi", destination=name, day=14),
+                    Routes(action="estimate", origin=name, destination="Delhi"),
+                ):
+                    found = routes(job, Inputs(today=TODAY))
+                    self.assertEqual(found.status, "needs_input", found.message)
+                    self.assertIn(f"Which city or town in {name}", found.message)
+                find.assert_not_called()
+                self.assertEqual(sum(call.args[0] == name for call in geocode.call_args_list), 2)
+
+    def test_a_city_state_is_accepted_and_a_region_is_not_guessed_offline(self):
+        state = [{"country_code": "in", "result_type": "state", "lat": 28.65, "lon": 77.23, "formatted": "Delhi"}]
+        with patch("travel.places.geocode", return_value=state):
+            found = routes(Routes(action="estimate", origin="Delhi", destination="Agra", modes=["walk"]),
+                           Inputs(today=TODAY))
+        self.assertIn(found.status, ("ok", "partial"), found.message)
+        with patch("travel.places.geocode", side_effect=ProviderError("Geoapify", retryable=True)), patch(
+            "assistant.routes.find_routes"
+        ) as find:
+            found = routes(Routes(action="journey", origin="Delhi", destination="Goa", day=14), Inputs(today=TODAY))
+        self.assertEqual(found.status, "partial", found.message)
+        find.assert_not_called()
+
+    def test_modes_are_fixed_choices_the_model_can_see(self):
+        for field in ("modes", "exclude_modes"):
+            self.assertEqual(
+                Routes.model_json_schema()["properties"][field]["items"]["enum"],
+                ["cab", "train", "flight", "walk"],
+            )
+            with self.assertRaises(ValidationError):
+                Routes(action="journey", **{field: ["taxi"]})
+
     def test_ambiguous_endpoint_and_meghalaya_are_not_replaced_by_a_gateway(self):
         ctx = Inputs(today=TODAY)
-        with fixtures.simulated_travel(), patch("assistant.routes.find_routes") as find:
+        state = [{"country_code": "in", "result_type": "state", "lat": 25.5, "lon": 91.3, "formatted": "Meghalaya"}]
+
+        def geocode(typed):
+            return state if typed == "Meghalaya" else fixtures.geocode(typed)
+
+        with fixtures.simulated_travel(), patch("travel.places.geocode", geocode), patch(
+            "assistant.routes.find_routes"
+        ) as find:
             ambiguous = routes(
                 Routes(action="journey", origin="Sample City", destination="Rampura", day=14), ctx
             )

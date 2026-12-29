@@ -15,21 +15,23 @@ from providers.provider import ProviderError, number, request_json
 DATA = Path(__file__).resolve().parents[1] / "data"
 AIRPORTS = json.loads((DATA / "airports.json").read_text(encoding="utf-8"))
 CITIES = json.loads((DATA / "cities.json").read_text(encoding="utf-8"))
-ALIASES = {"gauhati": "guwahati", "bombay": "mumbai", "bangalore": "bengaluru",
-           "calcutta": "kolkata", "madras": "chennai", "panaji": "panjim", "goa": "panjim", "meghalaya": "shillong",
-           # Former or common names for directory cities.
-           "gurgaon": "gurugram", "pondicherry": "puducherry", "pondy": "puducherry", "coorg": "madikeri",
-           "kodagu": "madikeri", "cochin": "kochi", "trivandrum": "thiruvananthapuram", "mysore": "mysuru",
-           "banaras": "varanasi", "benares": "varanasi", "allahabad": "prayagraj", "vizag": "visakhapatnam",
-           "poona": "pune", "simla": "shimla", "calicut": "kozhikode", "mangalore": "mangaluru",
-           "belgaum": "belagavi", "trichy": "tiruchirappalli"}
+# Spellings and former names of directory cities.
+SPELLINGS = {"gauhati": "guwahati", "bombay": "mumbai", "bangalore": "bengaluru",
+             "calcutta": "kolkata", "madras": "chennai", "panaji": "panjim",
+             "gurgaon": "gurugram", "pondicherry": "puducherry", "pondy": "puducherry", "cochin": "kochi",
+             "trivandrum": "thiruvananthapuram", "mysore": "mysuru", "banaras": "varanasi", "benares": "varanasi",
+             "allahabad": "prayagraj", "vizag": "visakhapatnam", "poona": "pune", "simla": "shimla",
+             "calicut": "kozhikode", "mangalore": "mangaluru", "belgaum": "belagavi", "trichy": "tiruchirappalli"}
+# V5 and the forms read these regions as a main town. The assistant asks which town instead.
+REGION_TOWNS = {"goa": "panjim", "meghalaya": "shillong", "coorg": "madikeri", "kodagu": "madikeri"}
+ALIASES = {**SPELLINGS, **REGION_TOWNS}
 
 
-def city_key(place):
+def city_key(place, regions=True):
     if re.fullmatch("[A-Z]{3}", place or ""):
         return None
     key = (place or "").casefold().removesuffix(", india").strip()
-    key = ALIASES.get(key, key)
+    key = (ALIASES if regions else SPELLINGS).get(key, key)
     if key in CITIES:
         return key
     return None
@@ -58,8 +60,8 @@ def normalize_route(origin, destination):
     return pair if all(pair) else [origin, destination]
 
 
-def city(place):
-    return CITIES.get(city_key(place))
+def city(place, regions=True):
+    return CITIES.get(city_key(place, regions))
 
 
 def distance(a, b):

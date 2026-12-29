@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from importlib import import_module
 from unittest.mock import patch
 
+from assistant import discovery
 from assistant.contracts import Inputs
 from assistant.discovery import Area
 from providers.provider import ProviderError, oldest_fare
@@ -16,6 +17,24 @@ stay_tool = import_module("assistant.stays")
 
 def forbidden(*args, **kwargs):
     raise AssertionError("The tool called a provider with unresolved or reusable inputs.")
+
+
+def row(name, kind, lat, lon, country="India"):
+    """An assumed Geoapify result. The result_type values still need a live check."""
+    return dict(formatted=f"{name}, {country}", result_type=kind, place_id=f"{name}-{kind}", lat=lat, lon=lon)
+
+
+GOA = [row("Goa", "state", 15.36, 74.0), row("Goa", "city", 13.7, 123.5, "Philippines")]
+GEOCODED = {
+    "goa": GOA,
+    "गोवा": GOA,
+    "kerala": [row("Kerala", "state", 10.35, 76.5)],
+    "meghalaya": [row("Meghalaya", "state", 25.54, 91.27)],
+    "coorg": [row("Kodagu", "county", 12.42, 75.74)],
+    "bali": [row("Bali", "state", -8.4, 115.2, "Indonesia")],
+    "bir": [row("Bir", "city", 32.04, 76.72)],
+    "goi": [row("Goiás", "state", -15.9, -49.8, "Brazil")],
+}
 
 
 def flight(day, *, price=4000, cabin="economy", stops=0):
@@ -58,6 +77,124 @@ class QuoteTools(unittest.TestCase):
                 "end": "2027-02-09",
             },
         )
+        self.asked = []
+        self.replace(discovery.geoapify, "autocomplete", self.geocode)
+
+    def geocode(self, name):
+        self.asked.append(name)
+        return GEOCODED.get(name.casefold(), [])
+
+    def fly(self, **fields):
+        return flight_tool.flights(flight_tool.Flights(outbound=[10], **fields), self.ctx)
+
+    def searched(self):
+        routes = []
+
+        def quote(origin, destination, trip, return_on):
+            routes.append((origin, destination))
+            return [flight(trip.departure_date)], "", "https://example.com/flight"
+
+        self.replace(flight_tool, "serp_flight", quote)
+        return routes
+
+    def test_a_region_asks_which_airport_without_a_fare_search(self):
+        self.replace(flight_tool, "serp_flight", forbidden)
+        for place, codes in (
+            ("goa", {"GOI", "GOX"}),
+            ("Goa", {"GOI", "GOX"}),
+            ("GOA", {"GOI", "GOX"}),
+            ("गोवा", {"GOI", "GOX"}),
+            ("Kerala", {"COK"}),
+            ("Meghalaya", {"SHL", "GAU"}),
+            ("Coorg", {"CNN", "MYQ"}),
+            ("Bali", {"DPS"}),
+        ):
+            with self.subTest(place=place):
+                self.asked.clear()
+                result = self.fly(origin="Delhi", destination=place)
+                self.assertEqual(result.status, "needs_input", result.message)
+                rows = result.facts["destination_airports"]
+                self.assertLessEqual(codes, {entry["code"] for entry in rows}, rows)
+                self.assertIn("Which town or airport", result.message)
+                self.assertEqual(self.asked, [place])
+        result = self.fly(origin="Delhi", destination="Goa")
+        self.assertIn("Goa Dabolim International Airport", result.message)
+        self.assertIn("approximate", result.message)
+        self.assertRegex(result.message, r"GOI \([^)]*, about \d+ km\)")
+        advice = flight_tool.flights(flight_tool.Flights(action="airports", destination="Goa"), self.ctx)
+        self.assertEqual({r["code"] for r in advice.facts["airports"]} >= {"GOI", "GOX"}, True)
+        self.assertIn("approximate", advice.message)
+
+    def test_a_town_without_its_own_airport_offers_the_nearest(self):
+        self.replace(flight_tool, "serp_flight", forbidden)
+        result = self.fly(origin="Delhi", destination="Bir")
+        codes = [entry["code"] for entry in result.facts["destination_airports"]]
+        self.assertEqual(result.status, "needs_input")
+        self.assertIn("DHM", codes)
+        self.assertNotIn("BIR", codes)
+        unknown = self.fly(origin="Delhi", destination="Qwertyville")
+        self.assertEqual(unknown.status, "needs_input")
+        self.assertEqual(unknown.facts["destination_airports"], [])
+        self.assertIn("Qwertyville", unknown.message)
+
+    def test_cities_and_written_codes_search_without_a_question(self):
+        routes = self.searched()
+        for origin, destination, expected, looked_up in (
+            ("Delhi", "Bangalore", ("DEL", "BLR"), []),
+            ("New Delhi", "Bengaluru", ("DEL", "BLR"), []),
+            ("Mumbai", "Singapore", ("BOM", "SIN"), []),
+            ("Delhi", "GOI", ("DEL", "GOI"), ["GOI"]),
+            ("DEL", "BIR", ("DEL", "BIR"), ["DEL", "BIR"]),
+        ):
+            with self.subTest(destination=destination):
+                self.asked.clear()
+                routes.clear()
+                result = self.fly(origin=origin, destination=destination)
+                self.assertEqual(result.status, "ok", result.message)
+                self.assertEqual(routes, [expected])
+                self.assertEqual(self.asked, looked_up)
+        self.replace(flight_tool, "serp_flight", forbidden)
+        several = self.fly(origin="Delhi", destination="New York")
+        self.assertEqual(several.status, "needs_input")
+        self.assertIn("JFK", several.message)
+
+    def test_explicit_airport_fields_need_no_lookup(self):
+        routes = self.searched()
+        result = self.fly(origin="Delhi", destination="Goa", origin_airport="del", destination_airport="GOX")
+        self.assertEqual((result.status, routes, self.asked), ("ok", [("DEL", "GOX")], []))
+
+    def test_geocoder_outage_keeps_cities_and_never_guesses_a_region(self):
+        def down(name):
+            raise ProviderError("Geoapify", retryable=True)
+
+        self.replace(discovery.geoapify, "autocomplete", down)
+        self.replace(flight_tool, "serp_flight", forbidden)
+        for place in ("Goa", "GOA", "Meghalaya"):
+            result = self.fly(origin="Delhi", destination=place)
+            self.assertEqual(result.status, "needs_input", result.message)
+            self.assertIn(f"could not look up {place}", result.message)
+        routes = self.searched()
+        self.assertEqual(self.fly(origin="Delhi", destination="Mumbai").status, "ok")
+        self.assertEqual(routes, [("DEL", "BOM")])
+
+    def test_inr_is_stated_only_when_assumed(self):
+        self.searched()
+        self.assertEqual(self.fly(origin="Delhi", destination="Mumbai").message.count("Prices in INR"), 1)
+        chosen = self.fly(origin="Delhi", destination="Mumbai", currency="INR")
+        self.assertNotIn("Prices in INR", chosen.message)
+        self.mock_area()
+        self.replace(stay_tool, "serp_hotel", lambda *a, **k: [hotel("Priced", price=9000, inclusive=True)])
+        job = dict(action="quote", area="Delhi", check_in=5, nights=2)
+        self.assertEqual(stay_tool.stays(stay_tool.Stays(**job), self.ctx).message.count("Prices in INR"), 1)
+        stated = stay_tool.stays(stay_tool.Stays(**job, currency="INR"), self.ctx)
+        self.assertNotIn("Prices in INR", stated.message)
+
+    def test_stays_in_a_region_without_a_boundary_ask_for_a_town(self):
+        self.replace(stay_tool, "resolve_area", lambda _: Area("Goa, India", (15.36, 74.0), None, True))
+        self.replace(stay_tool, "nearby", forbidden)
+        result = stay_tool.stays(stay_tool.Stays(action="discover", area="Goa"), self.ctx)
+        self.assertEqual(result.status, "needs_input")
+        self.assertIn("Which town", result.message)
 
     def replace(self, module, name, implementation):
         self.enterContext(patch.object(module, name, implementation))
@@ -78,7 +215,7 @@ class QuoteTools(unittest.TestCase):
         )
         assert result.status == "needs_input"
         assert {row["code"] for row in result.facts["destination_airports"]} >= {"SHL", "GAU"}
-        assert "Which town" in result.message
+        assert "Which town or airport" in result.message
 
     def test_flight_uses_local_offset_and_own_date(self):
         calls = []

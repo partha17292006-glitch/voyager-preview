@@ -20,42 +20,7 @@ from trip_agent.search import Cache
 IST = timezone(timedelta(hours=5, minutes=30))
 JOURNEY_MODES = ("cab", "train", "flight")
 ESTIMATE_MODES = ("cab", "walk")
-MODE_NAMES = {"taxi": "cab", "car": "cab", "drive": "cab", "rail": "train", "walking": "walk"}
-REGIONS = {
-    "andhra pradesh",
-    "arunachal pradesh",
-    "assam",
-    "bihar",
-    "chhattisgarh",
-    "coorg",
-    "goa",
-    "gujarat",
-    "haryana",
-    "himachal pradesh",
-    "india",
-    "jammu and kashmir",
-    "jharkhand",
-    "karnataka",
-    "kerala",
-    "kodagu",
-    "ladakh",
-    "madhya pradesh",
-    "maharashtra",
-    "manipur",
-    "meghalaya",
-    "mizoram",
-    "nagaland",
-    "odisha",
-    "punjab",
-    "rajasthan",
-    "sikkim",
-    "tamil nadu",
-    "telangana",
-    "tripura",
-    "uttar pradesh",
-    "uttarakhand",
-    "west bengal",
-}
+Mode = Literal["cab", "train", "flight", "walk"]
 TRAIN_LINK = {"Check trains on IRCTC": limits.IRCTC}
 _rail_cache, _flight_cache = TravelCache(), Cache()
 
@@ -69,12 +34,12 @@ class Routes(Job):
     adults: int | None = None
     children: int | None = Field(None, ge=0, le=8, description="Supply child_ages when known.")
     child_ages: list[int] | None = Field(None, max_length=9)
-    modes: list[Text] = Field(
+    modes: list[Mode] = Field(
         default_factory=list,
         max_length=8,
         description="Allowed main modes: cab, train, flight for journeys; cab or walk for estimates.",
     )
-    exclude_modes: list[Text] = Field(
+    exclude_modes: list[Mode] = Field(
         default_factory=list,
         max_length=8,
         description="Excluded modes, including access cabs if cab is excluded.",
@@ -97,14 +62,8 @@ def _key(value):
     return " ".join(value.casefold().split())
 
 
-def _mode(value):
-    key = _key(value)
-    return MODE_NAMES.get(key, key)
-
-
 def _requested_modes(job, available):
-    wanted = {_mode(value) for value in job.modes}
-    excluded = {_mode(value) for value in job.exclude_modes}
+    wanted, excluded = set(job.modes), set(job.exclude_modes)
     default = available
     if job.action == "estimate":
         default = ("walk",) if "cab" in excluded else ("cab",)
@@ -154,18 +113,19 @@ def _place(value, ctx):
         value = f"{title}, {where}" if where and where != title else title
         if not value:
             raise _LocationError("Where is that saved stop?")
-    if _key(value).removesuffix(", india").strip() in REGIONS:
-        raise _LocationError(f"Which city or town in {value} should I use?")
-    if 2 <= len(value) <= 5 and value.isupper() and value.isascii() and value.isalpha():
+    code = 2 <= len(value) <= 5 and value.isupper() and value.isascii() and value.isalpha()
+    if code and not city_key(value.casefold()):  # GOA is written like a code but spells a place
         hub = hubs.find("airport", value) or hubs.find("station", value)
         if hub:
             return Place(label=hub.name, lat=hub.lat, lon=hub.lon, country="in")
     if not limits.time_for_provider():
         raise TimeoutError
-    matches = places.find_places(value)
+    matches = places.find_places(value, towns_only=True)
+    if matches is None:
+        raise _LocationError(f"Which city or town in {value} should I use?")
     if len(matches) == 1:
         return matches[0]
-    if matches and (known := city_key(value)):
+    if matches and (known := city_key(value, regions=False)):
         cities = [place for place in matches if city_key(place.label.split(",", 1)[0]) == known]
         if len(cities) == 1:
             return cities[0]

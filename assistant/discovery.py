@@ -8,11 +8,11 @@ from providers import geoapify
 from providers.place_media import https
 from providers.provider import ProviderError, mapping, objects, option_id, request_json, strings, text
 from schemas.planner import ActivityOption, PlaceMedia
+from travel.places import REGIONS
 
 GEOAPIFY = "https://www.geoapify.com/"
 PLACES_URL = "https://api.geoapify.com/v2/places"
 OSM = "https://www.openstreetmap.org/copyright"
-REGIONS = {"state", "county", "country"}
 BOUNDARIES = {"city", "suburb", "district", "neighbourhood", "village", "town"} | REGIONS
 
 
@@ -38,7 +38,7 @@ def point(value):
 
 
 def resolve_area(name: str) -> Area | None:
-    known = city(name)
+    known = city(name, regions=False)
     try:
         candidates = geoapify.autocomplete(name)
     except ProviderError:
@@ -64,11 +64,12 @@ def resolve_area(name: str) -> Area | None:
         )
     if not found:
         return None
-    # An unqualified name shared by multiple distant places needs a region.
+    # An unqualified name shared by multiple distant places needs a region. A town does not rival a region.
     head = found[0].label.split(",")[0].casefold()
     if "," not in name and any(
         area.label.split(",")[0].casefold() == head and distance(area.coordinates, found[0].coordinates) > 45
         for area in found[1:]
+        if area.region or not found[0].region
     ):
         return None
     return found[0]
