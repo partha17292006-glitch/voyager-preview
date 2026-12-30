@@ -1,7 +1,8 @@
 import hashlib
 import json
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from concurrent.futures import Future
+from datetime import UTC, date, datetime
 from threading import Lock
 import os
 import time
@@ -16,9 +17,12 @@ from memory.storage import transaction
 refresh_fares = ContextVar("refresh_fares", default=False)
 oldest_fare = ContextVar("oldest_fare", default=None)
 searches_left = ContextVar("searches_left", default=None)
+search_batch = ContextVar("search_batch", default=None)
+_quota_lock = Lock()
 _cache_lock = Lock()
 _flight_cache = {}
 
+QUOTA_SECONDS = 300
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
 
 
@@ -29,7 +33,71 @@ class ProviderError(Exception):
         self.status = status  # the HTTP status, when the service answered
 
 
-def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
+class SearchesFinished(ProviderError):
+    """The month's web searches are used up. `message` is written for travelers."""
+    def __init__(self, renews=None):
+        super().__init__("SerpApi search limit", retryable=False, status=429)
+        when = f" They renew on {renews.day} {renews:%B}." if renews else " Please try again later."
+        self.message = "Our free searches for this month are finished." + when
+
+
+_quota = {}  # the key's digest -> (checked, searches left, renewal date)
+
+
+class SearchBatch:
+    """Bound new requests across parallel jobs and share identical lookups in one turn."""
+    def __init__(self, allowance):
+        self.left = allowance
+        self.lock = Lock()
+        self.lookups = {}
+
+
+    def take(self):
+        with self.lock:
+            if self.left <= 0:
+                raise ProviderError("SerpApi search limit", retryable=True, status=429)
+            self.left -= 1
+
+    def run(self, params):
+        key = json.dumps(params, sort_keys=True)
+        with self.lock:
+            future = self.lookups.get(key)
+            first = future is None
+            if first:
+                self.lookups[key] = future = Future()
+        if first:
+            try:
+                future.set_result((_serp_search(params), oldest_fare.get()))
+            except Exception as exc:
+                if isinstance(exc, ProviderError) and exc.status == 429:
+                    with self.lock:
+                        self.left = 0
+                future.set_exception(exc)
+        payload, stamp = future.result()
+        if stamp:
+            oldest_fare.set(min(oldest_fare.get() or stamp, stamp))
+        return payload
+
+
+def check_searches_left(key):
+    """Stop before a search when none are left. The check is free, and a check that fails never blocks a search."""
+    name = hashlib.sha256(key.encode()).hexdigest()
+    checked, left, renews = _quota.get(name, (None, None, None))
+    if checked is None or time.monotonic() - checked >= QUOTA_SECONDS:
+        left = renews = None
+        try:
+            account = requests.get("https://serpapi.com/account.json", params={"api_key": key}, timeout=(3, 5)).json()
+            left = number(account.get("total_searches_left"))
+            renews = date.fromisoformat(text(account.get("plan_renewal_date"))[:10])
+        except Exception:  # an unread answer leaves `left` unknown
+            pass
+        _quota[name] = (time.monotonic(), left, renews)
+    if left is not None and left < 1:
+        workflow.event(None, "SerpApi search skipped", "skipped", reason="Monthly search allowance exhausted")
+        raise SearchesFinished(renews)
+
+
+def request_json(provider: str, method: str, url: str, *, retry=True, **kwargs) -> dict:
     engine = kwargs.get("params", {}).get("engine")
     read_timeout = 20 if engine in {"google_maps", "google_hotels"} else 8
     status = None
@@ -47,6 +115,8 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
         status = None
         retryable = False
         retry_after = None
+        if provider == "SerpApi" and attempt and search_batch.get() is not None:
+            search_batch.get().take()
         customer = current.get()
         if customer:
             try:
@@ -70,7 +140,7 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
             retryable = True
         except (requests.RequestException, ValueError):
             pass
-        if not retryable or attempt == 1:
+        if not retry or not retryable or attempt == 1 or (status == 429 and provider=="SerpApi" and search_batch.get() is not None):
             raise ProviderError(provider, retryable=retryable, status=status)
         # Let the user retry later if the provider asks for a longer delay.
         if retry_after and retry_after not in {"0", "1"}:
@@ -83,6 +153,11 @@ def request_json(provider: str, method: str, url: str, **kwargs) -> dict:
 
 
 def serp_search(params: dict) -> dict:
+    batch = search_batch.get()
+    return batch.run(params) if batch else _serp_search(params)
+
+
+def _serp_search(params: dict) -> dict:
     key = os.environ.get("SERP_API_KEY")
     if not key:
         raise ProviderError("SerpApi configuration", retryable=False)
@@ -96,7 +171,7 @@ def serp_search(params: dict) -> dict:
                 row = q.execute("SELECT fetched,payload FROM voyager_cache WHERE digest=? AND fetched>?",
                                 (cache_key,int(time.time())-900)).fetchone()
             if row:
-                if params["engine"] == "google_flights":
+                if params["engine"] in ("google_flights", "google_hotels"):
                     quoted = datetime.fromtimestamp(row[0],UTC)
                     oldest_fare.set(min(oldest_fare.get() or quoted, quoted))
                 workflow.event(None, "Cached search", "reused", kind="cache")
@@ -110,6 +185,16 @@ def serp_search(params: dict) -> dict:
                 workflow.event(None, "Cached fares", "reused", kind="cache",
                                origin=params.get("departure_id"), destination=params.get("arrival_id"))
                 return cached[1]
+    with _quota_lock:
+        batch = search_batch.get()
+        if batch:
+            batch.take()
+        check_searches_left(key)
+        name = hashlib.sha256(key.encode()).hexdigest()
+        if name in _quota:
+            checked, remaining, renewal = _quota[name]
+            if remaining is not None:
+                _quota[name] = (checked, remaining - 1, renewal)
     payload = request_json(
         "SerpApi", "GET", "https://serpapi.com/search.json", params={**params, "api_key": key}
     )

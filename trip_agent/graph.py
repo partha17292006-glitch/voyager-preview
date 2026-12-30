@@ -96,6 +96,7 @@ class State(TypedDict, total=False):
     notes: Annotated[list[str], operator.add]
     removed: Annotated[list[str], operator.add]  # flights outside the chosen times
     failures: Annotated[list[str], operator.add]
+    refused: Annotated[list[str], operator.add]  # the search service's own reason, in plain words
     searches: Annotated[int, operator.add]
     ai_calls: Annotated[int, operator.add]
     quotes: Annotated[list[datetime], operator.add]
@@ -146,7 +147,8 @@ def run_search(kind, title, call):
             found = call()
         except ProviderError as exc:
             output["status"] = "failed"
-            return {"failures": [exc.service], "searches": exc.requests}
+            return {"failures": [exc.service], "searches": exc.requests,
+                    "refused": [exc.message] if hasattr(exc, "message") else []}
         output["found"] = len(found.options)
     return {kind: by_id(found.options), **found_update(kind, found)}
 
@@ -518,7 +520,8 @@ class Nodes:
             message = MESSAGES["blocked" if change and not state.get("tries") else "no_plan"]
         if status == "search_failed":
             services = " and ".join(dict.fromkeys(state["failures"]))
-            message = f"The search for {services} failed. Please try again in a few minutes."
+            message = (state.get("refused") or
+                       [f"The search for {services} failed. Please try again in a few minutes."])[0]
         if status in ("search_failed", "ai_failed"):
             found = {kind: list(state.get(kind, {}).values()) for kind in KINDS}
             results = Results(**found | {"hotels": fitting(state["form"], hotels)})

@@ -84,8 +84,9 @@ def _repeats(one, other):
 
 
 class Search:
-    def __init__(self, form, sources, direct):
+    def __init__(self, form, sources, direct, kinds=KINDS, excluded_modes=frozenset(), compare_cab=True):
         self.form, self.sources, self.direct = form, sources, direct
+        self.kinds, self.excluded_modes, self.compare_cab = kinds, excluded_modes, compare_cab
         self.deadline = monotonic() + limits.EXTRA_STOP_SECONDS
         self.banned, self.absent = set(), set()
         self.near = {}  # ("start" or "end", kind of hub, code) -> whether a cab there is within the limit
@@ -117,14 +118,14 @@ class Search:
         self.left_out.setdefault((kind, reason), set()).add(key)
 
     def late(self):
-        return monotonic() >= self.deadline
+        return monotonic() >= self.deadline or not limits.time_for_provider()
 
     def parts(self):
         """The services only ever asked as a part of a longer path."""
         return frozenset(self.part - self.whole)
 
     def guess(self):
-        return tuple(kind for kind in KINDS if kind not in self.failed and self.sources.left(kind) > 0)
+        return tuple(kind for kind in self.kinds if kind not in self.failed and self.sources.left(kind) > 0)
 
     def real_rides(self, sure_only=False):
         """The cheapest and the fastest usable service between each two stations or airports."""
@@ -157,6 +158,8 @@ class Search:
     def paths(self, guess, sure_only=False):
         absent = frozenset(self.absent | self.without_seats() if sure_only else self.absent)
         real, learned = self.real_rides(sure_only), self.learned()
+        if not guess and not real:
+            return []
         road = self.direct.km if self.direct else math.inf
         found = [network.suggest(self.form.start, self.form.end, self.form.people, worth, frozenset(self.banned),
                                  absent, real, guess, learned, road,
@@ -185,7 +188,7 @@ class Search:
                     if ride.kind == "flight" and not ride.real and not self.flying_saves(ride)}
             short = {(ride.kind, ride.start.code, ride.end.code) for ride in path.rides
                      if ride.kind == "train" and not ride.real and _same_city(ride.start, ride.end)}
-            far = not all([self.in_reach("start", path.rides[0].start), self.in_reach("end", path.rides[-1].end)])
+            far = not all((self.in_reach("start", path.rides[0].start), self.in_reach("end", path.rides[-1].end)))
             if slow or short or far:
                 pruned = pruned or far or not slow | short <= self.banned
                 self.too_slow = self.too_slow or bool(slow)
@@ -211,12 +214,15 @@ class Search:
         if key not in self.near:
             place = getattr(self.form, side)
             drive = roads.rough(place, hub)
-            if drive.minutes > limits.HUB_CAB_MAX:
+            if not self.late() and (self.excluded_modes & {"cab", "walk"} or drive.minutes > limits.HUB_CAB_MAX):
                 try:
                     drive = self.sources.drives(*(([place], [hub]) if side == "start" else ([hub], [place])))[0][0]
                 except Exception as exc:
                     log.warning("Road distances failed: %s", type(exc).__name__)
             self.near[key] = drive is not None and drive.minutes <= limits.HUB_CAB_MAX
+            if drive and drive.km:
+                mode = "walk" if drive.km < limits.SKIP_CAB_KM else "cab"
+                self.near[key] &= mode not in self.excluded_modes
         return self.near[key]
 
     def rarest(self, path):
@@ -233,7 +239,7 @@ class Search:
 
     def flying_saves(self, ride):
         """Whether the fastest possible journey with this flight is enough quicker than the drive."""
-        if self.direct is None:
+        if self.direct is None or not self.compare_cab:
             return True
         cabs = sum(distance((place.lat, place.lon), (hub.lat, hub.lon))
                    for place, hub in ((self.form.start, ride.start), (self.form.end, ride.end)))
@@ -383,7 +389,7 @@ class Search:
     def station(self, code):
         if code not in self.stations:
             hub = hubs.find("station", code)
-            if not hub:
+            if not hub and not self.late():
                 try:
                     hub = self.sources.station(code)
                 except Exception as exc:  # one unknown station must not lose the other trains
@@ -425,9 +431,9 @@ class Search:
 
     def unchecked(self, second):
         """Whether the request limit or the time left a likely ride unasked."""
-        if not (self.late() or any(self.sources.left(kind) <= 0 for kind in KINDS if kind not in self.failed)):
+        if not (self.late() or any(self.sources.left(kind) <= 0 for kind in self.kinds if kind not in self.failed)):
             return False
-        working = tuple(kind for kind in KINDS if kind not in self.failed)
+        working = tuple(kind for kind in self.kinds if kind not in self.failed)
         asked = {key[:3] for key in self.asked}
         paths = self.paths(working)
         if second:
@@ -444,7 +450,7 @@ class Search:
         """{kind: why nothing of this kind was asked}"""
         asked = {key[0] for key in self.asked}
         why = {}
-        for kind in KINDS:
+        for kind in self.kinds:
             if kind in asked or kind in self.failed:
                 continue
             if kind == "flight" and self.too_slow:

@@ -1,5 +1,8 @@
 """Every limit used for travel options. Times are in minutes unless the name says otherwise. Money is rupees."""
+import os
 from datetime import time
+
+from core import turn_limits
 
 # Form
 MAX_PEOPLE = 9  # adults and children together
@@ -76,6 +79,7 @@ RAIL_REQUESTS = 6  # trains, station lookups and fares together
 FARE_REQUESTS = 2
 EXTRA_STOP_SECONDS = 40  # no new idea is checked after this
 RUN_SECONDS = 60
+ANSWER_MARGIN_SECONDS = 5
 TRAIN_REQUESTS = 2
 STATION_REQUESTS = 2  # looking up unknown station codes
 FLIGHT_REQUESTS = 2
@@ -90,3 +94,18 @@ ROUGH_ROAD_KMH = 35
 
 # A map point with no road at it, such as the middle of an airfield, is tried again this far around it
 ACCESS_KM = (0.5, 1)
+
+IRCTC = "https://www.irctc.co.in/nget/train-search"
+
+
+def rail_enabled():
+    """Enable live rail only for deployments with permission to use the provider."""
+    return os.getenv("VOYAGER_RAIL_LIVE", "").strip().lower() in {"1", "true", "yes"}
+
+
+def time_for_provider():
+    active = turn_limits.current.get()
+    try:
+        return active is None or active.remaining() > ANSWER_MARGIN_SECONDS
+    except TimeoutError:
+        return False

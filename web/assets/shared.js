@@ -48,6 +48,26 @@ window.Voyager = (() => {
         return fetch(path, options);
     }
 
+    function discuss(token) {
+        if (!accountId || typeof token !== "string" || !token) return null;
+        const button = el("button", "secondary", "Discuss in chat");
+        button.type = "button";
+        const status = el("span", "hint");
+        status.setAttribute("role", "status");
+        button.addEventListener("click", () => {
+            const consent = "Share these results with chat? This includes displayed prices, dates, times, public place details and traveler information used for the search. Facts discussed may remain in your chat history.";
+            if (!window.confirm(consent)) return;
+            try {
+                sessionStorage.setItem("voyager-discuss-" + accountId, token);
+            } catch {
+                status.textContent = "This browser could not share the results with chat.";
+                return;
+            }
+            location.assign("/#discuss");
+        });
+        return add(el("div"), button, status);
+    }
+
     // ---- Money, dates and links ----------------------------------------------------------
 
     // The same text as trip_agent.form.rupees: two decimals only when there are paise.
@@ -99,5 +119,5 @@ window.Voyager = (() => {
         line.title = line.textContent;
     }
 
-    return {accountId, el, add, api, stored, store, rupees, localDate, when, link, searchSummary};
+    return {accountId, el, add, api, stored, store, rupees, localDate, when, link, searchSummary, discuss};
 })();

@@ -60,13 +60,17 @@ def _night(start, end):
     return False
 
 
+def night_cab(legs):
+    return any(leg.mode == "cab" and _night(leg.start, leg.end) for leg in legs)
+
+
 def _route(form, kind, legs, sure, labels, rough):
     """The finished route, or the reason it breaks what the traveler asked for."""
     start, end = legs[0].start, legs[-1].end
     minutes = int((end - start).total_seconds() // 60)
     low, high = (None if None in prices else sum(prices)
                  for prices in ([leg.low for leg in legs], [leg.high for leg in legs]))
-    night = any(leg.mode == "cab" and _night(leg.start, leg.end) for leg in legs)
+    night = night_cab(legs)
     if form.leave_after and start < datetime.combine(form.date, form.leave_after):
         return "leaves before your time"
     if form.arrive_by and end > form.arrive_by:

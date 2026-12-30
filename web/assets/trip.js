@@ -155,6 +155,9 @@ window.mountTrip = function (id, dock) {
         add(line, item.start && el("strong", "entry-time", timeLabel), kind, item.status === "booked" && el("strong", "booked", "Booked"));
         add(body, title, line, ...facts.map(words => el("p", "entry-fact", words)), item.note && el("p", "entry-note", item.note));
         T.reference(body, item);
+        if (dock && item.day && item.kind !== "note" && document.documentElement.dataset.assistant === "true") {
+            body.append(T.button("Ask about this stop", "text-button ask-stop", () => dockAsk(item.day, item)));
+        }
         add(node, T.thumbnail(item) || time, body, menu(item, group));
         node.dataset.item = item.id;
         node.draggable = matchMedia("(pointer: fine)").matches;
@@ -180,6 +183,14 @@ window.mountTrip = function (id, dock) {
     }
 
     // ---- Days ------------------------------------------------------------------------------------
+
+    function dockAsk(day, item) {
+        const at = days().indexOf(day);
+        const label = (state.trip.destinations.map(p => p.name).join(", ") || state.trip.title) + " · Day " + (at + 1) + (item ? " · " + item.title : "");
+        T.ask(item ? "Share this day and focus on this stop?" : "Share this day?", [el("p", "", "Chat receives the trip dates, destinations, party size, child ages and this day’s stops, booking status, coordinates and times. Notes and checklists stay private. Shared facts can remain in chat history.")], "Share with chat", () => {
+            window.assistantUI.attach({trip_id: id, revision: state.revision, day, ...(item ? {item_id: item.id} : {})}, label);
+        });
+    }
 
     async function addDay() {
         if (await quick("POST", "/days", {})) root.getElementById("add-day").scrollIntoView({block: "nearest"});
@@ -326,6 +337,7 @@ window.mountTrip = function (id, dock) {
         more.setAttribute("aria-label", `Add to day ${at + 1}`);
         more.prepend(T.icon("plus"));
         add(body, group(items, day), at === 0 && starter(), more);
+        if (dock && document.documentElement.dataset.assistant === "true") body.append(T.button("Ask about this day", "text-button ask-day", () => dockAsk(day)));
         const section = fold(day, "Day " + (at + 1), T.show(day, {weekday: "long"}), body);
         const date = el("span", "day-date");
         date.setAttribute("aria-hidden", "true");
@@ -439,7 +451,7 @@ window.mountTrip = function (id, dock) {
 
     function draw() {
         if (!dock) document.title = state.trip.title + " · Voyager";
-        else dock.named(state.trip);
+        else { dock.named(state.trip); window.assistantUI?.invalidate(id, state.revision); }
         const focus = root.activeElement, hadNotes = focus?.id === "trip-notes" && [focus.selectionStart, focus.selectionEnd];
         const panel = el("div");
         panel.id = "panel";
@@ -513,7 +525,7 @@ window.mountTrip = function (id, dock) {
         back.href = "/trips";
         T.problem(error.message, back);
     });
-    return {ready, pick, canLeave: () => typing === null,
+    return {ready, pick, reload: load, canLeave: () => typing === null,
         dispose() { listeners.abort(); clearToast(); clearTimeout(timer); }};
 };
 

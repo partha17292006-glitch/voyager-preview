@@ -12,7 +12,7 @@ from providers.provider import ProviderError, mapping, objects, request_json, te
 
 SHOWN = 5
 # How far, in km, Wikipedia's point may be from the suggestion's. A state's middle is a matter of opinion.
-NEAR = {"city": 40, "county": 100, "state": 300, "country": 1500}
+NEAR = {"landmark": 0.5, "city": 40, "county": 100, "state": 300, "country": 1500}
 OWN = Path(__file__).resolve().parents[1] / "web" / "assets" / "places"
 
 
@@ -81,7 +81,7 @@ def _own_photo(place):
     title = place["name"].split(",")[0].casefold()
     key = city_key(title)
     file = title.replace(" ", "-") + ".webp"
-    if key and distance((place["lat"], place["lon"]), CITIES[key]) <= 60 and (OWN / file).is_file():
+    if place["kind"] != "landmark" and key and distance((place["lat"], place["lon"]), CITIES[key]) <= 60 and (OWN / file).is_file():
         return dict(url="/assets/places/" + file, credit="/assets/places/credits.html")
 
 
@@ -116,6 +116,14 @@ def _find_photos(places):
                                  credit="https://commons.wikimedia.org/wiki/File:" + quote(file.replace(" ", "_")))
                 break
     return found
+
+
+def landmark_photos(options):
+    """One batched lookup for already verified points, with a tight landmark radius."""
+    return _find_photos([
+        dict(name=o.title, region="", lat=o.coordinates[0], lon=o.coordinates[1], kind="landmark")
+        for o in options
+    ])
 
 
 def photos(typed):

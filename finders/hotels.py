@@ -33,6 +33,7 @@ class HotelResponse(BaseModel):
     notes: list[str]
     requests: int
     quoted_at: datetime | None = None
+    discussion: str | None = Field(None, exclude_if=lambda value: value is None)
 
 
 def hotel_errors(form, today) -> dict[str, str]:

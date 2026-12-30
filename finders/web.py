@@ -63,9 +63,15 @@ def add_finder(app, live_turn, name, form_type, form_errors, find, down):
                 charge(user.db, "turn", owner, [(owner, 60, setting("USER_TURNS_RPM", UNLIMITED)),
                                                 (owner, DAY, setting("USER_TURNS_DAILY", UNLIMITED))])
             try:
-                return find(payload.form, cache, emit)
-            except ProviderError:
-                raise HTTPException(503, down) from None
+                response = find(payload.form, cache, emit)
+            except ProviderError as exc:
+                raise HTTPException(503, getattr(exc, "message", down)) from None
+            if user and app.state.assistant_for(user):
+                from assistant.handoff import hotels, itinerary
+
+                response.discussion = (hotels(owner, payload.form, response) if name == "hotels"
+                                       else itinerary(owner, response))
+            return response
 
         def run(emit):
             if not user:  # one token runs one search at a time

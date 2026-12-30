@@ -26,6 +26,8 @@ class Brief(BaseModel):
     origin_airport: str | None = None
     destination_airport: str | None = None
     departure_date: date | None = None
+    earliest_departure: date | None = None  # The first and last day that would suit, while no single day is chosen.
+    latest_departure: date | None = None
     return_date: date | None = None
     round_trip: bool | None = None
     check_in: date | None = None
@@ -54,6 +56,10 @@ DEPENDS = {
     "origin": ("origin_airport",),
     "destination": ("destination_airport", "country", "itinerary_edits"),
     "round_trip": ("return_date",),
+    # One travel day and a span of possible days are two answers to the same question.
+    "departure_date": ("earliest_departure", "latest_departure"),
+    "earliest_departure": ("departure_date",),
+    "latest_departure": ("departure_date",),
 }
 # Different ways to state when the trip ends. Stating one replaces the others.
 ALTERNATIVES = (("check_out", "return_date", "nights", "days"),)
@@ -87,11 +93,24 @@ def stay(b: Brief):
     return check_in, check_out
 
 
+def possible_days(b: Brief, today: date):
+    """Every day the traveler could leave, when they gave a span instead of one day."""
+    if b.departure_date or not (b.earliest_departure and b.latest_departure):
+        return []
+    start = max(b.earliest_departure, today)
+    return [start + timedelta(days=n) for n in range(min((b.latest_departure - start).days, 365) + 1)]
+
+
 def trip_days(b: Brief):
     check_in, check_out = stay(b)
     if check_in and check_out:
         return (check_out - check_in).days + 1
-    return b.days
+    return b.nights + 1 if b.nights else b.days
+
+
+def length_known(b: Brief):
+    """Whether the end of the trip follows as soon as it has a first day."""
+    return bool(b.check_out or b.return_date or b.nights or (b.days or 0) > 1)
 
 
 def is_round_trip(plan):
@@ -105,7 +124,7 @@ def is_round_trip(plan):
     if searched is not None:
         return searched
     # Flights requested together with a stay or itinerary of known length imply a return.
-    return "flight" in plan.scope and len(plan.scope) > 1 and bool(stay(b)[1])
+    return "flight" in plan.scope and len(plan.scope) > 1 and length_known(b)
 
 
 def return_date(plan):
@@ -139,6 +158,10 @@ def problems(plan: TripPlan, today: date):
             issues.append(f"The {field.replace('_', ' ')} {value} has passed. Which new date?")
     if b.departure_date and b.return_date and b.return_date < b.departure_date:
         issues.append("The return date is before departure. Which date is wrong?")
+    if b.earliest_departure and b.latest_departure and b.latest_departure < max(b.earliest_departure, today):
+        issues.append("No possible travel day is left between those dates. Which days would suit you?")
+    if b.check_in and b.departure_date and b.check_in < b.departure_date and "flight" in plan.scope:
+        issues.append("The stay starts before the flight leaves. Which date is right?")
     check_in, check_out = stay(b)
     if check_in and check_out and check_out <= check_in:
         issues.append("Checkout must be after check-in. Which dates should I use?")
@@ -157,6 +180,8 @@ def problems(plan: TripPlan, today: date):
 def assumptions(plan: TripPlan):
     """Readings the traveler did not state outright. Shown to them so a wrong one is caught early."""
     b, scope, found = plan.brief, plan.scope, []
+    if plan.results.get("flight", {}).get("note"):
+        found.append(plan.results["flight"]["note"])
     if "flight" in scope and b.round_trip is None and not b.return_date and is_round_trip(plan) and return_date(plan):
         found.append(f"Return flight on {return_date(plan):%a %d %b} assumed. Say if you need one way only.")
     if ("hotel" in scope and b.days and not (b.check_out or b.nights or b.return_date) and stay(b)[1]):
@@ -190,19 +215,17 @@ def missing(plan: TripPlan, services=None):
     if "flight" in services:
         if not (b.origin or b.origin_airport):  # An airport code is enough to search.
             ask("origin", "Which city are you flying from?")
-        if not b.departure_date:
+        if not b.departure_date and not (b.earliest_departure and b.latest_departure):
             ask("departure_date", "Which date do you want to fly, or which days should I compare?")
-        if b.round_trip and not return_date(plan):
-            ask("return_date", "Which date do you want to fly back?")
-    if "hotel" in services:
-        check_in, check_out = stay(b)
-        if not check_in:
-            # With flights, check-in follows the flight date, so ask only for that.
-            if not ("flight" in services and not b.departure_date):
-                ask("check_in", "Which date do you check in?")
-        elif not check_out:
-            ask("nights", "How many nights will you stay?")
-    if "activity" in services and not trip_days(b):
+    # With flights, check-in follows the flight date, so ask only for that.
+    if "hotel" in services and not stay(b)[0] and not ("flight" in services and not b.departure_date):
+        ask("check_in", "Which date do you check in?")
+    # One question settles how long the trip is, whichever services need it.
+    if "hotel" in services and not length_known(b):
+        ask("nights", "How many nights will you stay?")
+    elif "flight" in services and b.round_trip and not length_known(b):
+        ask("return_date", "Which date do you want to fly back?")
+    elif "activity" in services and not trip_days(b) and not (need and length_known(b)):
         ask("days", "How many days should the itinerary cover?")
     if services and not currency(b):
         ask("currency", "Which currency should I show prices in?")
@@ -269,13 +292,24 @@ def fingerprint(request):
     return json.dumps(request, sort_keys=True)
 
 
+def current_request(plan: TripPlan, service):
+    """What a search would ask for now, or None while the facts are incomplete."""
+    if missing(plan, [service]) or problems(plan, date.min) or service == "flight" and not plan.brief.departure_date:
+        return None
+    return fingerprint(requests(plan, [service])[service])
+
+
+def saved_search(plan: TripPlan, service):
+    """The saved search as it applies now. Of several compared days, the one that fits the current facts."""
+    saved = plan.results.get(service) or {}
+    now = current_request(plan, service) if saved.get("days") else None
+    return next(({**saved, **day} for day in saved.get("days") or [] if day["request"] == now), saved)
+
+
 def stale(plan: TripPlan, service):
     """A saved result is stale once the facts behind its request changed."""
-    saved = plan.results.get(service)
-    if not saved or missing(plan, [service]) or problems(plan, date.min):
-        return False
-    current = requests(plan, [service]).get(service)
-    return saved.get("request") != fingerprint(current)
+    now = current_request(plan, service) if plan.results.get(service) else None
+    return bool(now) and saved_search(plan, service).get("request") != now
 
 
 # ---------------------------------------------------------------- views
@@ -312,12 +346,30 @@ NO_DESTINATION = ("No destination yet. If they are undecided, your reply must su
                   "a short reason, before asking which one appeals.")
 
 
+OPEN_DAY = ("No travel day is saved. If several days would suit them, do not ask for a date: save the first and last of those "
+            "days as earliest_departure and latest_departure.")
+
+CHOOSE_DAY = ("Flights were compared but no travel day is chosen. Once their wish or their answer decides it, save it as "
+              "departure_date. Stays and visits then follow that day.")
+
+
+def hints(plan: TripPlan):
+    found = [] if plan.brief.destination else [NO_DESTINATION]
+    if "departure_date" in [field for field, _ in missing(plan)]:
+        found.append(OPEN_DAY)
+    elif plan.results.get("flight", {}).get("days") and not plan.brief.departure_date:
+        found.append(CHOOSE_DAY)
+    return {"hint": " ".join(found)} if found else {}
+
+
 def summary(plan: TripPlan, today: date):
     """Compact model context: what is known, found, chosen and still missing."""
     brief, derived = facts(plan)
     results = {}
-    for service, info in plan.results.items():
-        row = {k: info[k] for k in ("status", "dataset_id", "count", "from_price", "currency", "look_for") if info.get(k) is not None}
+    for service in plan.results:
+        info = saved_search(plan, service)
+        row = {k: info[k] for k in ("status", "dataset_id", "count", "from_price", "currency", "look_for")
+               if info.get(k) is not None}
         if stale(plan, service):
             row["stale"] = "Facts changed since this search. Search again before relying on it."
         results[service] = row
@@ -336,8 +388,7 @@ def summary(plan: TripPlan, today: date):
     data["missing"] = blocking
     if assumptions(plan):
         data["assumptions"] = assumptions(plan)
-    if not plan.brief.destination:
-        data["hint"] = NO_DESTINATION
+    data.update(hints(plan))
     extra = optional(plan)
     if extra:
         data["could_ask"] = extra
@@ -352,7 +403,7 @@ def panel(plan: TripPlan, today: date):
     view = dict(scope=plan.scope, brief={**brief, **derived}, missing=[q for _, q in missing(plan)][:3],
                 issues=problems(plan, today)[:2], assumptions=assumptions(plan)[:4], services={})
     for service in plan.scope:
-        info = plan.results.get(service) or {}
+        info = saved_search(plan, service)
         entry = dict(status=info.get("status", "not_searched"), count=info.get("count"),
                      from_price=info.get("from_price"), currency=info.get("currency"),
                      stale=stale(plan, service))

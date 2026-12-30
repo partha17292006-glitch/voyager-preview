@@ -95,6 +95,7 @@ function setDrawer(open, restoreFocus = true) {
 }
 
 function activate(trip) {
+    if (trip.id !== session.activeId) window.assistantUI?.clear();
     if (trip.remote) return openRemote(trip);
     session.activeId = trip.id;
     elements.prompt.value = trip.draft;
@@ -282,7 +283,7 @@ function optionActions(option, trip, canSelect) {
             const content = "Use " + option.title + " for my trip.";
             trip.messages.push({role: "user", content});
             requestTurn(trip, {thread_id: trip.id, turn_id: crypto.randomUUID(),
-                prompt: content + " My choice is " + canSelect + "."});
+                prompt: content + " My choice is " + canSelect + ".", ...window.assistantUI.payload()});
         }, pendingTrips.has(trip.id)));
     } else if (canSelect && option.kind === "hotel") {
         actions.append(action("Use this stay", () => {
@@ -308,6 +309,7 @@ function optionActions(option, trip, canSelect) {
 }
 
 function chatChoice(result, option) {
+    if (document.documentElement.dataset.assistant === "true" && /^r[0-9]+$/.test(result.dataset_id) && option.kind !== "activity") return result.dataset_id + "." + (result.options.indexOf(option) + 1);
     if (!result.chat || !result.dataset_id || option.kind === "activity") return false;
     return "option " + (result.options.indexOf(option) + 1) + " in " + result.dataset_id;
 }
@@ -368,7 +370,7 @@ function renderSection(result, trip, latestFlight, reply) {
         const surface = create("div", "journey-total", result.road_note + " ");
         const roadUrl = safeSource(result.road_url);
         if (roadUrl) {
-            const link = create("a", "source-link", "Check driving route ↗");
+            const link = create("a", "source-link", roadUrl.includes("openstreetmap.org") ? "OpenStreetMap ↗" : "Check driving route ↗");
             link.href = roadUrl;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
@@ -379,7 +381,7 @@ function renderSection(result, trip, latestFlight, reply) {
     const directSource = safeSource(result.source_url);
     if (directSource) {
         const actions = create("div", "option-actions");
-        const link = create("a", "source-link", "Check Google Flights ↗");
+        const link = create("a", "source-link", directSource.includes("geoapify.com") ? "Geoapify ↗" : result.section === "flight" ? "Check Google Flights ↗" : "View source ↗");
         link.href = directSource;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
@@ -418,6 +420,13 @@ function renderSection(result, trip, latestFlight, reply) {
                 disclosure.append(create("p", "option-meta", "Free time"));
             }
             section.append(disclosure);
+        }
+        if (result.section === "activity" && /^r\d+$/.test(result.dataset_id)) {
+            for (const day of result.days) for (const id of day.activity_ids) options.delete(id);
+            if (options.size) {
+                section.append(create("h3", "day-note", "Unscheduled stops"));
+                for (const option of options.values()) section.append(renderOption(option, trip, false, "h3"));
+            }
         }
     } else if (result.options?.length && ["table", "comparison"].includes(result.display_format)) {
         section.append(resultTable(result, trip, latestFlight.has(result) && !result.historical));
@@ -561,6 +570,7 @@ function renderMessage(message, trip, latestFlight) {
         const section = renderSection(result, trip, latestFlight, message.content);
         body.append(multipleDates && flightDay(result) ? flightDisclosure(result, section) : section);
     }
+    if (message.assistant) window.assistantUI.render(body, message.assistant, trip);
     item.append(icon("assistant-mark"), body);
     return item;
 }
@@ -666,12 +676,12 @@ function sendPrompt(trip, message, { keepDraft = false, label = message } = {}) 
         elements.prompt.value = "";
     }
     trip.messages.push({ role: "user", content: label });
-    requestTurn(trip, { thread_id: trip.id, turn_id: crypto.randomUUID(), prompt: message });
+    requestTurn(trip, { thread_id: trip.id, turn_id: crypto.randomUUID(), prompt: message, ...window.assistantUI.payload() });
 }
 
 function assistantMessage(trip, data, traceId) {
-    if (data.completion?.engine === "chat") {
-        for (const section of data.sections) section.chat = true;
+    if (["chat", "assistant"].includes(data.completion?.engine)) {
+        for (const section of data.sections || []) section.chat = true;
         if (data.comparison) data.comparison.chat = true;
     }
     if (trip && data.trip) trip.details = data.trip;
@@ -686,7 +696,7 @@ function assistantMessage(trip, data, traceId) {
     }
     if (trip) trip.retryableSections = data.retryable_sections;
     return { role: "assistant", traceId, content, sections: data.sections,
-        comparison: data.comparison, budget: data.budget_summary, request: data.trip };
+        comparison: data.comparison, budget: data.budget_summary, request: data.trip, assistant: data.assistant };
 }
 
 async function requestTurn(trip, payload) {
@@ -858,6 +868,7 @@ const accountReady = accountId ? loadAccount() : Promise.resolve();
 elements.prompt.value = activeTrip().draft;
 saveSession();
 render("reply");
+window.assistantUI.setup();
 
 // Entry points from the travel library. Leave chat and trip deep links untouched.
 const entry = new Map([["#discover","browse"], ["#new-chat","new-trip"], ["#saved","library-open"]]).get(location.hash);

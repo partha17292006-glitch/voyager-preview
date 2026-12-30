@@ -10,7 +10,8 @@ current = ContextVar("turn_limits", default=None)
 
 
 class TurnLimits:
-    def __init__(self, started):
+    def __init__(self, started, *, retry_empty=False):
+        self.retry_empty = retry_empty
         self.deadline = started + 65
         self.lock = Lock()
         self.retry_at = 0

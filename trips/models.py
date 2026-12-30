@@ -72,6 +72,11 @@ class Trip(About, Dates):
 
 class Reference(Strict):
     """A snapshot of the recommendation, never a booking or a live price."""
+    coordinates: tuple[Annotated[float,Field(ge=-90,le=90)], Annotated[float,Field(ge=-180,le=180)]] | None = Field(None,exclude_if=lambda v:v is None)
+    option_id: str | None = Field(None, max_length=180,exclude_if=lambda v:v is None)
+    price_minor: int | None = Field(None, ge=0,exclude_if=lambda v:v is None)
+    currency: str | None = Field(None,pattern="^[A-Z]{3}$",exclude_if=lambda v:v is None)
+    quoted_at: str | None = Field(None,max_length=48,exclude_if=lambda v:v is None)
     photo: Photo | None = None
     thumbnail: str | None = None
     source: str | None = None

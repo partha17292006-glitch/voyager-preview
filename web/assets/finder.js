@@ -2,7 +2,7 @@
 // Shared by the finder pages: place choice, steppers, errors, progress and the streamed answer.
 // All data is inserted as text, never as HTML, and nothing typed is saved.
 window.Finder = (() => {
-    const {el, add, api, when} = window.Voyager;
+    const {el, add, api, when, discuss} = window.Voyager;
     const WAIT_MS = 200000;
     const $ = id => document.getElementById(id);
     const value = id => $(id).value.trim();
@@ -298,7 +298,8 @@ window.Finder = (() => {
                 if (!failure) {
                     try {
                         const {title, body} = page.render(answer.response, state.request);
-                        body.append(add(el("div", "actions"), button("Edit form", "primary edit", editForm)));
+                        body.append(add(el("div", "actions"), button("Edit form", "primary edit", editForm),
+                            discuss(answer.response.discussion)));
                         $("results-heading").textContent = title;
                         $("results-body").replaceChildren(body);
                         open("results");

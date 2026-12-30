@@ -83,7 +83,7 @@ const workflowView = (() => {
             const outcomes = t.events.filter(e => (e.kind === "agent" || (e.kind === "cache" && searches.has(e.parent))) &&
                 ["done","failed","reused"].includes(e.status));
             const check = t.events.findLast(e => e.kind === "validation");
-            t.state = t.outcome ? ({complete:"done", partial:"partial", needs_input:"clarify"}[t.outcome] || "partial") :
+            t.state = t.outcome ? ({complete:"done", partial:"partial", needs_input:"clarify", failed:"failed"}[t.outcome] || "partial") :
                 check ? (check.data.retry ? "interrupted" :
                 ({complete:"done", partial:"partial", needs_input:"clarify"}[check.data.outcome] || "partial")) :
                 t.events.some(e => e.status === "clarify") ? "clarify" :
@@ -111,7 +111,7 @@ const workflowView = (() => {
                     if (e.type === "result" || e.type === "error") {
                         t.terminal = true;
                         t.receivedError = e.type === "error";
-                        if (e.response?.completion?.engine === "chat") t.outcome = e.response.completion.status;
+                        if (["chat", "assistant"].includes(e.response?.completion?.engine)) t.outcome = e.response.completion.status;
                         return t.receivedError ? {code:e.code, data:{detail:e.detail}} : {code:200, data:e.response};
                     }
                     if (e.type === "step") {
@@ -380,10 +380,12 @@ const workflowView = (() => {
         $("stats").replaceChildren();
         const attempts = count(n=>n.kind==="model_attempt");
         const rounds = count(n=>n.kind==="model");
+        // A failed request also marks its retry wrapper and supervisor as failed.
+        const failedParents = new Set([...map.values()].filter(n=>n.status==="failed").map(n=>n.parent));
         const modelStats = attempts ? [["Rounds",rounds],["Model calls",attempts]] : [["Model calls",rounds]];
         $("stats").style.gridTemplateColumns = "repeat(" + (modelStats.length + 3) + ",minmax(0,1fr))";
         for (const [label, value] of [...modelStats,["API calls",count(n=>n.kind==="provider")],
-            ["Cache hits",count(n=>n.kind==="cache")],["Failures",count(n=>n.status==="failed")]]) {
+            ["Cache hits",count(n=>n.kind==="cache")],["Failures",count(n=>n.status==="failed" && !failedParents.has(n.node))]]) {
             const item = create("div","");
             item.append(create("strong","",value),create("small","",label));
             $("stats").append(item);

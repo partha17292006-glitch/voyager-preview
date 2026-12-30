@@ -59,6 +59,7 @@ class ItineraryResponse(BaseModel):
     no_location: list[str]
     notes: list[str]
     requests: int
+    discussion: str | None = Field(None, exclude_if=lambda value: value is None)
 
 
 def itinerary_errors(form, today) -> dict[str, str]:

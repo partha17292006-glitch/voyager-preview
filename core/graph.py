@@ -10,9 +10,10 @@ def build_supervisor(model, registry: Registry):
     # The supervisor can issue a search and a dependent display in a single batch.
     definitions = registry.definitions
     bound = model.bind_tools(definitions) if definitions else model
+    closing = model.bind_tools(definitions, tool_choice="none") if definitions and registry.always_answers else None
 
     def supervise(run: Run):
-        return decide(bound, run)
+        return decide(bound, run, closing=closing)
 
     def execute(run: Run):
         messages = run["messages"]

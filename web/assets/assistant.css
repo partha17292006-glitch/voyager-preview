@@ -1,0 +1,6 @@
+﻿.assistant-context { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.55rem .8rem; border:1px solid var(--line, #d5d9df); border-radius:.65rem; margin-bottom:.5rem; font-size:.9rem; }
+.assistant-context[hidden] { display:none; }
+.assistant-context button { background:none; border:0; text-decoration:underline; cursor:pointer; color:inherit; }
+.assistant-proposal, .assistant-route { border:1px solid var(--line, #d5d9df); border-radius:.75rem; padding:1rem; margin-top:1rem; }
+.assistant-proposal h3, .assistant-route h3 { margin:0 0 .5rem; }
+.assistant-note, .assistant-proposal-status { font-size:.9rem; }

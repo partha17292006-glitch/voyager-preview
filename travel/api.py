@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from core import accounts as users
 from core.capacity import DAY, UNLIMITED, charge, current, setting
 from providers.provider import ProviderError
+from travel import limits
 from travel.cache import TravelCache
 from travel.form import form_errors
 from travel.models import Place, TravelForm, TravelResponse
@@ -83,7 +84,13 @@ def add_travel_routes(app, live_turn):
             if user:
                 charge(user.db, "turn", owner, [(owner, 60, setting("USER_TURNS_RPM", UNLIMITED)),
                                                 (owner, DAY, setting("USER_TURNS_DAILY", UNLIMITED))])
-            return find_routes(payload.form, now(), Sources(cache, flight_cache), emit)
+            response = find_routes(payload.form, now(), Sources(cache, flight_cache), emit,
+                                   rail_enabled=limits.rail_enabled())
+            if user and app.state.assistant_for(user):
+                from assistant.handoff import travel
+
+                response.discussion = travel(owner, payload.form, response)
+            return response
 
         def run(emit):
             if not user:  # one token runs one search at a time

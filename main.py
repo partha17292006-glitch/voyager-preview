@@ -77,9 +77,14 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             chat_model = MeteredModel(chat_model)
         app.state.model = chat_model
         app.state.chat_enabled = chat_model is not None
-        if mode not in ("legacy", "classic", "agent", "planner", "specialists", "v5"):
+        if mode not in ("legacy", "classic", "agent", "planner", "specialists", "v5", "assistant"):
             raise ValueError("Unknown VOYAGER_ENGINE")
         app.state.engine = mode
+        # Local development is available to test accounts. Hosted pilots start with the owner.
+        audience = os.getenv("VOYAGER_ASSISTANT_ACCOUNTS", "" if hosted else "*")
+        pilot = {value.strip() for value in audience.split(",") if value.strip()}
+        app.state.assistant_for = lambda user: mode == "assistant" and (
+            "*" in pilot or bool(user and (not user.limited or user.account in pilot)))
         supervisor = None
         if mode != "legacy" and chat_model is not None:
             build = Planner if mode == "planner" else build_supervisor
@@ -90,7 +95,11 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                 factory = specialist_registry
             if mode == "v5":
                 from voyager.tools import registry as factory
-            supervisor = build(chat_model, registry if registry is not None else factory())
+            if mode == "assistant":
+                from assistant.engine import Supervisor
+                supervisor = Supervisor(chat_model, registry)
+            else:
+                supervisor = build(chat_model, registry if registry is not None else factory())
         with storage(location) as checkpointer:
             app.state.db = checkpointer
             if app.state.accounts:
@@ -102,12 +111,19 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                 app.state.ready = True
             app.state.graph = build_graph(chat_model, checkpointer, supervisor=supervisor, planner=mode == "planner",
                                           chat=mode in ("agent", "specialists"), specialists=mode == "specialists", v5=mode == "v5",
-                                          timezone=str(app.state.timezone))
+                                          assistant=mode == "assistant", timezone=str(app.state.timezone))
+            if mode=="assistant" and "*" not in pilot:
+                from voyager.tools import registry as v5_registry
+                fallback = build_supervisor(chat_model, v5_registry()) if chat_model else None
+                app.state.v5_graph = build_graph(chat_model,checkpointer,supervisor=fallback,v5=True,
+                                                timezone=str(app.state.timezone))
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(users.router)
     app.include_router(trips_router)
+    from assistant.edits import router as assistant_router
+    app.include_router(assistant_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation(request, exc):
@@ -161,7 +177,8 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
         if not identity:
             return FileResponse(web_directory / ("login.html" if app.state.ready else "setup.html"))
         page = (web_directory / "index.html").read_text(encoding="utf-8")
-        return HTMLResponse(page.replace('<html lang="en">', f'<html lang="en" data-account="{identity[0].account}">'))
+        mode = ' data-assistant="true"' if app.state.assistant_for(identity[0]) else ''
+        return HTMLResponse(page.replace('<html lang="en">', f'<html lang="en" data-account="{identity[0].account}"{mode}>'))
 
     @app.post("/itinerary.pdf")
     def export_plan(payload: TripPlan, auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
@@ -191,6 +208,9 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
             )
         if sum(map(bool, (payload.prompt, payload.retry_sections, payload.search, payload.select_flight_id, payload.select_hotel_id, payload.select_plan_id))) != 1:
             raise HTTPException(status_code=422, detail="Send exactly one prompt, search, selection or retry.")
+        if payload.attachment or payload.discussion:
+            if not user or not payload.prompt or not app.state.assistant_for(user):
+                raise HTTPException(422, "Choose a signed-in assistant conversation.")
 
         if user:
             charge(user.db,"requests",user.account,[(user.account,60,12),(None,60,100)])
@@ -226,7 +246,13 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
                     return ChatResponse.model_validate_json(saved[0])
                 charge(user.db,"turn",user.account,[(user.account,60,setting("USER_TURNS_RPM",UNLIMITED)),
                                                     (user.account,DAY,setting("USER_TURNS_DAILY",UNLIMITED))])
-                result = execute(request.app, config, graph_input, payload, lock, emit)
+                if request.app.state.assistant_for(user):
+                    from assistant.context import sharing
+                    with sharing(user, payload):
+                        result = execute(request.app, config, graph_input, payload, lock, emit)
+                else:
+                    fallback = getattr(request.app.state,"v5_graph",None)
+                    result = execute(request.app, config, graph_input, payload, lock, emit, graph=fallback)
                 users.remember(user, payload, result)
                 return result
 
@@ -242,9 +268,9 @@ def create_app(*, model=None, database: str | None = None, engine=None, registry
     return app
 
 
-def execute(app, config, graph_input, payload, lock, emit=None):
+def execute(app, config, graph_input, payload, lock, emit=None, *, graph=None):
     provider = app.state.provider
-    graph = app.state.graph
+    graph = graph or app.state.graph
     turn_id = graph_input["turn_id"]
     try:
         with lock:

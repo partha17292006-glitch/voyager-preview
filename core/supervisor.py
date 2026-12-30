@@ -1,11 +1,12 @@
 """Language decisions belong to the model. Execution limits and tool contracts belong to Python."""
 import json
+import re
 from time import monotonic, sleep
 
 from config.model_errors import BAD_REQUESTS, RATE_LIMITS, insufficient_quota
 from config.models import provider_name
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from core.objectives import Objective
 from core import tracing, turn_limits
 from core.prompts import SUPERVISOR, traveler_messages
@@ -15,6 +16,10 @@ from core.state import Run
 MAX_ROUNDS = 8
 MAX_CONTEXT_CHARS = 24000
 STOP = "I reached the planning limit. Please narrow the request or use Trip details."
+EMPTY = "I couldn’t generate a reply. Please try again."
+INVALID_TOOL = "I couldn't read a tool request. Please retry or use Trip details."
+WRAP_UP = ("VOYAGER NOTE, not from the traveler: no more tool calls are possible for this message. Reply now with what the "
+           "results above show and say plainly what is still open.")
 
 
 def conversation(state, inventory=None, *, planner=False):
@@ -55,21 +60,24 @@ def is_tool_rejection(exc) -> bool:
 
 
 def correction_hint(model, exc):
-    """Use only local tool and field names, never Groq's text or generated values."""
+    """Use only local tool names, field names and descriptions, never Groq's text or generated values."""
+    kwargs = getattr(model, "kwargs", None)
+    if isinstance(kwargs, dict) and kwargs.get("tool_choice") == "none":
+        return WRAP_UP  # nothing is wrong with the schema: no call was allowed at all
     hint = "Tool request rejected before execution. Check the schema and omit unknown arguments."
     error = exc.body.get("error", exc.body)
     detail = error.get("message")
-    kwargs = getattr(model, "kwargs", None)
     if isinstance(detail, str) and isinstance(kwargs, dict):
         for tool in kwargs.get("tools") or []:
             spec = tool["function"]
             if f"tool {spec['name']} " not in detail:
                 continue
             params = spec["parameters"]
-            for field in params.get("properties", {}):
-                if f"`/{field}`" in detail:
-                    action = "Correct" if field in params.get("required", []) else "Omit or correct"
-                    return f"{hint} {action} {spec['name']}.{field}."
+            required, missing = params.get("required", []), detail.partition("missing propert")[2]
+            for field, schema in params.get("properties", {}).items():
+                if re.search(rf"`/{field}[`/]", detail) or field in required and re.search(rf"\b{field}\b", missing):
+                    action = "Correct" if field in required else "Omit or correct"
+                    return f"{hint} {action} {spec['name']}.{field}. {schema.get('description', '')}".rstrip()
     return hint
 
 
@@ -129,10 +137,42 @@ def model_messages(messages):
     return compact
 
 
-def decide(model, run: Run, *, title="Supervisor", structured=False):
+def context_size(messages):
+    return sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages)
+
+
+def recover_empty(model, messages, message, output):
+    """Retry one blank decision per assistant turn, keeping completed tool reports intact."""
+    limits = turn_limits.current.get()
+    if (not limits or not limits.retry_empty or message.tool_calls or message.invalid_tool_calls
+            or message.text.strip() or message.additional_kwargs.get("refusal")
+            or message.response_metadata.get("finish_reason") in {"content_filter", "safety"}):
+        return message
+    limits.retry_empty = False
+    hint = ("Return a visible reply or a valid tool call. If an essential input is missing, "
+            "ask only for that detail. Use any results already provided.")
+    retry = list(messages)
+    if retry and isinstance(retry[0], SystemMessage):
+        retry[0] = SystemMessage(content=retry[0].content + "\n" + hint)
+    else:
+        retry.insert(0, SystemMessage(content=hint))
+    # Keep the initial token count if the retry fails. Never log raw model output.
+    usage = message.usage_metadata or {}
+    output.update(tokens=usage.get("total_tokens"), input_tokens=usage.get("input_tokens"),
+                  output_tokens=usage.get("output_tokens"), retried_empty=True)
+    with tracing.step(None, "Retry empty response"):
+        return turn_limits.request(model, retry)
+
+
+def decide(model, run: Run, *, title="Supervisor", structured=False, closing=None, final=False):
+    """One model step. On the last one, `closing` (the model without tool use) answers from what was found.
+    `final` makes this the last step before the round and call limits are reached."""
     number = run.get("rounds", 0) + 1
     messages = model_messages(run["messages"])
-    if sum(len(str(m.content)) + len(str(getattr(m, "tool_calls", []))) for m in messages) > MAX_CONTEXT_CHARS:
+    last = closing is not None and (final or number >= MAX_ROUNDS or run.get("calls", 0) >= MAX_CALLS)
+    if last:
+        model, messages = closing, [*messages, HumanMessage(content=WRAP_UP)]
+    if context_size(messages) > MAX_CONTEXT_CHARS:
         return {"answer": STOP}
     with tracing.step(f"model-{number}", title, kind="model", model_provider=provider_name(), round=number) as output:
         try:
@@ -161,25 +201,30 @@ def decide(model, run: Run, *, title="Supervisor", structured=False):
                 else:
                     sleep(wait + 1)
                     message = invoke_model(model, messages)
+        message = recover_empty(model, messages, message, output)
         usage = message.usage_metadata or {}
-        output.update(tokens=usage.get("total_tokens"), input_tokens=usage.get("input_tokens"),
-                      output_tokens=usage.get("output_tokens"), requested_calls=len(message.tool_calls))
+        for field, key in (("tokens", "total_tokens"), ("input_tokens", "input_tokens"), ("output_tokens", "output_tokens")):
+            if key in usage:
+                output[field] = (output.get(field) or 0) + usage[key]
+        output["requested_calls"] = len(message.tool_calls)
         if message.invalid_tool_calls:
             output.update(status="failed", reason="Invalid tool request")
-            return {"answer":"I couldn't read a tool request. Please retry or use Trip details."}
+            return {"answer": INVALID_TOOL}
         calls = message.tool_calls
         if not calls:
-            text = message.content.strip() if isinstance(message.content, str) else ""
+            text = message.text.strip()
             if not text:
                 output.update(status="failed", reason="Empty model response")
-                return {"answer": "The assistant returned an empty reply. Please retry or use Trip details."}
+                return {"answer": EMPTY}
             output["decision"] = "Structured decision" if structured else "Reply"
             return {"draft" if structured else "answer": text, "rounds": number}
         ids = [call.get("id") for call in calls]
-        if (number >= MAX_ROUNDS or len(calls) > MAX_BATCH or run.get("calls", 0) + len(calls) > MAX_CALLS
+        if (last or number >= MAX_ROUNDS or len(calls) > MAX_BATCH or run.get("calls", 0) + len(calls) > MAX_CALLS
                 or not all(ids) or len(set(ids)) != len(ids)):
             output.update(status="failed", reason="Call limit or invalid identifiers")
-            return {"answer":STOP}
+            if closing is None or last:
+                return {"answer":STOP}
+            return decide(model, {**run, "rounds": MAX_ROUNDS - 1}, title=title, structured=structured, closing=closing)
         output["decision"] = "Call tools"
         # Forward only the tool protocol. Discard provider-specific metadata and reasoning.
         request = AIMessage(content="", tool_calls=calls)

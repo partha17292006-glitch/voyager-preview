@@ -9,6 +9,12 @@ const tripPanel = (() => {
     const key = () => "voyager-planner-" + accountId + "-" + activeTrip().id;
 
     function fromOption(o) {
+        if (o.legs) {
+            const parts = o.legs.map(leg => leg.mode + " · " + leg.start_name + " → " + leg.end_name + " · " + localTime(leg.start) + " – " + localTime(leg.end));
+            return {kind: "travel", title: o.kind + " journey", date: o.start.slice(0, 10), end_day: o.end.slice(0, 10),
+                start: o.start.slice(11,16), end: o.end.slice(11,16), note: parts.join("\n").slice(0,2000),
+                reference: {quote: o.low == null || o.high == null ? "" : "INR " + o.low + " – " + o.high}};
+        }
         const flight = o.kind === "flight";
         const kind = flight ? "travel" : o.kind === "hotel" ? "stay" : "place";
         const title = [o.title, flight && o.numbers?.join(" / ")].filter(Boolean).join(" · ").slice(0, 200);
@@ -17,8 +23,16 @@ const tripPanel = (() => {
         const thumbnail = o.media?.photos?.map(p => PlaceView.safe(p?.thumbnail, true)).find(Boolean);
         const quote = [optionPrice(o), o.quoted_at && "Quoted " + shortDate(o.quoted_at)].filter(Boolean).join(" · ").slice(0, 180);
         const note = flight && o.departure ? [localTime(o.departure), o.arrival && localTime(o.arrival)].filter(Boolean).join(" → ") : "";
-        return {title, kind, note, reference: {source, thumbnail, quote}, rating: o.rating,
-            date: flight ? o.departure?.slice(0, 10) : null};
+        const reference = {source, thumbnail, quote, option_id: o.id, coordinates: o.coordinates || undefined,
+            quoted_at: o.quoted_at || undefined, photo: o.kind === "activity" ? o.photo || undefined : undefined};
+        if (typeof o.price === "number" && o.price >= 0 && /^[A-Z]{3}$/.test(o.currency || "")) {
+            reference.price_minor = Math.round(o.price * 100); reference.currency = o.currency;
+        }
+        return {title, kind, note, reference, rating: o.rating,
+            date: flight ? o.departure?.slice(0, 10) : null,
+            start: flight ? o.departure?.slice(11, 16) : null,
+            end: flight ? o.arrival?.slice(11, 16) : null,
+            end_day: flight && o.arrival?.slice(0, 10) !== o.departure?.slice(0, 10) ? o.arrival?.slice(0, 10) : null};
     }
 
     const dock = {
@@ -126,6 +140,7 @@ const tripPanel = (() => {
         show();
         const token = ++opening;
         if (!editor || selected !== id) {
+            if (selected !== id) window.assistantUI?.clearTrip();
             editor?.dispose();
             selected = id;
             full.hidden = true;
@@ -258,5 +273,5 @@ const tripPanel = (() => {
         node.prepend(glyph("plus"));
         return node;
     }
-    return {setup, sync, button};
+    return {setup, sync, button, reload: () => editor?.reload()};
 })();
