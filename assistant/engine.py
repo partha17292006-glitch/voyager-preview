@@ -7,12 +7,12 @@ from time import monotonic
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from assistant.catalog import Catalog, grounded, prose, rows, tidy
+from assistant.catalog import Catalog, asked, grounded, prose, rows, tidy
 from assistant.context import active
 from assistant.contracts import Inputs
 from assistant.dispatch import Turn, handlers, outline
 from assistant.edits import UNSHARED
-from assistant.enrichment import Enrichment
+from assistant.enrichment import PICK, Enrichment
 from assistant.places import result as activity_result
 from assistant.prompt import definition, edit_definition, instructions, web_definition
 from assistant.web_search import Research, enabled
@@ -43,6 +43,12 @@ LIMITED = "The search limit for this message was reached, so some requested look
 # What a shortened report keeps: status, references and titles.
 BRIEF = {"results", "sources", "options", "source_ref", "tool", "status", "title", "modes", "site", "message", "errors"}
 BRIEF |= {"ready", "changes"}  # what a preview would do
+UNASKED = (
+    "VOYAGER NOTE, not from the traveler: your reply was not sent, because these tool questions are still open: "
+    "%s. If the conversation already settles one, call the tool again with that detail. Otherwise reply again and "
+    "ask it in the traveler's language as [q1: your question]. If the request no longer needs it, write [q1] alone. "
+    "Keep what the results show and leave out whatever depends on the missing answer."
+)
 
 
 def compact(value):
@@ -106,33 +112,72 @@ class Supervisor:
     def answer(self, turn, context, messages, research):
         run = {"messages": messages, "context": context}
         # Ends: `decide` closes at its round and call limits and never returns tool calls from that step.
-        while True:
-            fit(run["messages"])
-            late = turn_limits.current.get().deadline - monotonic() < CLOSING_SECONDS
-            result = decide(self.bound, run, closing=self.closing, final=late)
-            if result.get("answer"):
-                return result["answer"]
-            run.update(result)
-            messages = run["messages"]
-            calls = messages[-1].tool_calls
-            turn.next_round()
-            # Reuse research in card lookups even if the model listed assist first.
-            reports = {
-                c["id"]: research.run({k: v for k, v in c["args"].items() if v is not None})  # null: not given
-                for c in calls
-                if self.web and c["name"] == "web_search"
-            }
-            turn.limited = any("limit reached" in e for r in reports.values() for e in r.get("errors", []))
-            for call in calls:
-                if call["name"] == "assist":
-                    report = turn.batch(call["args"])
-                elif call["name"] == "edit_trip":
-                    report = turn.batch({"calls": [], **call["args"]})
-                elif call["id"] in reports:
-                    report = reports[call["id"]]
-                else:
-                    report = turn.issue("Use an available tool.")
-                messages.append(ToolMessage(content=tool_text(report), tool_call_id=call["id"]))
+        held = None  # a finished reply that left a question out, kept in case the round back fails
+        try:
+            while True:
+                fit(run["messages"])
+                late = turn_limits.current.get().deadline - monotonic() < CLOSING_SECONDS
+                result = decide(self.bound, run, closing=self.closing, final=late)
+                if reply := result.get("answer"):
+                    failed = reply in (EMPTY, INVALID_TOOL, STOP)
+                    if held:
+                        turn.retried = "held" if failed else "replied"
+                        return held if failed else reply
+                    if (
+                        failed
+                        or turn_limits.current.get().deadline - monotonic() <= CLOSING_SECONDS
+                        or all(map(asked(tidy(reply), turn.questions)[1].get, turn.questions))
+                    ):
+                        return reply
+                    # The held reply is not shown back, so its unsupported facts do not carry over.
+                    held, run["rounds"] = reply, result["rounds"]
+                    run["messages"].append(HumanMessage(content=UNASKED % compact(turn.open_questions())))
+                    continue
+                run.update(result)
+                messages = run["messages"]
+                calls = messages[-1].tool_calls
+                turn.next_round()
+                # Reuse research in card lookups even if the model listed assist first.
+                reports = {
+                    c["id"]: research.run({k: v for k, v in c["args"].items() if v is not None})  # null: not given
+                    for c in calls
+                    if self.web and c["name"] == "web_search"
+                }
+                turn.limited = any("limit reached" in e for r in reports.values() for e in r.get("errors", []))
+                for call in calls:
+                    if call["name"] == "assist":
+                        report = turn.batch(call["args"])
+                    elif call["name"] == "edit_trip":
+                        report = turn.batch({"calls": [], **call["args"]})
+                    elif call["id"] in reports:
+                        report = reports[call["id"]]
+                    else:
+                        report = turn.issue("Use an available tool.")
+                    messages.append(ToolMessage(content=tool_text(report), tool_call_id=call["id"]))
+        except (*CONNECTION_ERRORS, *STATUS_ERRORS, TimeoutError, ModelBudgetExceeded):
+            if held is None:
+                raise
+            turn.retried = "held"
+            return held
+
+
+def settle(turn, reply):
+    """Put every open question in the reply. Returns (reply, the questions as the traveler sees them)."""
+    text, words = asked(reply, range(1, turn.issued + 1))
+    said, unasked = [], []
+    for ident, question in list(turn.questions.items()):
+        if words.get(ident):
+            said.append(words[ident])
+        elif ident in words and turn.retried == "replied" and text.strip():
+            del turn.questions[ident]
+            tracing.event(None, "Question set aside", "skipped")
+        else:
+            unasked.append(question["text"])
+    if unasked:
+        # A reply that cites nothing may answer from memory what the tool could not: only the question stays.
+        kept = turn.retried == "held" or re.search(r"\[[rsw]\d", text) or PICK.search(text)
+        text = "\n\n".join(filter(None, [text.strip() if kept else " ".join(said), " ".join(unasked)]))
+    return text, said + unasked
 
 
 def run_turn(state, supervisor, history, timezone):
@@ -182,10 +227,12 @@ def run_turn(state, supervisor, history, timezone):
     messages.append(user)
     quota = search_batch.set(SearchBatch(setting("ASSISTANT_SEARCH_LIMIT", 6)))
     deadline = turn_limits.current.set(turn_limits.TurnLimits(monotonic(), retry_empty=True))
-    missed = []
+    missed, pending = [], []
     try:
         with tracing.nested_run():
             answer = tidy(supervisor.answer(turn, context, messages, research))
+            if answer not in (EMPTY, INVALID_TOOL, STOP):
+                answer, pending = settle(turn, answer)
             # Picks become cards, never timetable entries: an omitted stop stays out of the schedule.
             if research.used:
                 answer, selected, missed = turn.enrichment.from_reply(answer)
@@ -217,7 +264,7 @@ def run_turn(state, supervisor, history, timezone):
     # How the turn ended. A missed place is only named in a note; one dropped from a schedule makes it partial.
     failed = model_failed or research.failed or turn.failed or turn.limited or bool(turn.errors)
     sections, routes, facts, links = [], [], [], {}
-    clarification = next((question for _, question in turn.questions.values()), None)
+    clarification = " ".join(q["text"] for q in turn.questions.values()) or None
     for ref in turn.shown:
         result = catalog.read(ref, True)
         if result.status == "needs_input" and not rows(result):
@@ -306,7 +353,11 @@ def run_turn(state, supervisor, history, timezone):
     response = ChatResponse(
         reply=reply, sections=sections, assistant=info, completion={"status": status, "engine": "assistant"}
     )
-    transcript = [*prior, ("user", user.content[:700]), ("assistant", reply[:700])]
+    remembered = reply[:700]
+    if pending and len(reply) > 700:  # the next turn must still see what was asked
+        tail = " ".join(pending)[:699]
+        remembered = reply[: 699 - len(tail)] + "\n" + tail
+    transcript = [*prior, ("user", user.content[:700]), ("assistant", remembered)]
     previous_changes = outline(info.get("proposal", {}).get("changes", []))
     for change in previous_changes:
         change.pop("item", None)  # s1 may be another stop when a different day is shared

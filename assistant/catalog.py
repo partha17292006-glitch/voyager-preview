@@ -233,6 +233,9 @@ MARKER = (
 )
 # The model also writes one for a place it already has a result for.
 KNOWN = re.compile(MARKER % r"r\d+\.\d+", re.MULTILINE)
+# A tool's question as the model asks it, [q1: words], or a bare [q1] that sets it aside.
+ASKED = re.compile(r"([ \t]*)[\[【［]\s*q(\d+)\s*(?:[:：]((?:[^\[\]【】［］]|\[[^\[\]\n]*\])*))?[\]】］]")
+UNCLOSED = re.compile(r"[\[【［]\s*q(\d+)\s*[:：][ \t]*(?=([^\n]*))")
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
 
 
@@ -256,6 +259,29 @@ def tidy(text):
 
     text = KNOWN.sub(lambda m: f"{m[1].strip('[')}{m[2].strip()} [{m[4]}]{m[5] or ''}", text)
     return LOOSE.sub(plain, text)
+
+
+def asked(text, ids):
+    """Unwrap question markers. Returns (text, {id: the words asked, "" for a bare marker})."""
+    words = {}
+
+    def heard(ident, said):
+        words[ident] = words.get(ident) or said.strip()
+
+    def closed(m):
+        said = (m[3] or "").strip()
+        if (ident := int(m[2])) in ids:
+            heard(ident, said)
+        elif not said:
+            return m[0]
+        return m[1] + said if said else ""  # a bare marker takes the space before it along
+
+    def unclosed(m):
+        if (ident := int(m[1])) in ids:
+            heard(ident, m[2])
+        return ""
+
+    return UNCLOSED.sub(unclosed, ASKED.sub(closed, text)), words
 
 
 def prose(text):

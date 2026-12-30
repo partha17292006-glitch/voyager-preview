@@ -65,7 +65,8 @@ def perform(worker, job, ctx):
             refresh_fares.reset(token)
         if response.status != "ok":
             trace["status"] = {"error": "failed", "needs_input": "clarify"}.get(response.status, "partial")
-        trace["options"] = len(rows(response))
+        if found := rows(response):  # advice has none, and "0 options" reads as a failed search
+            trace["options"] = len(found)
         return response
 
 
@@ -161,6 +162,23 @@ def prepare(raw, tools, ctx, catalog):
     return key, worker, job, ctx, source
 
 
+OPEN = (
+    "open_questions need an answer. If the conversation already gives it, call the tool again with it. "
+    "Otherwise ask the traveler in their language, writing each as [q1: your question], and leave out "
+    "whatever depends on it. Never guess the answer or fill it in from memory."
+)
+
+
+def unsent(exc, model):
+    """explain() for the workflow view: only this app's field names, never one the model made up."""
+    errors = exc.errors(include_input=False, include_url=False, include_context=False)[:3]
+    names = [e["loc"][0] if e["loc"] else "request" for e in errors]
+    return "; ".join(
+        f"{n if n in model.model_fields or n == 'request' else 'unknown field'}: {e['msg']}"
+        for n, e in zip(names, errors)
+    )
+
+
 def outline(changes):
     """What a preview would do, for the model."""
     keys = ("title", "start", "end", "option", "item")
@@ -175,7 +193,9 @@ class Turn:
         self.shown = []
         self.round = 0
         self.errors = []  # requests rejected in the latest tool round
-        self.questions = {}  # tool -> (round asked, question), until that tool answers in a later round
+        self.questions = {}  # id -> dict(round, tool, action, text), open until a later round answers it
+        self.issued = 0  # question ids are never reused in a turn
+        self.retried = None  # after a round back for an unasked question: "replied", or "held" if it failed
         self.failed = False  # a lookup came back partial or failed
         self.limited = False  # the latest tool round hit a lookup limit
         self.keys = {}
@@ -198,31 +218,41 @@ class Turn:
         try:
             batch = Batch.model_validate(raw)
         except ValidationError as exc:
-            return self.issue("Nothing ran. " + explain(exc, Batch))
+            return self.issue("Nothing ran. " + explain(exc, Batch), "Nothing ran. " + unsent(exc, Batch))
         if not (batch.calls or batch.edits or batch.draft):
             return self.issue("No runnable calls.")
         if self.calls + len(batch.calls) > 8:
             self.limited = True
             message = f"Travel job limit: 8 a turn, {8 - self.calls} left. None of these {len(batch.calls)} ran."
+            self.skipped(message)
             return {"status": "invalid", "message": message}
         self.calls += len(batch.calls)
         self.draft |= batch.draft
         if batch.budget:
             self.budget, self.currency = batch.budget, batch.currency
-        pending, sequence = {}, []
+        pending, sequence, jobs = {}, [], {}
         for_trip, planned = set(), []  # this batch's schedules that change the trip
         with ThreadPoolExecutor(max_workers=4) as pool:
             for call in batch.calls:
                 try:
                     key, worker, job, ctx, source = prepare(call, self.tools, self.ctx, self.catalog)
                 except (ValueError, KeyError, TypeError) as exc:
+                    reason = None
                     if isinstance(exc, ValidationError):
-                        detail = f"{call['tool']}: {explain(exc, self.tools[call['tool']][0])}"
+                        schema = self.tools[call["tool"]][0]
+                        detail = f"{call['tool']}: {explain(exc, schema)}"
+                        reason = f"{call['tool']}: {unsent(exc, schema)}"
                     elif isinstance(exc, KeyError):
-                        detail = "Use the visible result and item references."
+                        detail = (
+                            "Use the visible result and item references: refs takes options such as r1.2 or shared "
+                            "stops such as s1, source_ref takes a result of the same tool that holds those options, "
+                            "reuse needs one, and a route or anchor reference must be a place or a stay."
+                        )
+                    elif isinstance(exc, TypeError):
+                        detail, reason = str(exc), "A field has the wrong type."
                     else:
                         detail = str(exc)
-                    sequence.append(self.issue(detail))
+                    sequence.append(self.issue(detail, reason))
                     continue
                 if key not in pending and key not in self.keys:
                     existing = next(
@@ -269,6 +299,7 @@ class Turn:
                     else:
                         pending[key] = job, source, pool.submit(copy_context().run, perform, worker, job, ctx)
                 sequence.append(key)
+                jobs[key] = job
                 if getattr(job, "for_trip", False) and job.action in ("schedule", "revise"):
                     for_trip.add(key)
         results = []
@@ -304,13 +335,7 @@ class Turn:
             preview = self.catalog.preview(ref, 12 // len(sequence))
             tool, status = preview["tool"], preview["status"]
             self.failed |= status in ("error", "partial")
-            # A sibling job in the same round never answers it: the model has not seen the question yet.
-            asked = self.questions.get(tool)
-            if status != "error" and (not asked or asked[0] < self.round):
-                if status == "needs_input":
-                    self.questions[tool] = self.round, self.catalog.read(ref).message
-                else:
-                    self.questions.pop(tool, None)
+            self.track(jobs[key], status, self.catalog.read(ref).message)
             results.append(preview)
         if self.draft and any(self.catalog.entries[r]["tool"] in ("flights", "stays") for r in self.shown):
             from assistant.draft import assemble
@@ -320,6 +345,9 @@ class Turn:
         if quota := search_batch.get():
             left["live_searches"] = quota.left
         report = {"results": results, "draft": self.summary, "left": left}
+        if self.questions:
+            report["open_questions"] = self.open_questions()
+            report["next"] = OPEN  # sent only now, so a turn without a question reads the same instructions as ever
         if batch.edits or for_trip:
             from assistant.edits import NO_DAY, preview, previewed
 
@@ -337,6 +365,32 @@ class Turn:
                 report["changes"] = outline(proposal["changes"])
         return report
 
+    def track(self, job, status, text):
+        """Open, replace or close the question a tool asked."""
+
+        def newest(*actions):
+            # Only from an earlier round: the model has not seen what a sibling job in this one asked.
+            found = [
+                (q["round"], ident)
+                for ident, q in self.questions.items()
+                if q["round"] < self.round and q["tool"] == job.tool and q["action"] in actions
+            ]
+            return max(found)[1] if found else None
+
+        if status == "needs_input":
+            if any(q["text"] == text for q in self.questions.values()):
+                return
+            ident = newest(job.action)
+            if ident is None:
+                self.issued += 1
+                ident = self.issued
+            self.questions[ident] = dict(round=self.round, tool=job.tool, action=job.action, text=text)
+        elif status != "error":
+            self.questions.pop(newest(job.action, "reuse"), None)
+
+    def open_questions(self):
+        return {f"q{ident}": q["text"] for ident, q in self.questions.items()}
+
     def placed(self, edits):
         """An edit may name a place as a schedule does. A verified one becomes a result, with its card."""
         edits = [dict(e, option=named_ref(o) or o) if isinstance(o := e.get("option"), str) else e for e in edits]
@@ -353,6 +407,10 @@ class Turn:
                 self.shown.append(self.keys[name])
         return [dict(e, option=f"{self.keys[o]}.1") if (o := e.get("option")) in named & set(self.keys) else e for e in edits]
 
-    def issue(self, message):
+    def skipped(self, reason):
+        tracing.event(None, "Request not run", "skipped", reason=reason)
+
+    def issue(self, message, reason=None):
+        self.skipped(reason or message)
         self.errors.append(message)
         return {"status": "invalid", "message": message}
