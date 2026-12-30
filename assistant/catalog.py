@@ -223,7 +223,21 @@ REF = re.compile(r"\[(r\d+(?:\.\d+)?|s\d+)(\.[a-z]+)?\]")
 BARE = re.compile(r"(?<![\w\[.])(r\d+\.\d+|s\d+)(?:\.price)?(?![\w\]]|\.\w)")
 # The model also writes [ w1 ], [w1, w2], 【w1】 and (s1).
 LOOSE = re.compile(r"([\[【(])\s*((?:[rws]\d[\w.]*)(?:\s*[,;]\s*[rws]\d[\w.]*)*)\s*[\]】)]")
+# A place marker, [Name | Area | w1], with or without its brackets.
+MARKER = (
+    r"(\[|\*\*|^(?:[ \t]*(?:[-*]|\d+[.)])\s+)?)"
+    r"([^\[\]|\n*]{1,150})\|([^\[\]|\n*]{1,150})\|[ \t\u202f\u00a0]*"
+    r"\[?(%s)\b\]?\]?(\*\*)?"
+)
+# The model also writes one for a place it already has a result for.
+KNOWN = re.compile(MARKER % r"r\d+\.\d+", re.MULTILINE)
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
+
+
+def named_ref(value):
+    """The result a "Name | Area | r1.2" selection points at, or None."""
+    m = KNOWN.fullmatch(value.strip())
+    return m and m[4]
 
 
 def tidy(text):
@@ -235,7 +249,16 @@ def tidy(text):
             return "(" + ", ".join(f"[{ref}]" for ref in refs) + ")"
         return "".join(f"[{ref}]" for ref in refs)
 
+    text = KNOWN.sub(lambda m: f"{m[1].strip('[')}{m[2].strip()} [{m[4]}]{m[5] or ''}", text)
     return LOOSE.sub(plain, text)
+
+
+def prose(text):
+    """A marker without its source, such as Taj Mahal | Agra, reads as a phrase. Tables keep their bars."""
+    # shortcut: a reply with any table is left alone. Read it line by line if bars show up beside tables.
+    if re.search(r"^[ \t]*\||-[ \t]*\|[ \t]*:?-", text, re.MULTILINE):
+        return text
+    return re.sub(r"(?<=\S)[ \t]*\|[ \t]*(?=\S)", ", ", text)
 
 
 def figures(option):

@@ -126,6 +126,9 @@ class WebDiscovery(unittest.TestCase):
             ("1. Konark Sun Temple | Odisha | w1 — carvings", "1. Konark Sun Temple [w1] — carvings"),
         ):
             self.assertEqual(enrich.from_reply(text)[0], expected)
+        reply, options, missed = enrich.from_reply("- [Konark Sun Temple (Black Pagoda) | Odisha | w1] – carvings")
+        self.assertEqual(reply, "- Konark Sun Temple (Black Pagoda) [w1] – carvings")
+        self.assertEqual((len(options), missed), (1, []))
         self.assertIsNone(enrich.select("Konark Sun Temple | Unknown, Odisha | w1"))
         self.assertIsNone(Enrichment(Research(), "Odisha").select("Konark Sun Temple | Odisha | w1"))
 

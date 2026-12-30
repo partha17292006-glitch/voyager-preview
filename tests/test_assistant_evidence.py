@@ -5,7 +5,7 @@ from datetime import date
 from unittest import TestCase
 from unittest.mock import patch
 
-from assistant.catalog import Catalog, grounded, rows, tidy
+from assistant.catalog import Catalog, grounded, prose, rows, tidy
 from assistant.contracts import Inputs, Result
 from assistant.dispatch import Turn, handlers, prepare
 from assistant.edits import apply_commands, preview
@@ -109,6 +109,16 @@ class Evidence(TestCase):
             with self.subTest(text=text):
                 self.assertEqual(grounded(text, c, {"r1"}), (expected, False))
 
+    def test_a_marker_without_a_source_reads_as_a_phrase(self):
+        for text, expected in (
+            ("**Taj Mahal | Agra** — 09:45", "**Taj Mahal, Agra** — 09:45"),
+            ("- [Taj Mahal | Agra]", "- [Taj Mahal, Agra]"),
+            ("| Stay | Price |\n|---|---|\n| North | 5 |", "| Stay | Price |\n|---|---|\n| North | 5 |"),
+            ("Stay | Price\n--- | ---\nNorth | 5", "Stay | Price\n--- | ---\nNorth | 5"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(prose(text), expected)
+
     def test_references_are_read_however_the_model_spaces_them(self):
         for text, expected in (
             ("Warm [\u202fw1\u202f].", "Warm [w1]."),
@@ -116,6 +126,9 @@ class Evidence(TestCase):
             ("[ r1.1 ] costs [r1.1.price ].", "[r1.1] costs [r1.1.price]."),
             ("Lunch (s1), Walk (s2, r1.1) (w1). (note)", "Lunch ([s1]), Walk ([s2], [r1.1]) [w1]. (note)"),
             ("[Red Fort | Delhi | w1] [note] [2027]", "[Red Fort | Delhi | w1] [note] [2027]"),
+            ("- [Red Fort | Delhi | r1.1] – big", "- Red Fort [r1.1] – big"),
+            ("- **Red Fort | Delhi | [r1.1]** – big", "- **Red Fort [r1.1]** – big"),
+            ("| Red Fort | Delhi | [r1.1] |", "| Red Fort | Delhi | [r1.1] |"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(tidy(text), expected)

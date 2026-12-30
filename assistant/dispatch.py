@@ -9,7 +9,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints, ValidationError
 
-from assistant.catalog import Catalog, order, rows
+from assistant.catalog import Catalog, named_ref, order, rows
 from assistant.contracts import Inputs, Lenient, Result, explain
 from core import tracing
 from providers.provider import ProviderError, SearchesFinished, refresh_fares, search_batch
@@ -202,7 +202,7 @@ class Turn:
                             or job.refs
                         ):
                             sequence.append(
-                                self.issue("Choose existing references or fresh selections for a schedule.")
+                                self.issue("Put every stop in places: 'Name | Area | r1.2' for an earlier card, 'Name | Area | w1' for a web result.")
                             )
                             continue
                         from assistant.places import result
@@ -283,6 +283,7 @@ class Turn:
 
     def placed(self, edits):
         """An edit may name a place as a schedule does. A verified one becomes a result, with its card."""
+        edits = [dict(e, option=named_ref(o) or o) if isinstance(o := e.get("option"), str) else e for e in edits]
         named = {e["option"] for e in edits if isinstance(e.get("option"), str) and "|" in e["option"]}
         if not named or not self.enrichment or not self.shared.get("saved"):
             return edits

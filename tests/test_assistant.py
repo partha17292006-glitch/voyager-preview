@@ -3,6 +3,7 @@
 import json
 import os
 import unittest
+from uuid import uuid4
 from datetime import date
 from threading import Barrier
 from unittest.mock import patch
@@ -732,6 +733,22 @@ class Chat(unittest.TestCase):
         self.assertIn("Add to trip on its card", self.outcome(-1)[1])
         self.assertNotIn("proposal", reply["assistant"])
 
+    def test_a_result_named_like_a_web_selection_is_used_without_a_new_lookup(self):
+        reply, _, _ = self.change_day([{"op": "add_to_ideas", "option": "Fort | Delhi | r1.1"}])
+        self.assertEqual(reply["assistant"]["proposal"]["changes"][0]["title"], "Fort")
+        self.lookup.assert_called_once()
+        self.landmark_fixture()
+        places = ["Fort | Delhi | r1.1", "Red Fort | Delhi | w1"]
+        self.model.responses += [
+            {"calls": [dict(tool="itinerary", action="schedule", places=places, days=1)]},
+            "- [Fort | Delhi | r1.1] – first.",
+        ]
+        reply = self.ask(self.payload("Schedule the first one and Red Fort"))
+        self.assertEqual(reply["reply"], "- Fort – first.")
+        self.assertEqual([o["title"] for o in reply["sections"][0]["options"]], ["Fort", "Red Fort"])
+        self.assertEqual(len(reply["sections"][0]["days"][0]["visits"]), 2)
+        self.assertEqual(reply["assistant"]["notes"], [])
+
     def test_a_place_named_in_the_message_can_be_added_without_a_search(self):
         web, geo = self.landmark_fixture()
         self.model.responses.clear()  # the fixture's own search
@@ -748,7 +765,13 @@ class Chat(unittest.TestCase):
         self.assertEqual([o["title"] for s in reply["sections"] for o in s["options"]], ["Red Fort"])
         web.assert_not_called()
         geo.assert_called_once()
-        # Never a place the traveler did not name, nor one the map cannot place.
+        self.trip = str(uuid4())  # a new chat
+        # A place named in an earlier reply was seen by the traveler too.
+        self.model.responses += ["Try the Red Fort in Delhi.", edit("Red Fort | Delhi"), "Ready."]
+        self.ask(self.payload("one idea for the morning?"))
+        reply = self.ask(dict(self.payload("ok add it at 9"), attachment=attachment))
+        self.assertEqual([c["title"] for c in reply["assistant"]["proposal"]["changes"]], ["Red Fort"])
+        # Never a place nobody named in this chat, nor one the map cannot place.
         self.model.responses += [edit("Lotus Temple | Delhi"), "I could not place it."]
         reply = self.ask(dict(self.payload("add something nice at 9"), attachment=attachment))
         self.assertNotIn("proposal", reply["assistant"])

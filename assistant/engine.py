@@ -7,7 +7,7 @@ from time import monotonic
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from assistant.catalog import Catalog, grounded, rows, tidy
+from assistant.catalog import Catalog, grounded, prose, rows, tidy
 from assistant.context import active
 from assistant.contracts import Inputs
 from assistant.dispatch import Turn, handlers, outline
@@ -158,7 +158,8 @@ def run_turn(state, supervisor, history, timezone):
         tracing.event(None, "Used shared day", "done", kind="step", count=len(inputs.attached["items"]))
     prior = memory.get("dialogue", [])
     user = next(dialogue(state["messages"][-1:], 4000))
-    turn.enrichment = Enrichment(research, " ".join([user.content, *(inputs.attached.get("destinations") or [])]))
+    named = [user.content, *(text for _, text in prior), *(inputs.attached.get("destinations") or [])]
+    turn.enrichment = Enrichment(research, " ".join(named), catalog)
     prompt = supervisor.instructions + f"\nToday is {inputs.today} ({timezone})."
     if inputs.attached:
         prompt += (
@@ -254,7 +255,7 @@ def run_turn(state, supervisor, history, timezone):
             known=known,
             items={i["id"]: i["title"] for i in inputs.attached.get("items", [])},
         )
-    reply, citations = research.citations(reply)
+    reply, citations = research.citations(prose(reply))
     links.update(citations)
     if research.failed and (turn.shown or research.pages):
         facts.append("Some web lookups could not be completed.")

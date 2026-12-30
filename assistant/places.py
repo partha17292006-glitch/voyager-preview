@@ -552,6 +552,9 @@ def draft_days(options, dates, gaps_by_day, matrix, buffer, base):
 
 
 def schedule(job, ctx):
+    if job.action == "schedule" and (job.replace_ref or "").startswith("r"):
+        # A stop of a drafted plan, not of the trip: the new list already leaves it out.
+        job = job.model_copy(update={"replace_ref": None})
     items = attached_items(ctx)
     target = items.get(job.replace_ref, {})
     if job.action == "revise" and not job.replace_ref:

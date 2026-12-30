@@ -118,7 +118,7 @@ A replay with fixed web selections and live map and photo requests returned all 
 
 | Priority | Open issue | How to decide it is resolved |
 |---|---|---|
-| 1 | Fresh recommendations can skip search. Prior results can also make zero API calls legitimate. The current prompt was tested live mainly on NVIDIA. A run on the main Groq model is **pending**. | Run the [32 evaluation scenarios](../evaluation/assistant_cases.py) and two alternate phrasings each on both configured models. Review tool steps, reused evidence and answers together. Target zero blockers on known discovery cases and at least 95% success on unseen phrasings. |
+| 1 | Fresh recommendations can skip search. Prior results can also make zero API calls legitimate. The current prompt was tested live mainly on NVIDIA. On the main Groq model only two chats ran before its daily limit, and their fixes were rechecked on NVIDIA only. | Run the [32 evaluation scenarios](../evaluation/assistant_cases.py) and two alternate phrasings each on both configured models. Review tool steps, reused evidence and answers together. Target zero blockers on known discovery cases and at least 95% success on unseen phrasings. |
 | 2 | A statewide sample can favor local parks and markets over major sights. Some places get no card when neither the map nor Wikipedia has that exact name. Ratings, hours and photos may be missing. | Compare several regions against human-reviewed shortlists. Measure coverage, relevance to interests and geographic variety. Require evidence before claiming popularity, opening hours or matching a photo to a property. |
 | 3 | Prose can introduce unsupported facts even when one reference is valid. | Test mixed places, stays, flights and routes with deliberately mismatched names, dates and prices. Compare each claim with its actual result. |
 | 4 | Groq's free tier allows about 100 requests a day, roughly 50 messages for all users together. SerpApi has no searches left until 3 January 2027, so live flights and hotel prices were not tested. Provider failures can still interrupt a turn. | Measure calls, tokens, latency, failures and partial results by intent. Test flights and hotel prices live once searches return. |
@@ -139,6 +139,18 @@ Live runs of one [runner](../evaluation/assistant_run.py) on Groq, with simulate
 | 29 December, original code | 22 messages, 96,933 tokens, 7 rejected tool requests, 5 replies that failed the traveler, 9 partial and 1 error status. Saved in `output/assistant_baseline_20261229.jsonl`. |
 | 30 December, after the loop, reply, status, error and place fixes | 27 messages in 25 finished conversations, 126,499 tokens, 54 requests, 0 rejected requests, 0 model failures, 25 complete and 2 partial. It stopped at Groq's limit of 100 requests a day. Saved in `output/assistant_after_20261230.jsonl`. |
 
-The later prompt and `edit_trip` change has been tested live mainly on NVIDIA. The run on the main Groq model is pending. NVIDIA live chats had 5 timeouts in 116 requests while several chats ran in parallel.
+| 30 December, after the prompt and `edit_trip` change, real web and map search | Two chats finished: 6 messages, 17 requests, all 6 replies complete. The visa message was partial and 4 flight and Hinglish messages failed, all from the daily limit with the backup models turned off. |
+
+That last run showed five faults, now fixed with general changes and rechecked on NVIDIA:
+
+- An earlier result written as `Name | Area | r1.2` was refused, which cost extra searches. It now works in edits, schedules and replies, also mixed with web results.
+- A second name in brackets, such as "Hawa Mahal (Palace of Winds)", hid the card.
+- Raw text such as `Jantar Mantar | Jaipur` could appear in a reply.
+- Swapping a stop in a drafted plan could end by asking for dates.
+- A place named in an earlier reply needed a new search before it could be added.
+
+Still seen: the Groq model once wrote "Added to your Ideas list" before Apply was pressed, and marked activities such as "Lunch at a rooftop café" as places. The prompt now asks it to keep such words outside the marker, which has not been rechecked on Groq.
+
+NVIDIA live chats had 5 timeouts in 116 requests while several chats ran in parallel.
 
 For future entries, record the user-visible symptom, the trace evidence, the reproduced cause, what changed, the test that proves it and any remaining limitation. Use synthetic examples and omit credentials, private chats and account identifiers.

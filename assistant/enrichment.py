@@ -8,6 +8,7 @@ from unicodedata import category, normalize
 from pydantic import ValidationError
 
 from assistant import discovery
+from assistant.catalog import MARKER, named_ref
 from core import tracing
 from providers.provider import ProviderError
 from trips.models import Photo
@@ -15,12 +16,8 @@ from trips.places import landmark_photos
 
 
 # An explicit annotation in the model response, never a parser for traveler messages.
-PICK = re.compile(
-    r"(\[|\*\*|^(?:[ \t]*(?:[-*]|\d+[.)])\s+)?)"
-    r"([^\[\]|\n*]{1,150})\|([^\[\]|\n*]{1,150})\|[ \t\u202f\u00a0]*"
-    r"\[?(w\d+)\b\]?\]?(\*\*)?",
-    re.MULTILINE,
-)
+PICK = re.compile(MARKER % r"w\d+", re.MULTILINE)
+ALIAS = re.compile(r"\s*[(（][^()（）]*[)）]$")  # "Hawa Mahal (Palace of Winds)": maps know the main name
 LIMIT = 12
 
 
@@ -45,16 +42,26 @@ def parallel(fn, values):
 
 
 class Enrichment:
-    def __init__(self, research, user_text):
+    def __init__(self, research, user_text, catalog=None):
         self.research = research
+        self.catalog = catalog
         self.user_text = user_text
         self.points = {}
+
+    def held(self, value):
+        """The place already found that a selection points at with r1.2 instead of a web source."""
+        ref = named_ref(value)
+        try:
+            option = self.catalog.option(ref) if self.catalog and ref else None
+        except KeyError:
+            return None
+        return option if getattr(option, "kind", None) == "activity" else None
 
     def select(self, value):
         parts = [" ".join(part.strip("[] ").split()) for part in value.strip().strip("[]").split("|")]
         if len(parts) not in (2, 3):
             return None
-        name, area = parts[:2]
+        name, area = ALIAS.sub("", parts[0]) or parts[0], parts[1]
         if any(not words(p) or len(p) > 150 or tracing.SECRET.search(p) for p in (name, area)):
             return None
         if len(parts) == 2:
@@ -78,6 +85,10 @@ class Enrichment:
         with tracing.step(None, "Enrich places", kind="tool", requested=len(selections)) as trace:
             picks, missed = {}, []
             for value in selections:
+                if option := self.held(value):
+                    self.points[option.id, ""] = option
+                    picks[option.id, ""] = option.title, "", option.guide_urls
+                    continue
                 pick = self.select(value)
                 if not pick:
                     missed.append(" ".join(value.strip().strip("[]").split("|")[0].strip("[] ").split()))

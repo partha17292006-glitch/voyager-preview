@@ -158,6 +158,7 @@ class PlacesTests(unittest.TestCase):
         self.assertEqual([d.activity_ids for d in value.sections[0].days], [["garden", "near"], ["far"]])
         from assistant.catalog import visible
 
+        self.assertEqual(itinerary(Itinerary(action="schedule", days=2, replace_ref="r1.2"), ctx), value)
         value = itinerary(Itinerary(action="schedule", days=1, pace="relaxed"), ctx)
         self.assertEqual(value.facts["unscheduled"], [], "a chosen stop is dropped only for lack of time")
         self.assertEqual([v.start for v in value.sections[0].days[0].visits][0], "09:45")

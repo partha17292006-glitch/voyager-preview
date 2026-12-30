@@ -197,7 +197,7 @@ flowchart TD
     Store --> Later["Follow-up scheduling or route request"]
 ```
 
-A selected recommendation uses `[Name | Area | w1]` inside ordinary prose. The app renders the name and citation. A plain `[w1]` is only a citation. The source ID must belong to the current turn. The name must appear in the cited source or another source from the same turn. The area is the actual location of that stop, which can differ from the traveler's starting city. When several map entries share the name, the best-known one or the only sight among them is used, or one spot if all lie within 1 km. Otherwise there is no map card. Unmatched places stay as text, a note names them, and coordinates are never invented.
+A selected recommendation uses `[Name | Area | w1]` inside ordinary prose. The app renders the name and citation. A plain `[w1]` is only a citation. The source ID must belong to the current turn. The name must appear in the cited source or another source from the same turn. A second name in brackets is ignored for the lookup. In a tool call, `r1.2` in place of the source ID points at an earlier card. The area is the actual location of that stop, which can differ from the traveler's starting city. When several map entries share the name, the best-known one or the only sight among them is used, or one spot if all lie within 1 km. Otherwise there is no map card. Unmatched places stay as text, a note names them, and coordinates are never invented.
 
 The lookup budget covers up to 12 selected places per turn. Repeated identities share work. Verification uses Geoapify, then Wikipedia. Photo matching uses a title and geographic check against Wikimedia. A missing photo does not remove an otherwise verified card.
 
@@ -456,7 +456,7 @@ An attached day can include up to 30 visible items with times, status and availa
 
 > “Save the second attraction to Ideas.”
 
-With a day shared and the second attraction identified as `r1.2`, the supervisor can make this `edit_trip` call. No new travel search is needed. An edit can also name a place, such as `Hawa Mahal | Jaipur`, when the traveler named it or a source this turn does. It goes through the same map check as a schedule. The result says ready with the changes, or gives a plain reason the model can act on. Nothing is saved until the traveler presses **Apply**.
+With a day shared and the second attraction identified as `r1.2`, the supervisor can make this `edit_trip` call. No new travel search is needed. An edit can also name a place, such as `Hawa Mahal | Jaipur`, when it was already named in this chat or a source this turn names it. It goes through the same map check as a schedule. The result says ready with the changes, or gives a plain reason the model can act on. Nothing is saved until the traveler presses **Apply**.
 
 ```json
 {"edits": [{"op": "add_to_ideas", "option": "r1.2"}]}
