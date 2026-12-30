@@ -151,6 +151,8 @@ That last run showed five faults, now fixed with general changes and rechecked o
 
 Still seen: the Groq model once wrote "Added to your Ideas list" before Apply was pressed, and marked activities such as "Lunch at a rooftop café" as places. The prompt now asks it to keep such words outside the marker, which has not been rechecked on Groq.
 
+**Plan changes, 30 December.** A drafted plan is now changed stop by stop (`plan`, `replace_ref`, `remove`, `day`), and the code keeps the rest. Earlier the model saw only the first four stops of a plan in the next message and rebuilt it from memory. `for_trip` turns a schedule into a change the traveler can apply. Results are in Step 12 of [PLAN.md](../PLAN.md). Still open: names spelled differently from the map ("Bagore ki Haveli", "Saheliyon Ki Bari") get no match, and a turn that runs out of time loses a trip change that was already prepared.
+
 NVIDIA live chats had 5 timeouts in 116 requests while several chats ran in parallel.
 
 For future entries, record the user-visible symptom, the trace evidence, the reproduced cause, what changed, the test that proves it and any remaining limitation. Use synthetic examples and omit credentials, private chats and account identifiers.

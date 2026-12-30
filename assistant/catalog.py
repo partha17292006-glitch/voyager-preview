@@ -182,13 +182,15 @@ class Catalog:
         record = self.entries[ref]
         view = self.read(ref, True)
         shown = rows(view)
+        # A drafted plan is changed stop by stop, so the model must see every one.
+        n = max(n, min(12, sum(len(d.activity_ids) for s in view.sections for d in s.days)))
         ids = {o.id: f"{ref}.{i}" for i, o in enumerate(shown[:n], 1) if hasattr(o, "id")}
         return dict(
             source_ref=ref,
             tool=record["tool"],
             status=view.status,
             as_of=record["at"],
-            message=view.message[:260],
+            message=view.message[:500],
             # Web guide links are for the UI. Keep their URLs out of the model context. An old result's
             # edit preview names stops (s1) of the day shared then, so it is not offered again.
             facts=shorten(
@@ -210,11 +212,11 @@ class Catalog:
                             "end": v.end,
                             "provisional": v.provisional,
                         }
-                        for v in d.visits[:5]
+                        for v in d.visits[:12]
                     ],
                 )
                 for s in view.sections
-                for d in s.days[:5]
+                for d in s.days[:14]
             ],
         )
 
@@ -235,9 +237,12 @@ CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
 
 
 def named_ref(value):
-    """The result a "Name | Area | r1.2" selection points at, or None."""
-    m = KNOWN.fullmatch(value.strip())
-    return m and m[4]
+    """The result a "Name | Area | r1.2" or bare "r1.2" selection points at, or None."""
+    value = value.strip()
+    if m := KNOWN.fullmatch(value):
+        return m[4]
+    m = re.fullmatch(r"\[?(r\d+\.\d+)\]?", value)
+    return m and m[1]
 
 
 def tidy(text):

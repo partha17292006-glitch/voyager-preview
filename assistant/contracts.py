@@ -72,6 +72,7 @@ class Inputs(BaseModel):
     today: date
     attached: dict = Field(default_factory=dict)
     previous: Result | None = None  # resolved source_ref, narrowed to refs if provided
+    plan: Result | None = None  # the drafted plan this schedule changes
 
     def day(self, value: When) -> date:
         from datetime import timedelta

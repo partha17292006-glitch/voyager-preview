@@ -241,6 +241,8 @@ flowchart TD
     classDef warn fill:#FFF0DA,stroke:#B66D20,color:#6B380C
 ```
 
+A drafted plan is changed by naming `plan` (such as `r2`) with `replace_ref`, `remove` or new `places` and a `day`. Every other stop keeps its day, and each day is timed again. Another number of days is a new schedule. With `for_trip` and a shared day, the scheduled visits become a change the traveler can apply. Without it, the result says that the trip is unchanged.
+
 **Scheduling rules.** A schedule covers 1–14 days. Dates may be omitted for a draft. A replacement stays on its shared day. The scheduler considers 12 candidates, assumes a 90-minute visit, and fits every chosen stop there is time for, spread evenly over the days. Pace sets the free minutes before each stop: 45 relaxed, 15 balanced, 5 packed, unless the request gives a buffer. It prioritizes stops that cannot fit later and favors shorter feasible transfers. This heuristic cannot guarantee a global optimum.
 
 Each visit in the model preview carries its option reference when visible. Stops that do not fit remain under **Unscheduled stops**, and a note names them. Unverified names never become saved stops.

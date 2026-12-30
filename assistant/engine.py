@@ -60,7 +60,9 @@ def tool_text(report):
                 }
                 for k, v in result.get("options", {}).items()
             }
-            result.pop("days", None)
+    for result in report.get("results", []):
+        if len(compact(report)) > 5200:
+            result.pop("days", None)  # after every option's details: a plan is changed by its days
     if len(compact(report)) > 6400:
         for result in report.get("results", []):
             result.pop("facts", None)

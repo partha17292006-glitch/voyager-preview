@@ -164,6 +164,45 @@ New offline test through the real app: Delhi highlights, keep two, fit them befo
 Original text of the step:
 Rerun the baseline. Then shorten `prompt.py` so it describes the assistant and what each tool is good for, with no step-by-step scripts. Try `GROQ_REASONING_EFFORT=medium` before adding text. Keep a change only if the results improve.
 
+### Step 12 · Three plan-editing fixes (approved by Partha, 30 December)
+
+**Restore point.** Local tag `before-plan-fixes` (`d87c9c6`). Partha must be able to return to it. If the live chats get worse, revert the Step 12 commit with `git revert`.
+
+**Goal.** Changing a plan or a shared day works without the model rebuilding it from memory. The model decides what the traveler wants. Code only carries it out and says what happened. No phrase lists, no question types, no guessing of intent in code.
+
+**12a · Inputs that make sense are accepted.**
+- `places` also accepts a bare `r1.2` (or `[r1.2]`), as `Name | Area | r1.2` already works. Change `named_ref` in `assistant/catalog.py`. The reply cleanup in `tidy` must not change.
+- `refs` (r-references) and `places` in one schedule are merged into `places`, refs first, in `prepare` in `assistant/dispatch.py`. `source_ref` with `places` is still refused, with a message that names the valid choice.
+
+**12b · Draft or trip change, chosen by the model.**
+- New optional `Itinerary` field `for_trip: bool = False`: true when the traveler wants their own trip changed, false when exploring.
+- With `for_trip` and a shared day: a schedule with no `on` is dated on the shared day, also when `days` is given. Every scheduled visit becomes an `add` in `facts["preview"]`. Each change carries its own day, so a schedule of several days works.
+- `Turn.batch` builds the proposal in the same tool call, from the previews of this batch only, so a later schedule replaces an earlier one and never adds twice. The report then carries `ready`, `message` and `changes`, exactly as `edit_trip` does. Without a shared day it carries the existing "No trip day is shared" text.
+- Without `for_trip`, a schedule made while a day is shared says in its message that it is only a draft in this chat and the trip is unchanged.
+- When stops do not fit, the message says that a shorter `duration_minutes` or `pace` packed may fit them.
+
+**12c · Change a drafted plan and keep the rest.**
+- Cause found in code: an earlier result is shown to the model with at most 4 options (`run_turn`, `min(4, 12 // len(previous))`), and visits beyond that have `option: null`. For a result with days, show every scheduled stop, up to 12. `tool_text` must drop option details before it drops `days`.
+- New optional fields: `plan` (a drafted plan, such as `r2`), `remove` (list of its stops) and `day` (1-based plan day for added stops). `replace_ref` may name a stop of that plan. Without `plan`, it is taken from a `replace_ref` or `remove` that points at a result with days.
+- Kept stops stay on their day. A replacement goes on the day of the stop it replaces. An added stop goes on `day`, or on the day with the fewest stops. Each day is timed again on its own with `draft_days`.
+- Dates, buffer, start and end times come from the plan unless this call gives them (`model_fields_set`). `days` is ignored here: another number of days is a new schedule, and the field description says so.
+- Places already in the plan are not added twice. If a replacement has no new place, return a clear message so the model can choose again.
+- The result is a new, complete plan. Its message says that stops not named were kept. It works with `for_trip`.
+- Existing behavior for `replace_ref` with a stop of the shared day (`s1`) does not change.
+
+**12d · Say what the tool is for.** In `DESCRIPTIONS["itinerary"]`: a plan has cards and can be changed later only if it was scheduled with this tool, and one short line each for `for_trip` and `plan`. Keep it short. No example phrases from travelers.
+
+**Tests.** One or more for each bullet in 12a to 12c, including: a plan of 6 stops over 2 days where one stop is replaced and all others keep their day; removal; adding to a given day; a 5th and 6th stop visible in the next turn; `for_trip` applied through the real apply endpoint; two `for_trip` schedules in one turn apply once; `for_trip` false gives no proposal; no shared day; a booked stop is never moved.
+
+**Live check.** The same six chats as the "before" run (`output/assistant_before_plan_fixes_20261230.jsonl`: 14 messages, 8 fully right, 3 partly, 3 wrong), twice or more, Groq first with NVIDIA as backup. Keep the change only if it is not worse.
+
+**Result, 30 December: kept.** Same 14 messages, two runs each, graded by hand: 17 of 28 fully right before (3 wrong), 21 of 28 after (3 wrong). The model chooses differently each time, so this is a small sample. Almost all answers came from NVIDIA.
+- Swapping a stop, five tries on the new code: the other stops were kept every time, 2 swaps were fully right. Before, both tries lost a stop. The three misses: twice the map did not match "Bagore ki Haveli", once the 20B backup model used the wrong tool.
+- `for_trip` was never needed live: the model used `edit_trip` both times. It is proven only by offline tests.
+- The Hinglish plan now had cards both times, but the model still wrote it as text instead of scheduling it, so 12d did not do its job.
+- Wrong after: one unmatched place, one "lighter" plan that was not lighter, one turn that ran out of time after an NVIDIA timeout.
+- Added after the first run: `replace_ref` may name the whole plan.
+
 ### Step 11 · Docs
 Update `PLAN.md`, `ASSISTANT_WORKFLOWS.md` and `ASSISTANT_ISSUES.md` to match, including the motive in section 1.
 

@@ -69,11 +69,55 @@ def perform(worker, job, ctx):
         return response
 
 
+def drafted(job, catalog):
+    """The drafted plan a schedule changes, with the stops it names turned into option ids."""
+
+    def planned(ref):
+        entry = catalog.entries.get(ref)
+        return bool(entry) and any(s.get("days") for s in entry["data"]["sections"])
+
+    if (whole := (job.replace_ref or "").strip("[] ")) and "." not in whole and planned(whole):
+        job = job.model_copy(update={"plan": job.plan or whole, "replace_ref": None})  # it names the plan, not a stop
+    named = [r.strip("[] ") for r in (job.replace_ref, *job.remove) if r]
+    sources = (r.partition(".")[0] for r in named if r.startswith("r"))
+    plan = (job.plan or "").strip("[] ") or next((r for r in sources if planned(r)), None)
+    if not plan:
+        if job.remove:
+            raise ValueError("remove needs a drafted plan and its stops, such as plan r2 and remove r2.3.")
+        return job, None
+    if not planned(plan):
+        raise ValueError("plan must be a drafted schedule from this chat, such as r2.")
+
+    def stop(ref):
+        ref = ref.strip("[] ")
+        try:
+            if ref.partition(".")[0] == plan:
+                return catalog.option(ref).id
+        except KeyError:
+            pass
+        raise ValueError(f"replace_ref and remove name stops of plan {plan}, such as {plan}.1.")
+
+    update = {
+        "plan": plan,
+        "replace_ref": stop(job.replace_ref) if job.replace_ref else None,
+        "remove": [stop(r) for r in job.remove],
+    }
+    return job.model_copy(update=update), catalog.read(plan)
+
+
 def prepare(raw, tools, ctx, catalog):
     if not isinstance(raw, dict) or not isinstance(raw.get("tool"), str) or raw["tool"] not in tools:
         raise ValueError(f"tool: choose one of {', '.join(tools)}.")
     schema, worker = tools[raw["tool"]]
     job = schema.model_validate(raw)
+    plan = None
+    if job.tool == "itinerary" and job.action in ("schedule", "revise"):
+        if job.places and (cards := [r for r in job.refs if r.startswith("r")]):
+            for ref in cards:
+                catalog.option(ref)  # an unknown card is refused, not reported as an unmatched place
+            others = [r for r in job.refs if r not in cards]
+            job = job.model_copy(update={"places": cards + job.places, "refs": others})
+        job, plan = drafted(job, catalog)
     refs = [r for r in job.refs if r.startswith("r")]
     if any(r not in refs and r not in {s["id"] for s in ctx.attached.get("items", [])} for r in job.refs):
         raise KeyError("Unknown item")
@@ -113,7 +157,7 @@ def prepare(raw, tools, ctx, catalog):
             default=str,
         ).encode()
     ).hexdigest()
-    ctx.previous = previous
+    ctx.previous, ctx.plan = previous, plan
     return key, worker, job, ctx, source
 
 
@@ -166,6 +210,7 @@ class Turn:
         if batch.budget:
             self.budget, self.currency = batch.budget, batch.currency
         pending, sequence = {}, []
+        for_trip, planned = set(), []  # this batch's schedules that change the trip
         with ThreadPoolExecutor(max_workers=4) as pool:
             for call in batch.calls:
                 try:
@@ -202,7 +247,10 @@ class Turn:
                             or job.refs
                         ):
                             sequence.append(
-                                self.issue("Put every stop in places: 'Name | Area | r1.2' for an earlier card, 'Name | Area | w1' for a web result.")
+                                self.issue(
+                                    "Put every stop in places, without source_ref: 'r1.2' or 'Name | Area | r1.2' "
+                                    "for an earlier card, 'Name | Area | w1' for a web result."
+                                )
                             )
                             continue
                         from assistant.places import result
@@ -221,6 +269,8 @@ class Turn:
                     else:
                         pending[key] = job, source, pool.submit(copy_context().run, perform, worker, job, ctx)
                 sequence.append(key)
+                if getattr(job, "for_trip", False) and job.action in ("schedule", "revise"):
+                    for_trip.add(key)
         results = []
         for key in sequence:
             if isinstance(key, dict):
@@ -249,6 +299,8 @@ class Turn:
             ref = self.keys[key]
             if ref not in self.shown:
                 self.shown.append(ref)
+            if key in for_trip and ref not in planned:
+                planned.append(ref)
             preview = self.catalog.preview(ref, 12 // len(sequence))
             tool, status = preview["tool"], preview["status"]
             self.failed |= status in ("error", "partial")
@@ -268,12 +320,16 @@ class Turn:
         if quota := search_batch.get():
             left["live_searches"] = quota.left
         report = {"results": results, "draft": self.summary, "left": left}
-        if batch.edits:
-            from assistant.edits import preview
+        if batch.edits or for_trip:
+            from assistant.edits import NO_DAY, preview, previewed
 
             # Built now so the model can correct it. The turn's proposal is this same result.
-            self.edits = self.placed(batch.edits)
-            self.proposal = preview(self, self.shared, {*self.previous, *self.shown})
+            self.edits = self.placed(batch.edits) + [e for ref in planned for e in previewed(self.catalog, ref)]
+            if self.edits:
+                self.proposal = preview(self, self.shared, {*self.previous, *self.shown})
+            else:
+                note = "Nothing was scheduled, so there is no trip change."
+                self.proposal = None, note if self.shared.get("saved") else NO_DAY
             proposal, note = self.proposal
             report["ready"] = bool(proposal)
             report["message"] = note  # also when ready: nothing is saved until the traveler applies it

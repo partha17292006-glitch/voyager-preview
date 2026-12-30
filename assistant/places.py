@@ -55,6 +55,10 @@ class Itinerary(Job):
     buffer_minutes: int | None = Field(None, ge=0, le=180)
     replace_ref: Text | None = None
     require_open: bool = False
+    for_trip: bool = False
+    plan: Text | None = None
+    remove: list[Text] = Field(default_factory=list, max_length=12)
+    day: int | None = Field(None, ge=1, le=14)
 
     @field_validator("evidence", mode="before")
     @classmethod
@@ -380,7 +384,7 @@ def schedule_dates(job, ctx, items):
         if first and first != anchor_date:
             raise ValueError("The referenced trip items are on a different day. Which date should I use?")
         first = anchor_date
-    if not first and not job.days and ctx.attached.get("day"):
+    if not first and (job.for_trip or not job.days) and ctx.attached.get("day"):
         first = ctx.day(ctx.attached["day"])
     if job.end is not None:
         if not first:
@@ -551,7 +555,165 @@ def draft_days(options, dates, gaps_by_day, matrix, buffer, base):
     return plans, remaining
 
 
+def travel(job, ctx, items, gaps, active):
+    """The transfer matrix for these stops, and the point the day starts from."""
+    # Use only the candidate points and the neighboring saved stops. Never send names or addresses to routing.
+    relevant = dict.fromkeys(ref for day in gaps for gap in day for ref in (gap.after, gap.before) if ref)
+    points = {key: coords for key in relevant if (coords := discovery.point(items[key].get("coordinates")))}
+    points.update({option.id: option.coordinates for option in active if option.coordinates})
+    base = None
+    if job.anchor_ref:
+        location = scope(job, ctx)
+        base = "schedule-base"
+        if location:
+            points[base] = location.coordinates
+    # Keep matrix size bounded. Missing legs are carried through as unknown.
+    return road_matrix(dict(list(points.items())[:SCHEDULE_LIMIT])) if len(points) > 1 else {}, base
+
+
+def timetable(job, ctx, options, plans, left, buffer, *, note="", target=None, attribution=False):
+    """Describe timed days, and list them as trip changes when that was asked."""
+    window = {
+        k: v for k in ("start_time", "end_time", "window_minutes") if (v := getattr(job, k)) is not None
+    }
+    facts = {
+        "buffer_minutes": buffer,
+        "assumed_visit_minutes": None if job.duration_minutes else 90,
+        **({"window": window} if window else {}),
+        "unscheduled": [
+            {"id": option.id, "title": option.title, "reason": "No slot within the supplied constraints"}
+            for option in left[:SCHEDULE_LIMIT]
+        ],
+        "undated": all(plan.on_date is None for plan in plans),
+        "weekly_hours_only": True,
+        "verified": False,
+    }
+    shorter = " A shorter duration_minutes or pace packed may fit them." if left else ""
+    visits = [(plan, visit) for plan in plans for visit in plan.visits]
+    if not visits:
+        message = "The selected visits do not fit the available time after known travel, buffers and hours."
+        return result(
+            "empty", note + message + shorter, options, days=plans, facts=facts, attribution=attribution
+        )
+    message = "Draft in local time. The schedule includes travel where available and a buffer for each visit."
+    if any(visit.provisional for _, visit in visits):
+        message += " Check opening hours and transfers before relying on these times."
+    if left:
+        message += " Some stops did not fit or were beyond the scheduling limit." + shorter
+    shared = ctx.attached.get("day")
+    if target or (job.for_trip and shared):
+        changes = [{"op": "move_to_ideas", "item_ref": job.replace_ref}] if target else []
+        changes += [
+            {
+                "op": "add",
+                "result_ref": visit.activity_id,
+                "day": plan.on_date.isoformat(),
+                "start": visit.start,
+                "end": visit.end,
+            }
+            for plan, visit in (visits if job.for_trip else visits[:1])
+        ]
+        facts["preview"] = {
+            "day": visits[0][0].on_date.isoformat(),
+            "changes": changes,
+            "cost_delta": None,
+            "warnings": ["Entry price and day-specific opening hours are unchecked."],
+        }
+        if target:
+            message = f"Draft replacement for {target['title']}. " + message
+    elif shared:
+        message += " This is only a draft in this chat; the trip is unchanged."
+    return result(
+        "partial" if left or any(visit.provisional for _, visit in visits) else "ok",
+        note + message,
+        options,
+        days=plans,
+        facts=facts,
+        attribution=attribution,
+    )
+
+
+def replan(job, ctx):
+    """Change a drafted plan and keep the rest: each day is timed again on its own."""
+    old = ctx.plan
+    days = [d for section in old.sections for d in section.days]
+    cards = {o.id: o for section in old.sections for o in section.options}
+    if job.day and job.day > len(days):
+        return result("needs_input", f"That plan has {len(days)} days. Which of them should the stop go on?")
+    removed = {*job.remove, job.replace_ref}
+    stops = [[cards[k] for k in d.activity_ids] for d in days]
+    scheduled = [o for day in stops for o in day]
+    new = []
+    for option in unique(previous_places(ctx)):
+        if len(unique([*scheduled, *new, option])) > len(unique([*scheduled, *new])):
+            new.append(option)
+    spot = next(
+        ((i, n) for i, day in enumerate(stops) for n, o in enumerate(day) if o.id == job.replace_ref), None
+    )
+    if job.replace_ref and not new:
+        return result(
+            "needs_input",
+            "The replacement is missing or already in the plan. Which other place should go there?",
+        )
+    kept = [[o for o in day if o.id not in removed] for day in stops]
+    extra = list(new)
+    if spot:
+        i, n = spot
+        kept[i].insert(sum(o.id not in removed for o in stops[i][:n]), extra.pop(0))
+    for option in extra:
+        i = job.day - 1 if job.day else min(range(len(kept)), key=lambda day: len(kept[day]))
+        kept[i].append(option)
+    if job.duration_minutes is not None:
+        kept = [[o.model_copy(update={"visit_minutes": job.duration_minutes}) for o in day] for day in kept]
+
+    saved = old.facts.get("window", {})
+    job = job.model_copy(
+        update={**{k: v for k, v in saved.items() if k not in job.model_fields_set}, "replace_ref": None}
+    )
+    dates = [d.on_date for d in days]
+    first = job.on
+    if first is None and job.for_trip and not any(dates):
+        first = ctx.attached.get("day")
+    if first is not None:
+        dates = [ctx.day(first) + timedelta(days=i) for i in range(len(days))]
+    buffer = job.buffer_minutes
+    if buffer is None:
+        planned = None if "pace" in job.model_fields_set else old.facts.get("buffer_minutes")
+        buffer = FREE_MINUTES[job.pace] if planned is None else planned
+
+    items = attached_items(ctx)
+    gaps = [available_gaps(job, date_, items) for date_ in dates]
+    active = [o for day in kept for o in day]
+    matrix, base = travel(job, ctx, items, gaps, active)
+    plans, left = [], []
+    for index, (day, date_, slots) in enumerate(zip(kept, dates, gaps), 1):
+        (plan,), over = draft_days(day, [date_], [slots], matrix, buffer, base)
+        plan.day = index
+        plans.append(plan)
+        left += over
+    # Stops that never fitted stay listed, unless this call dealt with them.
+    listed = {o.id for o in [*scheduled, *active]} | removed
+    waiting = [
+        cards[row["id"]]
+        for row in old.facts.get("unscheduled", [])
+        if row["id"] in cards and row["id"] not in listed
+    ]
+    options = [*active, *waiting]
+    note = "Stops not named were kept on their days. "
+    if any(o in scheduled for o in left):
+        note = "Stops not named kept their days, except any that no longer fit. "
+    if not options:
+        return result("empty", "No stops are left in this plan.", days=plans)
+    sections = [*old.sections, *(ctx.previous.sections if ctx.previous else [])]
+    attribution = any(s.source_url == discovery.GEOAPIFY for s in sections)
+    return timetable(
+        job, ctx, options, plans, [*left, *waiting], buffer, note=note, attribution=attribution
+    )
+
+
 def schedule(job, ctx):
+    if ctx.plan:
+        return replan(job, ctx)
     if job.action == "schedule" and (job.replace_ref or "").startswith("r"):
         # A stop of a drafted plan, not of the trip: the new list already leaves it out.
         job = job.model_copy(update={"replace_ref": None})
@@ -574,68 +736,12 @@ def schedule(job, ctx):
     if not any(gaps):
         return result("empty", "The existing trip items fill the requested window.", options)
 
-    # Use only the candidate points and the neighboring saved stops. Never send names or addresses to routing.
-    relevant = dict.fromkeys(ref for day in gaps for gap in day for ref in (gap.after, gap.before) if ref)
-    points = {key: coords for key in relevant if (coords := discovery.point(items[key].get("coordinates")))}
     active = options[:SCHEDULE_LIMIT]
-    points.update({option.id: option.coordinates for option in active if option.coordinates})
-    base = None
-    if job.anchor_ref:
-        location = scope(job, ctx)
-        base = "schedule-base"
-        if location:
-            points[base] = location.coordinates
-    # Keep matrix size bounded. Missing legs are carried through as unknown.
-    matrix = road_matrix(dict(list(points.items())[:SCHEDULE_LIMIT])) if len(points) > 1 else {}
+    matrix, base = travel(job, ctx, items, gaps, active)
     buffer = job.buffer_minutes if job.buffer_minutes is not None else FREE_MINUTES[job.pace]
     plans, left = draft_days(active, dates, gaps, matrix, buffer, base)
     left.extend(options[SCHEDULE_LIMIT:])
-    facts = {
-        "buffer_minutes": buffer,
-        "assumed_visit_minutes": None if job.duration_minutes else 90,
-        "unscheduled": [
-            {"id": option.id, "title": option.title, "reason": "No slot within the supplied constraints"}
-            for option in left[:SCHEDULE_LIMIT]
-        ],
-        "undated": all(date_ is None for date_ in dates),
-        "weekly_hours_only": True,
-        "verified": False,
-    }
-    if any(plan.visits for plan in plans):
-        message = (
-            "Draft in local time. The schedule includes travel where available and a buffer for each visit."
-        )
-        if any(visit.provisional for plan in plans for visit in plan.visits):
-            message += " Check opening hours and transfers before relying on these times."
-        if left:
-            message += " Some stops did not fit or were beyond the scheduling limit."
-        if target:
-            plan = plans[0]
-            visit = plan.visits[0]
-            facts["preview"] = {
-                "day": plan.on_date.isoformat(),
-                "changes": [
-                    {"op": "move_to_ideas", "item_ref": job.replace_ref},
-                    {"op": "add", "result_ref": visit.activity_id, "start": visit.start, "end": visit.end},
-                ],
-                "cost_delta": None,
-                "warnings": ["Entry price and day-specific opening hours are unchecked."],
-            }
-            message = f"Draft replacement for {target['title']}. " + message
-        return result(
-            "partial" if left or any(v.provisional for p in plans for v in p.visits) else "ok",
-            message,
-            options,
-            days=plans,
-            facts=facts,
-        )
-    return result(
-        "empty",
-        "The selected visits do not fit the available time after known travel, buffers and hours.",
-        options,
-        days=plans,
-        facts=facts,
-    )
+    return timetable(job, ctx, options, plans, left, buffer, target=target)
 
 
 def itinerary(job: Itinerary, ctx: Inputs) -> Result:

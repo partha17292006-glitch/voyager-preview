@@ -27,6 +27,7 @@ UNSHARED = (
     "To save a place or stay, use Add to trip on its card and choose a day or Ideas. "
     "To let the chat change a day, open it in My trips and choose Ask about this day."
 )
+NO_DAY = "No trip day is shared with the chat. " + UNSHARED
 REFERENCE = re.compile(r"[rs]\d{1,4}(\.\d{1,4})?")  # safe to repeat back
 
 
@@ -101,6 +102,27 @@ def to_item(o, day, start=None, end=None):
     )
 
 
+def previewed(catalog, ref):
+    """The edits one result proposes."""
+    result = catalog.read(ref, True)
+    change = result.facts.get("preview")
+    if not change:
+        return []
+    ids = {o.id: f"{ref}.{i}" for i, o in enumerate(rows(result), 1) if hasattr(o, "id")}
+    return [
+        dict(
+            op="add",
+            option=ids[move["result_ref"]],
+            day=move.get("day") or change["day"],
+            start=move["start"],
+            end=move["end"],
+        )
+        if move["op"] == "add"
+        else dict(op="move_to_ideas", item=move["item_ref"])
+        for move in change["changes"]
+    ]
+
+
 def _plan(turn, shared):
     edits = list(turn.edits)
     if not edits:
@@ -115,22 +137,8 @@ def _plan(turn, shared):
             )
         for ref in turn.shown:
             result = turn.catalog.read(ref, True)
-            change = result.facts.get("preview")
-            if change:
-                for move in change["changes"]:
-                    if move["op"] == "add":
-                        n = next(i for i, o in enumerate(rows(result), 1) if o.id == move["result_ref"])
-                        edits.append(
-                            dict(
-                                op="add",
-                                option=f"{ref}.{n}",
-                                day=change["day"],
-                                start=move["start"],
-                                end=move["end"],
-                            )
-                        )
-                    else:
-                        edits.append(dict(op="move_to_ideas", item=move["item_ref"]))
+            if change := previewed(turn.catalog, ref):
+                edits.extend(change)
             elif turn.draft:
                 for section in result.sections:
                     ids = {o.id: f"{ref}.{i}" for i, o in enumerate(rows(result), 1) if hasattr(o, "id")}
@@ -148,7 +156,7 @@ def _plan(turn, shared):
 def preview(turn, shared, allowed):
     saved = shared.get("saved")
     if not saved:
-        return None, "No trip day is shared with the chat. " + UNSHARED if turn.edits else ""
+        return None, NO_DAY if turn.edits else ""
     try:
         edits = _plan(turn, shared)
         if not edits:
