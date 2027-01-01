@@ -10,7 +10,6 @@ Snapshot prepared 18 December 2026. The route engine loads both JSON files offli
 
 Optional road data comes from [openrouteservice](https://openrouteservice.org/) using [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-- `rail_hubs.json` holds Indian stations with coordinates and the order in which old trains stop at them, from [datameet/railways](https://github.com/datameet/railways) (CC0, last changed August 2016). It only chooses where to search and is never shown as a timetable. Rebuild it with `python scripts/build_rail_hubs.py stations.json schedules.json`.
-
-- `rail_hubs.json` also holds `minutes`, the running time of each train from its first to its last kept stop, or 0 when the old times are missing or impossible.
+- `rail_hubs.json` holds Indian stations with coordinates, from [datameet/railways](https://github.com/datameet/railways) (CC0, last changed August 2016). It only finds a station by its code when the timetable is not installed. Rebuild it with `python scripts/build_rail_hubs.py stations.json schedules.json`.
+- `timetable.json` (not in Git) holds train times and running days from [RailGrid India](https://github.com/134shubhamyadav/railgrid-india), snapshot of 15 December 2026. No open licence is confirmed, so never commit or ship it. Build it with `python -m scripts.build_timetable`.
 - `air_routes.json` holds pairs of airports in `airports.json` with a direct flight, from [OpenFlights](https://openflights.org/data). The route data is as of June 2014 and is under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). This derived file is under the same licence. It only decides where to look and is never shown as a timetable. Rebuild it with `python scripts/build_air_routes.py routes.dat`.

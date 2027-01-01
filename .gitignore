@@ -15,3 +15,4 @@ __pycache__/
 venv/
 node_modules/
 output/
+/data/timetable.*

@@ -118,13 +118,18 @@ def cab_only(form: TravelForm, drive: Drive | None, now: datetime) -> RouteOptio
 
 
 def _train_part(form, service):
-    """(low, high, sure, labels, details) for a train, or the reason it cannot be taken."""
+    """(low, high, sure, labels, details, estimated, seats) for a train, or the reason it cannot be taken."""
     if cancelled(service):
         return "cancelled"
     choice = train_choice(service, form)
     if choice is None:
         return "no seats in your class" if form.train_class else "no seats"
     option, low, high, seats = choice
+    if seats == "unchecked":
+        # The class asked for stays first in its line, where a route is matched against it
+        fare = f"{form.train_class}, fare not checked" if form.train_class else "Fare not checked"
+        details = [f"{service.number} {service.name}", fare, "Seats not checked"]
+        return None, None, False, ["Fare not checked"], details, False, seats
     labels = {"waiting": ["Waiting list"], "unknown": ["Seats not known"],
               "few": [f"Only {seat_count(option.text)} seats left"], "yes": []}[seats]
     if option.status == "RAC":
@@ -136,7 +141,7 @@ def _train_part(form, service):
     details = [f"{service.number} {service.name}", f"{option.code}, {fare}", seat_text or "Seats not known"]
     if option.updated:
         details.append(f"Fare updated {option.updated:%d %b %Y, %H:%M}")
-    return low, high, seats == "yes", labels, details, option.estimated
+    return low, high, seats == "yes", labels, details, option.estimated, seats
 
 
 def _flight_part(service):
@@ -144,7 +149,7 @@ def _flight_part(service):
     details = [f"{service.number} {service.name}", stops]
     if service.quoted_at:
         details.append(f"Price quoted {service.quoted_at:%d %b %Y, %H:%M}")
-    return service.price, service.price, True, [], details, False
+    return service.price, service.price, True, [], details, False, ""
 
 
 @dataclass(frozen=True)
@@ -173,11 +178,11 @@ def _ride(form, service):
     part = _train_part(form, service) if train else _flight_part(service)
     if isinstance(part, str):
         return part
-    low, high, sure, labels, details, estimated = part
+    low, high, sure, labels, details, estimated, seats = part
     leg = Leg(mode=service.kind, start_name=service.start_name, end_name=service.end_name,
               start=service.departure, end=service.arrival,
               minutes=int((service.arrival - service.departure).total_seconds() // 60), km=None,
-              low=low, high=high, estimated=estimated, details=details, link=service.link)
+              low=low, high=high, estimated=estimated, details=details, link=service.link, seats=seats)
     needs = ((limits.TRAIN_BEFORE, limits.TRAIN_AFTER, limits.LATE_TRAIN) if train
              else (limits.FLIGHT_BEFORE, limits.FLIGHT_AFTER, limits.LATE_FLIGHT))
     return _Ride(service, leg, sure, labels, *needs)
@@ -552,8 +557,8 @@ def _unbeaten(routes):
     return kept
 
 
-def choose(routes: list[RouteOption]) -> list[RouteOption]:
-    """Up to 5 routes, cheapest first. An unknown price counts as the dearest, never as free."""
+def choose(routes: list[RouteOption], most=limits.SHOWN) -> list[RouteOption]:
+    """Up to `most` routes, cheapest first. An unknown price counts as the dearest, never as free."""
     kept = _unbeaten(routes)
     ranked = sorted(kept, key=lambda route: (not route.sure, *_cheap(route)))
     seated = [route for route in ranked if route.sure]
@@ -568,11 +573,11 @@ def choose(routes: list[RouteOption]) -> list[RouteOption]:
         return sum(other.kind == route.kind for other in picked)
 
     for route in [*seated[:1], *sorted(seated, key=_fast)[:1], *daytime]:
-        if not shown(route):
+        if len(picked) < most and not shown(route):
             picked.append(route)
-    for most in (1, limits.PER_KIND):  # first the best of each kind not shown yet, then the rest
+    for per_kind in (1, limits.PER_KIND):  # first the best of each kind not shown yet, then the rest
         for route in ranked:
-            if len(picked) < limits.SHOWN and not shown(route) and of_kind(route) < most:
+            if len(picked) < most and not shown(route) and of_kind(route) < per_kind:
                 picked.append(route)
     picked.sort(key=_cheap)
     sure = [route for route in picked if route.sure]

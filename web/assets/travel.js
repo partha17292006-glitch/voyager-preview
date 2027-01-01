@@ -636,7 +636,7 @@
     }
 
     const tone = label => ["Cheapest", "Fastest"].includes(label) ? "good"
-        : /^(Waiting list|Night cab|Seats not known|Rough road estimate|Separate tickets)$|^Only \d+ seats? left$/.test(label) ? "warn" : "";
+        : /^(Waiting list|Night cab|Seats not known|Fare not checked|Rough road estimate|Separate tickets)$|^Only \d+ seats? left$/.test(label) ? "warn" : "";
 
     // mixed: some routes shown have no confirmed seat, and those can be cheaper or faster than the best confirmed one.
     function card(route, count, mixed = false) {
@@ -658,7 +658,9 @@
                 : "The train seat is not confirmed: it is on the waiting list. You may not be able to travel on it.",
             !route.labels.includes("Seats not known") ? "" : trains > 1
                 ? "We could not tell if every train on this route has seats. Check before you rely on it."
-                : "We could not tell if the train has seats. Check before you rely on it."].filter(Boolean);
+                : "We could not tell if the train has seats. Check before you rely on it.",
+            !route.labels.includes("Fare not checked") ? ""
+                : "The fare and seats were not checked. Check on IRCTC before you rely on it."].filter(Boolean);
         const details = add(el("details"), el("summary", "", "Show steps"),
             route.labels.includes("Separate tickets") ? el("p", "notice warning tickets",
                 "These are separate tickets. If the first one runs late, the next one does not wait " +

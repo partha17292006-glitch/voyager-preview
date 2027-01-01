@@ -4,6 +4,7 @@ Steps, log lines and errors never carry a typed address or its coordinates.
 """
 import logging
 from collections import Counter
+from datetime import date
 from functools import cache
 from threading import Lock
 from time import monotonic
@@ -13,7 +14,7 @@ from core import tracing, turn_limits
 from providers import railcore
 from providers.geoapify import MATRIX_CELLS
 from providers.provider import ProviderError
-from travel import combine, limits, roads
+from travel import combine, hubs, limits, roads
 from travel import flights as flight_search
 from travel.cache import TravelCache
 from travel.costs import with_estimates
@@ -124,9 +125,14 @@ class _Run:
     """The roads, fares and answer around one Search."""
     def __init__(self, form, now, sources, modes, rail_enabled, excluded_modes):
         self.form, self.now, self.sources = form, now, sources
-        self.modes, self.excluded_modes = modes, excluded_modes
-        self.rail_unchecked = "train" in modes and not rail_enabled
-        self.kinds = tuple(kind for kind in KINDS if kind in modes and not (kind == "train" and self.rail_unchecked))
+        self.modes, self.excluded_modes, self.rail_enabled = modes, excluded_modes, rail_enabled
+        self.kinds = tuple(kind for kind in KINDS if kind in modes)
+        self.timetable = None  # the date of the installed timetable
+        if "train" in self.kinds:
+            self.timetable = hubs.load()[2]
+        self.no_timetable = "train" in self.kinds and self.timetable is None
+        if self.no_timetable:
+            self.kinds = tuple(kind for kind in self.kinds if kind != "train")
         self.direct = None
         self.table = {}  # (point, point) -> Drive, or None for no road
         self.rough = False
@@ -195,7 +201,7 @@ class _Run:
             service = self.search.services[key].service
             unknown[service.departure, f"{service.number} {service.name}"] = key
         self.sources.kept = 0  # what was kept is used here
-        if not unknown or self.sources.left("train") <= 0 or self.search.late():
+        if not self.rail_enabled or not unknown or self.sources.left("train") <= 0 or self.search.late():
             return
         routes, _ = self.join(self.form.model_copy(update={"max_price": None}))  # unpriced ones must be in it
         quickest = dict.fromkeys(
@@ -220,8 +226,8 @@ class _Run:
             with tracing.step(None, "Measuring the road", kind="road") as output:
                 self.direct = self.measure([self.form.start], [self.form.end])[0][0]
                 output["rough"] = self.rough
-        self.search = Search(self.form, self.sources, self.direct, self.kinds, self.excluded_modes,
-                             compare_cab="cab" in self.modes)
+        self.search = Search(self.form, self.sources, self.direct, self.now, self.kinds, self.excluded_modes,
+                             compare_cab="cab" in self.modes, rail_live=self.rail_enabled)
         self.search.run()
         with tracing.step(None, "Joining and comparing routes", kind="compare"):
             self.measure_roads(self.search.services.values())
@@ -236,10 +242,18 @@ class _Run:
                 search.leave_out("cab", cab, None)
             else:
                 routes = [cab, *routes]
-        options = combine.choose([route for route in routes if route.high is not None])
-        unpriced = sorted((r for r in routes if r.high is None), key=lambda r: r.minutes)[:limits.SHOWN]
+        priced = [route for route in routes if route.high is not None]
+        unpriced = sorted((r for r in routes if r.high is None), key=lambda r: r.minutes)
+        most = limits.SHOWN
+        if not any("train" in route.kind for route in priced):  # keep places for trains without a fare
+            most -= min(2, len(unpriced))
+        options = combine.choose(priced, most)
+        unpriced = unpriced[:limits.SHOWN - len(options)]
         shown = options + unpriced
         modes = {mode for route in shown for mode in route.kind.split("+")}
+        trains = [leg for route in shown for leg in route.legs if leg.mode == "train"]
+        unchecked = any(leg.seats == "unchecked" for leg in trains)
+        live = any(leg.seats != "unchecked" for leg in trains)
 
         counts = refused + Counter({key: len(items) for key, items in search.left_out.items()})
         left = []
@@ -247,8 +261,17 @@ class _Run:
             who = "Cab only" if kind == "cab" else f"{count} {kind if count == 1 else PLURAL[kind]}"
             left.append(f"{who} left out: {reason}.")
 
-        missing = ["Train services were not checked. Search IRCTC for train schedules and availability."] if self.rail_unchecked else []
+        missing = []
+        if self.no_timetable:
+            missing.append("Trains were not searched, because the train timetable is not installed here.")
+        elif "train" in self.kinds and not self.rail_enabled:
+            missing.append("Train fares and seats were not checked. Check them on IRCTC before booking.")
         for kind, why in search.failed.items():
+            if kind == "train" and unchecked:
+                which = "Some train" if live else "Train"
+                missing.append(f"{which} fares and seats could not be checked because {why}, so trains are shown "
+                               "from the timetable without them.")
+                continue
             rest = [PLURAL[name] for name in PLURAL if name in modes]
             so = f", so only {' and '.join(rest)} are shown" if rest and kind not in modes else ""
             missing.append(f"{PLURAL[kind].title()} could not be checked because {why}{so}.")
@@ -260,8 +283,13 @@ class _Run:
         notes = []
         if any(leg.mode == "cab" for route in shown for leg in route.legs):
             notes.append("Cab prices and times are estimates. Tolls and parking are extra, and mountain roads can take longer.")
-        if "train" in modes:
+        if live:
             notes.append("Train seats and fares can be some hours or days old. Check on IRCTC before booking.")
+        if unchecked:
+            day = date.fromisoformat(self.timetable)
+            notes.append(f"Trains without a fare come from a timetable of {day:%d %b %Y}.")
+        if "train" in self.kinds:
+            notes.append("Unreserved local and passenger trains are not included.")
         if any("+" in route.kind for route in shown):
             notes.append("Routes with a change use separate tickets. If the first one runs late, the next one does "
                          f"not wait and may not be refunded. We allow {limits.LATE_TRAIN} minutes for a late train "
@@ -280,7 +308,8 @@ class _Run:
 
         return TravelResponse(status="options" if shown else "nothing", options=options, unpriced=unpriced,
                               left_out=left, missing=missing, notes=notes, requests=dict(self.sources.requests),
-                              links={"Check trains on IRCTC": limits.IRCTC} if self.rail_unchecked else {})
+                              links={"Check trains on IRCTC": limits.IRCTC}
+                              if unchecked or self.no_timetable else {})
 
 
 def find_routes(form: TravelForm, now, sources, emit=None, *, modes=("cab", *KINDS),

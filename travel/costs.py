@@ -37,7 +37,7 @@ def _seats(option, needed):
     if option.status == "AVAILABLE":
         count = seat_count(option.text)
         return "few" if count is not None and count < needed else "yes"
-    return {"RAC": "yes", "WAITLIST": "waiting"}.get(option.status, "unknown")
+    return {"RAC": "yes", "WAITLIST": "waiting", "UNCHECKED": "unchecked"}.get(option.status, "unknown")
 
 
 def cancelled(service):
@@ -57,7 +57,9 @@ def train_choice(service, form):
         return None
     needed = berths(form)
     usable = [(option, _seats(option, needed)) for option in service.classes
-              if option.status not in NO_BOOKING and form.train_class in (None, option.code)]
+              # a train nobody asked about may still have the class
+              if option.status not in NO_BOOKING and (option.status == "UNCHECKED"
+                                                      or form.train_class in (None, option.code))]
     if not usable:
         return None
     option, seats = min(usable, key=lambda pair: (

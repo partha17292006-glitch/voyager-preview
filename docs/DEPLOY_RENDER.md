@@ -10,7 +10,7 @@ Voyager serves the web app and API together. Render runs the service, PostgreSQL
 4. Save and deploy. Once live, open [the health check](https://voyager-preview.onrender.com/health). Expect `accounts` to say `ready`. If you see `setup_required`, check the variable names and code length. If startup fails, check the direct connection, TLS and schema permissions. Never post an unredacted database URL.
 5. Open [Voyager](https://voyager-preview.onrender.com), select **Create an account** and fill in your email, username and password. On a new site it then asks for the **Owner code**: paste `VOYAGER_OWNER_CODE`. Store the recovery code in your password manager. There is no password reset email.
 6. Remove `VOYAGER_OWNER_CODE` from Render after the first account exists. Only that first account has **Manage users**.
-7. Add `GROQ_API_KEY` and `SERP_API_KEY` in Render Environment, then save and deploy. These are separate provider accounts. Use free quotas and leave paid upgrades disabled. Optional keys are `ORS_API_KEY` and `TAVILY_API_KEY`. The Route planner also needs `RAILCORE_API_KEY` (trains) and `GEOAPIFY_API_KEY` (places and roads); without them it says what could not be checked. A true `chat_enabled` verifies configuration only. Test a short chat and a single live search. Check **Manage users** for usage.
+7. Add `GROQ_API_KEY` and `SERP_API_KEY` in Render Environment, then save and deploy. These are separate provider accounts. Use free quotas and leave paid upgrades disabled. Optional keys are `ORS_API_KEY` and `TAVILY_API_KEY`. The Route planner also needs `GEOAPIFY_API_KEY` (places and roads), and `RAILCORE_API_KEY` with `VOYAGER_RAIL_LIVE` (live train fares and seats); without them it says what could not be checked. A true `chat_enabled` verifies configuration only. Test a short chat and a single live search. Check **Manage users** for usage.
 8. Anyone can sign up. Disable a person under **Manage users**. A running turn can finish. The owner sees usernames and total counts, not other people’s chats.
 9. Optional, **Continue with Google**: in Google Cloud Console create an OAuth client of type *Web application* with the redirect address `https://voyager-preview.onrender.com/account/google/callback`. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render. The button appears once both are set. On another domain also set `VOYAGER_URL`.
 
@@ -21,7 +21,7 @@ Voyager serves the web app and API together. Render runs the service, PostgreSQL
 | Repository and branch | `partha17292006-glitch/voyager-preview` on `main` |
 | Runtime and instance | Python 3, Free |
 | Root directory | Blank |
-| Build command | `pip install -r requirements.txt` |
+| Build command | `pip install -r requirements.txt && python -m scripts.build_timetable` (not yet applied, see [Train timetable](#train-timetable)) |
 | Start command | `uvicorn main:app --host 0.0.0.0 --port $PORT` |
 | Health check | `/health` |
 | VOYAGER_ENGINE | `specialists`, or `v5` for the conversational Trip Plan engine ([guide](VOYAGER_5.md)) |
@@ -30,8 +30,23 @@ Voyager serves the web app and API together. Render runs the service, PostgreSQL
 | GROQ_FALLBACK_MODEL | `openai/gpt-oss-20b` (optional; `off` disables). Answers while the main model is rate limited, since Groq limits each model separately. |
 | NVIDIA_API_KEY | Optional secret. NVIDIA's model then answers instead of the 20B model while Groq is rate limited; `GROQ_FALLBACK_MODEL=off` disables this too. `NVIDIA_MODEL` replaces the default model name if it is retired. |
 | PLANNER_TIMEZONE | `Asia/Kolkata` |
+| VOYAGER_RAIL_LIVE | `1` to ask RailCore for fares and seats; only with permission to use that provider. Unset: trains are shown from the timetable without them. |
 
 Use a supported Python 3.13 patch release. Keep the existing working version during this rollout. [Render configuration](https://render.com/docs/deploy-fastapi) and [free service limits](https://render.com/docs/free) cover cold starts and disposable files. The service deliberately blocks account creation on ephemeral SQLite when running on Render. The health check reports process status and configuration. It does not continuously probe the providers or database.
+
+## Train timetable
+
+**The new build command has not been applied to the live service yet.** It still runs `pip install -r requirements.txt`, so a deploy of this code would search no trains and say so. Copy the new files to the preview repository first (the command needs `scripts/build_timetable.py` and `scripts/build_rail_hubs.py`), then change the setting.
+
+The build downloads the [RailGrid India](https://github.com/134shubhamyadav/railgrid-india) files at a pinned commit, checks their SHA-256 and writes `data/timetable.json`. It needs no key. The licence of this data is not confirmed: never commit the built file to either repository.
+
+**If the download fails** (3 tries a file) or a digest does not match, the build fails and Render keeps running the last successful deploy. If RailGrid is gone for good, remove `&& python -m scripts.build_timetable`: the site then deploys without trains, even with `VOYAGER_RAIL_LIVE` set. A Render Secret File cannot replace the download: its 1 MB limit is below the file's 1.6 MB.
+
+**To update the timetable**, edit `scripts/build_timetable.py`:
+
+1. Put the new commit id in `SOURCE` and the timetable's date in `DATE`.
+2. Download `trains.json.gz`, `routes.json.gz` and `stations.json` from `data/processed/` at that commit into one folder, and put their digests (`Get-FileHash -Algorithm SHA256 <file>`) in `SHA256`.
+3. Run `python -m scripts.build_timetable <folder>`, then `python -m unittest discover -s tests -p "test_travel_*.py"`. Deploy when they pass.
 
 ## Usage controls
 

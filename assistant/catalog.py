@@ -7,6 +7,7 @@ from decimal import Decimal
 from itertools import combinations
 
 from assistant.contracts import Result
+from travel import limits
 from travel.models import RouteOption
 from voyager.checks import CODES, MONEY, SYMBOLS, slack, stated_amounts
 from voyager.plan import amount as number
@@ -16,10 +17,75 @@ def rows(result):
     return [o for section in result.sections for o in section.options] + result.routes
 
 
+SEATS = {  # worst first
+    "waiting": "waiting list, not confirmed",
+    "unchecked": "fare and seats not checked",
+    "unknown": "seats not known, not confirmed",
+    "few": "only a few seats left",
+    "yes": "seats available",
+}
+
+
+def main_legs(route):
+    return [leg for leg in route.legs if leg.mode in ("train", "flight")]
+
+
+def far_cab(leg):
+    """A cab that leaves the city, so the train or flight beside it does not reach that end."""
+    return leg.mode == "cab" and (leg.km or 0) >= limits.SAME_CITY_KM
+
+
 def label(option):
-    if isinstance(option, RouteOption):
-        return option.kind + " journey"
-    return option.title
+    if not isinstance(option, RouteOption):
+        return option.title
+    # A result from the travel form has no leg details.
+    names = [leg.details[0][:60] if leg.details else f"{leg.mode} {leg.start:%H:%M}" for leg in main_legs(option)]
+    if not names:
+        return "Cab"
+    return " + ".join(names) + " then cab" * far_cab(option.legs[-1])
+
+
+def directness(route):
+    main = main_legs(route)
+    if not main:
+        return "cab all the way, no train or flight"
+    first, last = route.legs[0], route.legs[-1]
+    cabs = []
+    if far_cab(first):
+        cabs.append(f"starts with {first.km:.0f} km by cab to {main[0].start_name}")
+    if far_cab(last):
+        cabs.append(f"ends at {main[-1].end_name}, then {last.km:.0f} km by cab")
+    if changes := len(main) - 1:
+        return ", ".join([f"{changes} change{'s' * (changes > 1)}", *cabs])
+    return f"not a direct {main[0].mode}: {', '.join(cabs)}" if cabs else f"direct {main[0].mode}"
+
+
+def seating(route):
+    states = {leg.seats for leg in route.legs if leg.mode == "train"}
+    if "" in states:  # saved before legs said this; the route's own flags still do
+        states = {"waiting" if "Waiting list" in route.labels else "yes" if route.sure else "unknown"}
+    worst = next((key for key in SEATS if key in states), None)
+    if worst == "yes" and any(text.startswith("RAC") for text in route.labels):
+        return "RAC: shared berth"
+    return SEATS.get(worst)
+
+
+def leg_line(leg):
+    start, end = leg.start_name[:40], leg.end_name[:40]
+    if leg.mode not in ("train", "flight"):
+        # it starts where the leg before ends, and reports must stay short
+        return f"{leg.mode} {leg.km or 0:.0f} km to {end}, {leg.start:%d %b %H:%M}-{leg.end:%H:%M}"
+    name, fare, seat = [*leg.details[:3], "", "", ""][:3]
+    text = f"{leg.mode} {name[:60]}: {start} {leg.start:%d %b %H:%M} to {end} {leg.end:%d %b %H:%M}"
+    if fare:
+        text += f", {fare}"
+    if words := SEATS.get(leg.seats):
+        if leg.seats == "unchecked" and fare:  # the fare part already says it was not checked
+            words = "seats not checked"
+        elif seat and (leg.seats in ("waiting", "few") or seat.startswith("RAC")):
+            words += f" ({seat[:30]})"
+        text += f", {words}"
+    return text
 
 
 def amount(option):
@@ -34,14 +100,17 @@ def amount(option):
 
 def summary(option):
     if isinstance(option, RouteOption):
-        return dict(
+        data = dict(
+            title=label(option),
             modes=option.kind,
             minutes=option.minutes,
-            start=option.start.isoformat(),
-            end=option.end.isoformat(),
             price=amount(option),
-            sure=option.sure,
+            direct=directness(option),
         )
+        if seats := seating(option):
+            data["seats"] = seats
+        data["legs"] = [leg_line(leg) for leg in option.legs if leg.minutes]
+        return data
     data = {"title": option.title[:180]}
     if amount(option):
         data["price"] = amount(option)
@@ -234,8 +303,8 @@ MARKER = (
 # The model also writes one for a place it already has a result for.
 KNOWN = re.compile(MARKER % r"r\d+\.\d+", re.MULTILINE)
 # A tool's question as the model asks it, [q1: words], or a bare [q1] that sets it aside.
-ASKED = re.compile(r"([ \t]*)[\[【［]\s*q(\d+)\s*(?:[:：]((?:[^\[\]【】［］]|\[[^\[\]\n]*\])*))?[\]】］]")
-UNCLOSED = re.compile(r"[\[【［]\s*q(\d+)\s*[:：][ \t]*(?=([^\n]*))")
+ASKED = re.compile(r"([ \t]*)[\[【［]\s*[qQ](\d+)\s*(?:[:：]((?:[^\[\]【】［］]|\[[^\[\]\n]*\])*))?[\]】］]")
+UNCLOSED = re.compile(r"[\[【［]\s*[qQ](\d+)\s*[:：][ \t]*(?=([^\n]*))")
 CURRENCY = re.compile(rf"(?:[{SYMBOLS}]|(?<![a-z])(?:{CODES}))\s*$", re.I)
 
 
@@ -314,7 +383,16 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
     values = {key: figures(o) for key, o in table.items()}
     titles = {}
     for key, option in table.items():
-        titles.setdefault(label(option).casefold(), set()).add(key)
+        if label(option) != "Cab":  # an everyday word, not the name of a row
+            titles.setdefault(label(option).casefold(), set()).add(key)
+    # A per-person fare is one leg's, so it matches no row's total and may be in several rows.
+    fares = [
+        value
+        for o in table.values()
+        if isinstance(o, RouteOption)
+        for leg in o.legs
+        for _, value in stated_amounts(" ".join(leg.details))
+    ]
     unverified = False
 
     def check(line):
@@ -373,7 +451,9 @@ def grounded(text, catalog, allowed, *, known=(), items=None):
                 return any(abs(value - k) <= slack(value, k) for k in amounts)
 
             near = beside(m.start(), end)
-            if matches(known) or matches(derived) or any(matches(values[k]) for k in near):
+            if matches(known) or matches(derived) or any(matches(values[k]) for k in near) or (
+                not near and matches(fares)
+            ):
                 continue
             others = {identity[k] for k in table if matches(values[k])}
             if len(others) == 1:

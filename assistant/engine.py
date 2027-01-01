@@ -42,11 +42,12 @@ CLOSING_SECONDS = 20
 LIMITED = "The search limit for this message was reached, so some requested lookups did not run."
 # What a shortened report keeps: status, references and titles.
 BRIEF = {"results", "sources", "options", "source_ref", "tool", "status", "title", "modes", "site", "message", "errors"}
+BRIEF |= {"direct", "seats"}  # a route must never read as better than it is
 BRIEF |= {"ready", "changes"}  # what a preview would do
 UNASKED = (
     "VOYAGER NOTE, not from the traveler: your reply was not sent, because these tool questions are still open: "
     "%s. If the conversation already settles one, call the tool again with that detail. Otherwise reply again and "
-    "ask it in the traveler's language as [q1: your question]. If the request no longer needs it, write [q1] alone. "
+    "ask it as [q1: your question]. If the request no longer needs it, write [q1] alone. "
     "Keep what the results show and leave out whatever depends on the missing answer."
 )
 
@@ -61,7 +62,7 @@ def tool_text(report):
             result["options"] = {
                 k: {
                     key: v[key]
-                    for key in ("title", "modes", "price", "minutes", "rating", "stops")
+                    for key in ("title", "modes", "direct", "seats", "price", "minutes", "rating", "stops")
                     if key in v
                 }
                 for k, v in result.get("options", {}).items()

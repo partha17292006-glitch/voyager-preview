@@ -21,7 +21,6 @@ IST = timezone(timedelta(hours=5, minutes=30))
 JOURNEY_MODES = ("cab", "train", "flight")
 ESTIMATE_MODES = ("cab", "walk")
 Mode = Literal["cab", "train", "flight", "walk"]
-TRAIN_LINK = {"Check trains on IRCTC": limits.IRCTC}
 _rail_cache, _flight_cache = TravelCache(), Cache()
 
 
@@ -180,11 +179,20 @@ def _estimate(points, modes, unsupported):
     return _estimate_result(estimates, unsupported)
 
 
+def _not_estimated(unsupported):
+    # Trains and flights are not unsupported, only unestimated: the chat must not say they cannot be checked.
+    return (
+        "An estimate covers only cab and walking. "
+        f"Use action journey with a day to check {' and '.join(unsupported)}."
+    )
+
+
 def _estimate_result(estimates, unsupported):
     if not estimates:
         return Result(
             status="empty",
-            message="None of the earlier estimates fit those modes.",
+            message="None of the earlier estimates fit those modes."
+            + (f" {_not_estimated(unsupported)}" if unsupported else ""),
             facts={"unchecked_modes": unsupported},
         )
     details = []
@@ -193,7 +201,7 @@ def _estimate_result(estimates, unsupported):
         measure = f"{estimate['km']:g} km" + (f", about {duration} minutes" if duration is not None else "")
         details.append(f"{estimate['origin']} to {estimate['destination']}: {measure} ({estimate['basis']}).")
     if unsupported:
-        details.append(f"No estimates for {', '.join(unsupported)}.")
+        details.append(_not_estimated(unsupported))
     incomplete = unsupported or any(
         estimate["minutes"] is None or estimate["basis"] == "rough road estimate" for estimate in estimates
     )
@@ -323,21 +331,18 @@ def routes(job: Routes, ctx: Inputs) -> Result:
     modes, unsupported, excluded = _requested_modes(job, available)
     facts = {"unchecked_modes": unsupported}
     if not modes:
-        message = (
-            f"I can't check {', '.join(unsupported)} here." if unsupported else "Which travel mode may I use?"
-        )
+        if not unsupported:
+            message = "Which travel mode may I use?"
+        elif job.action == "estimate":
+            message = _not_estimated(unsupported)
+        else:
+            message = f"I can't check {', '.join(unsupported)} here."
         return Result(status="empty" if unsupported else "needs_input", message=message, facts=facts)
     rail_enabled = limits.rail_enabled() if job.action == "journey" else False
     try:
         if job.action == "journey":
             day = _departure(job, ctx)
             adults, child_ages, assumed_adults = _party(job, ctx)
-            if modes == ["train"] and not rail_enabled:
-                return Result(
-                    status="partial",
-                    message="Train services were not checked. Check train schedules and availability on IRCTC.",
-                    facts={"unchecked_modes": ["train", *unsupported], "links": TRAIN_LINK},
-                )
         endpoint_values = _endpoints(job, ctx)
         if None in endpoint_values:
             return Result(
@@ -390,7 +395,8 @@ def routes(job: Routes, ctx: Inputs) -> Result:
             facts=facts,
         )
     options = found.options + found.unpriced
-    unchecked = [*unsupported, *(["train"] if "train" in modes and not rail_enabled else [])]
+    # found.links holds IRCTC when a train came from the timetable alone, or there is no timetable.
+    unchecked = [*unsupported, *(["train"] if "train" in modes and (not rail_enabled or found.links) else [])]
     facts.update(
         unchecked_modes=unchecked,
         notes=found.notes,

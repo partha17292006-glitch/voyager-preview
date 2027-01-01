@@ -68,6 +68,9 @@ def correction_hint(model, exc):
     error = exc.body.get("error", exc.body)
     detail = error.get("message")
     if isinstance(detail, str) and isinstance(kwargs, dict):
+        if "not in request.tools" in detail:
+            names = ", ".join(tool["function"]["name"] for tool in kwargs.get("tools") or [])
+            return f"Tool request rejected before execution: no function has that name. The only functions are: {names}."
         for tool in kwargs.get("tools") or []:
             spec = tool["function"]
             if f"tool {spec['name']} " not in detail:

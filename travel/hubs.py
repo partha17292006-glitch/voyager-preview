@@ -1,7 +1,4 @@
-"""A station or airport by its code.
-
-The station map is old open data. It only says where a station is and is never shown as a timetable.
-"""
+"""A station or airport by its code, and the train timetable when it is installed (scripts/build_timetable.py)."""
 import json
 from functools import cache
 
@@ -11,15 +8,14 @@ from travel.models import Hub
 
 @cache
 def load():
-    """(stations: code -> [lat, lon, name], trains: stop codes in order, calls: code -> train numbers)"""
-    data = json.loads((DATA / "rail_hubs.json").read_text(encoding="utf-8"))
-    shared = {code: code for code in data["stations"]}  # one string per code, to save memory
-    trains = [tuple(shared[code] for code in train.split()) for train in data["trains"]]
-    calls = {}
-    for number, train in enumerate(trains):
-        for code in set(train):
-            calls.setdefault(code, []).append(number)
-    return data["stations"], trains, calls
+    """(stations: code -> [lat, lon, name], trains, date of the timetable). Without one: the old station map,
+    no trains and None. A train is [number, name, type, day bits, stop codes, [arrival, departure, ...]]."""
+    try:
+        data = json.loads((DATA / "timetable.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = json.loads((DATA / "rail_hubs.json").read_text(encoding="utf-8"))
+        return data["stations"], [], None
+    return data["stations"], data["trains"], data["date"]
 
 
 def find(kind, code):

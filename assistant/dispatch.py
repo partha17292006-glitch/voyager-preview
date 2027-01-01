@@ -164,7 +164,7 @@ def prepare(raw, tools, ctx, catalog):
 
 OPEN = (
     "open_questions need an answer. If the conversation already gives it, call the tool again with it. "
-    "Otherwise ask the traveler in their language, writing each as [q1: your question], and leave out "
+    "Otherwise ask the traveler, writing each as [q1: your question], and leave out "
     "whatever depends on it. Never guess the answer or fill it in from memory."
 )
 

@@ -54,25 +54,30 @@ FLIGHT_OVERHEAD = 30  # climbing, landing and taxiing, added to that time
 SHOWN = 5
 PER_KIND = 2  # at most this many with the same mix of trains and flights
 
-# Finding paths on old data, before anything is asked live
+# Finding paths on the timetable, before anything is asked live
 MAX_RIDES = 3  # trains and flights in one route
 TIME_WORTH = (100, 300, 20, 1000)  # rupees per person-hour: each finds a different best path
 CHANGE_KM = 60  # farthest cab between two rides
-TRAIN_RUPEES_KM = 0.6  # guesses, never shown
-TRAIN_KMH = 50
 TRACK_FACTOR = 1.15  # rail distance over the straight line between stops
 FLIGHT_RUPEES = 2200
 FLIGHT_RUPEES_KM = 3.2
 MIN_FLIGHT_KM = 150
 INDIRECT_FLIGHT = (1500, 180)  # rupees and minutes added when no direct flight is known
-WAIT_GUESS = 120  # waiting per ride, besides the times for changes
 FAST_ROAD_KMH = 60  # for the fastest possible cab to an airport
+
+# Fare guesses a person, (base, per km). They only rank routes and are never shown.
+TRAIN_FARE = (125, 0.37)
+FAST_TRAIN_FARE = (450, 1.5)
+FAST_TRAINS = ("Rajdhani", "Duronto", "Shatabdi", "Vande Bharat", "Tejas")  # words in the train type
+CLASS_FARE = {"3E": 2.4, "3A": 2.5, "2A": 3.6, "1A": 6}  # times the ordinary fare, when this class was asked
+SEAT_RISK_HOURS = 6  # what a train without a confirmed seat counts as, in the traveler's time
+RAIL_AIM = 3  # train pairs asked before stopping
+FLIGHT_GUESS_HOURS = range(6, 22, 3)  # when guessed flights leave
 
 # Changing from one ride to the next
 LATE_TRAIN = 90  # allowance for the first one running late
 LATE_FLIGHT = 60
 CHANGE_WAIT_MAX = 12 * 60
-READY_TOO_LATE = time(20, 0)  # ready after this: look for the next ride on the next day
 
 # One run
 RAIL_REQUESTS = 6  # trains, station lookups and fares together
@@ -80,7 +85,6 @@ FARE_REQUESTS = 2
 EXTRA_STOP_SECONDS = 40  # no new idea is checked after this
 RUN_SECONDS = 60
 ANSWER_MARGIN_SECONDS = 5
-TRAIN_REQUESTS = 2
 STATION_REQUESTS = 2  # looking up unknown station codes
 FLIGHT_REQUESTS = 2
 

@@ -88,6 +88,7 @@ class Leg(BaseModel):
     estimated: bool
     details: list[str] = Field(default_factory=list)
     link: str = ""
+    seats: Literal["", "yes", "few", "waiting", "unknown", "unchecked"] = ""  # trains
 
 
 class RouteOption(BaseModel):
